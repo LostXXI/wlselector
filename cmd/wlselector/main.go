@@ -85,6 +85,32 @@ func (o options) integer(name string, d int) (int, error) {
 	return int(n), nil
 }
 
+// toggle lee «--nombre on|off» en dst. set: estaba.
+func (o options) toggle(name string, dst *bool) (set bool, err error) {
+	v, ok := o.value(name)
+	if !ok {
+		return false, nil
+	}
+	if v != "on" && v != "off" {
+		return false, fmt.Errorf("%s espera on u off", name)
+	}
+	*dst = v == "on"
+	return true, nil
+}
+
+// between lee «--nombre N» en dst, con N entero de lo a hi. set: estaba.
+func (o options) between(name string, lo, hi int, dst *int) (set bool, err error) {
+	if _, ok := o.value(name); !ok {
+		return false, nil
+	}
+	n, err := o.integer(name, lo)
+	if err != nil || n < lo || n > hi {
+		return false, fmt.Errorf("%s espera un número de %d a %d", name, lo, hi)
+	}
+	*dst = n
+	return true, nil
+}
+
 // number es un número con decimales, o nil si no está.
 func (o options) number(name string) (*float64, error) {
 	v, ok := o.value(name)
@@ -676,6 +702,19 @@ func (a *app) fitSource(path string) string {
 	return path
 }
 
+// hiddenOriginal es el original oculto de un fondo que es una copia ajustada por WLSelector, o "".
+func (a *app) hiddenOriginal(id string) string {
+	e, _ := a.Library.Get(id)
+	if e == nil {
+		return ""
+	}
+	src := a.fitSource(e.Path)
+	if hidden, _ := a.Library.IsIgnored(src); !hidden || src == e.Path {
+		return ""
+	}
+	return src
+}
+
 // cmdRemove quita varios ids a la vez. --forget: el archivo ya se borró (p. ej. a la papelera): no se marca como
 // ignorado, así si el usuario lo recupera vuelve a aparecer.
 func (a *app) cmdRemove(o options) error {
@@ -687,15 +726,14 @@ func (a *app) cmdRemove(o options) error {
 	// a la papelera.
 	originals := []string{}
 	var unknown []string
+	remove := a.Library.Remove
+	if forget {
+		remove = a.Library.Forget
+	}
 	for _, id := range ids {
-		remove := a.Library.Remove
 		if forget {
-			remove = a.Library.Forget
-			if e, _ := a.Library.Get(id); e != nil {
-				src := a.fitSource(e.Path)
-				if hidden, _ := a.Library.IsIgnored(src); hidden && src != e.Path {
-					originals = append(originals, src)
-				}
+			if src := a.hiddenOriginal(id); src != "" {
+				originals = append(originals, src)
 			}
 		}
 		ok, err := remove(id)

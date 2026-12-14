@@ -4,7 +4,6 @@
 package wlr
 
 import (
-	"github.com/LostXXI/wlselector/internal/rcfile"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -13,6 +12,7 @@ import (
 
 	"github.com/LostXXI/wlselector/internal/backend"
 	"github.com/LostXXI/wlselector/internal/pause"
+	"github.com/LostXXI/wlselector/internal/rcfile"
 	"github.com/LostXXI/wlselector/internal/sys"
 )
 

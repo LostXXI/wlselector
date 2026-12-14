@@ -8,7 +8,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
-	"github.com/LostXXI/wlselector/internal/backend"
+	"io"
 	"math"
 	"os/exec"
 	"path/filepath"
@@ -16,6 +16,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/LostXXI/wlselector/internal/backend"
 	"github.com/LostXXI/wlselector/internal/jsonv"
 	"github.com/LostXXI/wlselector/internal/qml"
 )
@@ -78,20 +79,29 @@ func (b *bridge) runTask(done func(result), args ...string) {
 			err = c.Start()
 		}
 		if err == nil {
-			for s := bufio.NewScanner(stdout); s.Scan(); {
-				if p, ok := strings.CutPrefix(s.Text(), "progress "); ok {
-					if n, err := strconv.Atoi(p); err == nil {
-						qml.Post(func() { b.Set(map[string]any{"taskProgress": n}) })
-					}
-				} else if strings.HasPrefix(s.Text(), "{") {
-					last = s.Text()
-				}
-			}
+			last = b.followTask(stdout)
 			err = c.Wait()
 		}
 		r := result{last, b.cliError(err, stderr.String())}
 		qml.Post(func() { done(r) })
 	}()
+}
+
+// followTask lee lo que escribe la tarea: pasa a la ventana su progreso («progress N») y devuelve su última línea JSON.
+func (b *bridge) followTask(stdout io.Reader) (last string) {
+	for s := bufio.NewScanner(stdout); s.Scan(); {
+		line := s.Text()
+		if p, ok := strings.CutPrefix(line, "progress "); ok {
+			if n, err := strconv.Atoi(p); err == nil {
+				qml.Post(func() { b.Set(map[string]any{"taskProgress": n}) })
+			}
+			continue
+		}
+		if strings.HasPrefix(line, "{") {
+			last = line
+		}
+	}
+	return last
 }
 
 // ── Ajustar a la pantalla ───────────────────────────────────────────────────

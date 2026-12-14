@@ -27,11 +27,13 @@ package scene
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
+	"slices"
 	"strconv"
 	"unsafe"
 
@@ -598,6 +600,35 @@ func (o *object) poseState() *puppetPose {
 	return o.pose
 }
 
+// blend mezcla con la pose local de cada hueso la de una capa de animación: sumándole su movimiento (capas aditivas) o
+// acercándola a ella según la mezcla de la capa.
+func (p *puppetDef) blend(local []trs, an *puppetAnim, l *animLayer) {
+	for i := range local {
+		s := an.sample(i, l.pos)
+		for c := range 9 {
+			if l.additive {
+				local[i][c] += (s[c] - p.bones[i].rest[c]) * l.blend
+				continue
+			}
+			local[i][c] += (s[c] - local[i][c]) * l.blend
+		}
+	}
+}
+
+// apply pone en la pose local de un hueso lo que le fijó un script: entera, o solo la posición o el giro.
+func (ls localSet) apply(local *trs) {
+	if ls.whole != nil {
+		*local = *ls.whole
+		return
+	}
+	if ls.origin != nil {
+		local[0], local[1], local[2] = ls.origin[0], ls.origin[1], ls.origin[2]
+	}
+	if ls.angles != nil {
+		local[3], local[4], local[5] = ls.angles[0], ls.angles[1], ls.angles[2]
+	}
+}
+
 // bonePose calcula (una vez por fotograma) la pose de los huesos: capas de animación, lo que fijan los scripts
 // y las físicas.
 func (r *renderer) bonePose(o *object) *puppetPose {
@@ -617,41 +648,17 @@ func (r *renderer) bonePose(o *object) *puppetPose {
 	for _, l := range o.animLayers {
 		l.advance(r.time)
 		an := p.anims[l.anim]
-		if an == nil {
-			layers = append(layers, l)
-			continue
-		}
-		if l.once && l.pos*an.fps >= float64(an.frames) {
+		if an != nil && l.once && l.pos*an.fps >= float64(an.frames) {
 			continue // playSingleAnimation acabada: se quita
 		}
 		layers = append(layers, l)
-		if !l.visible || l.blend == 0 {
-			continue
-		}
-		for i := range local {
-			s := an.sample(i, l.pos)
-			for c := range 9 {
-				if l.additive {
-					local[i][c] += (s[c] - p.bones[i].rest[c]) * l.blend
-				} else {
-					local[i][c] += (s[c] - local[i][c]) * l.blend
-				}
-			}
+		if an != nil && l.visible && l.blend != 0 {
+			p.blend(local, an, l)
 		}
 	}
 	o.animLayers = layers
 	for i, ls := range st.setLocal {
-		switch {
-		case ls.whole != nil:
-			local[i] = *ls.whole
-		default:
-			if ls.origin != nil {
-				local[i][0], local[i][1], local[i][2] = ls.origin[0], ls.origin[1], ls.origin[2]
-			}
-			if ls.angles != nil {
-				local[i][3], local[i][4], local[i][5] = ls.angles[0], ls.angles[1], ls.angles[2]
-			}
-		}
+		ls.apply(&local[i])
 	}
 	world := make([]mat4d, len(p.bones))
 	for i, b := range p.bones {
@@ -693,20 +700,8 @@ func (s *physState) step(ph *bonePhysics, target mat4d, fixed bool, dt float64) 
 		return target
 	case dt > 0:
 		n := int(math.Ceil(dt * 240)) // pasos cortos: el muelle no se dispara con pocos fotogramas por segundo
-		h := dt / float64(n)
 		for range n {
-			if ph.move {
-				for k, tk := range [2]float64{tx, ty} {
-					acc := (ph.moveStiff*(tk-s.p[k]) - ph.moveFric*s.v[k]) / ph.mass
-					s.v[k] += acc * h
-					s.p[k] += s.v[k] * h
-				}
-			}
-			if ph.turn {
-				acc := (ph.turnStiff*angleDiff(ta, s.a) - ph.turnFric*s.w) / ph.mass
-				s.w += acc * h
-				s.a += s.w * h
-			}
+			s.spring(ph, tx, ty, ta, dt/float64(n))
 		}
 	}
 	out := target
@@ -726,6 +721,22 @@ func (s *physState) step(ph *bonePhysics, target mat4d, fixed bool, dt float64) 
 		s.a = ta
 	}
 	return out
+}
+
+// spring avanza h segundos el muelle que lleva el hueso hacia su pose (tx, ty, giro ta).
+func (s *physState) spring(ph *bonePhysics, tx, ty, ta, h float64) {
+	if ph.move {
+		for k, tk := range [2]float64{tx, ty} {
+			acc := (ph.moveStiff*(tk-s.p[k]) - ph.moveFric*s.v[k]) / ph.mass
+			s.v[k] += acc * h
+			s.p[k] += s.v[k] * h
+		}
+	}
+	if ph.turn {
+		acc := (ph.turnStiff*angleDiff(ta, s.a) - ph.turnFric*s.w) / ph.mass
+		s.w += acc * h
+		s.a += s.w * h
+	}
 }
 
 func angleDiff(a, b float64) float64 { return math.Remainder(a-b, 2*math.Pi) }
@@ -887,221 +898,243 @@ func (r *renderer) lastPose(o *object) *puppetPose {
 // puppetAPI añade a la capa de un script lo de su marioneta: huesos (en coordenadas de la escena, como el ratón),
 // físicas y capas de animación.
 func (sc *scripting) puppetAPI(l *goja.Object, o *object) {
+	sc.boneAPI(l, o)
+	sc.physicsAPI(l, o)
+	sc.animationAPI(l, o)
+	// formas de mezcla (morphs): aún no se dibujan
+	fn := func(name string, f func(c goja.FunctionCall) goja.Value) { l.Set(name, sc.fn(f)) }
+	fn("getBlendShapeIndex", func(goja.FunctionCall) goja.Value { return sc.vm.ToValue(-1) })
+	fn("getBlendShapeWeight", func(goja.FunctionCall) goja.Value { return sc.vm.ToValue(0) })
+	fn("setBlendShapeWeight", func(goja.FunctionCall) goja.Value { return goja.Undefined() })
+}
+
+// boneIndex es el hueso de la marioneta que nombra un argumento de un script (por nombre o número), o -1.
+func boneIndex(p *puppetDef, v goja.Value) int {
+	if v == nil || goja.IsUndefined(v) || goja.IsNull(v) {
+		return -1
+	}
+	return p.boneIndex(v.String())
+}
+
+// readMat lee una Mat4 de los scripts.
+func readMat(v goja.Value) (mat4d, bool) {
+	var m mat4d
+	obj, ok := v.(*goja.Object)
+	if !ok {
+		return m, false
+	}
+	list, ok := obj.Get("m").(*goja.Object)
+	if !ok || list.Get("length").ToInteger() != 16 {
+		return m, false
+	}
+	for i := range m {
+		m[i] = list.Get(strconv.Itoa(i)).ToFloat() // los enteros de JavaScript llegan como int64
+	}
+	return m, true
+}
+
+// readVec lee un Vec3 de los scripts (ceros si no lo es).
+func readVec(v goja.Value) [3]float64 {
+	obj, ok := v.(*goja.Object)
+	if !ok {
+		return [3]float64{}
+	}
+	return [3]float64{obj.Get("x").ToFloat(), obj.Get("y").ToFloat(), obj.Get("z").ToFloat()}
+}
+
+// newMat crea una Mat4 para los scripts, o null si no se puede.
+func (sc *scripting) newMat(m mat4d) goja.Value {
+	c, err := sc.vm.RunString("Mat4")
+	if err != nil {
+		return goja.Null()
+	}
+	out, err := sc.vm.New(c, sc.vm.ToValue(m[:]))
+	if err != nil {
+		return goja.Null()
+	}
+	return out
+}
+
+// setLocal cambia lo que un script fija en la pose local de un hueso.
+func setLocal(o *object, i int, f func(*localSet)) {
+	st := o.poseState()
+	ls := st.setLocal[i]
+	f(&ls)
+	st.setLocal[i] = ls
+}
+
+// boneAPI son las funciones de los huesos: cuántos hay, cuál es cuál y su posición, giro y transformación (en la escena o
+// respecto a su padre), para leerlas o fijarlas.
+func (sc *scripting) boneAPI(l *goja.Object, o *object) {
 	vm, r, p := sc.vm, sc.r, o.puppet
 	undef := goja.Undefined()
-	bone := func(v goja.Value) int {
-		if v == nil || goja.IsUndefined(v) || goja.IsNull(v) {
-			return -1
-		}
-		return p.boneIndex(v.String())
-	}
-	readMat := func(v goja.Value) (mat4d, bool) {
-		var m mat4d
-		obj, ok := v.(*goja.Object)
-		if !ok {
-			return m, false
-		}
-		list, ok := obj.Get("m").(*goja.Object)
-		if !ok || list.Get("length").ToInteger() != 16 {
-			return m, false
-		}
-		for i := range m {
-			m[i] = list.Get(strconv.Itoa(i)).ToFloat() // los enteros de JavaScript llegan como int64
-		}
-		return m, true
-	}
-	readVec := func(v goja.Value) [3]float64 {
-		obj, ok := v.(*goja.Object)
-		if !ok {
-			return [3]float64{}
-		}
-		return [3]float64{obj.Get("x").ToFloat(), obj.Get("y").ToFloat(), obj.Get("z").ToFloat()}
-	}
-	newMat := func(m mat4d) goja.Value {
-		c, err := vm.RunString("Mat4")
-		if err != nil {
-			return goja.Null()
-		}
-		out, err := vm.New(c, vm.ToValue(m[:]))
-		if err != nil {
-			return goja.Null()
-		}
-		return out
-	}
+	bone := func(c goja.FunctionCall) int { return boneIndex(p, c.Argument(0)) }
 	fn := func(name string, f func(c goja.FunctionCall) goja.Value) { l.Set(name, sc.fn(f)) }
-
 	fn("getBoneCount", func(goja.FunctionCall) goja.Value { return vm.ToValue(len(p.bones)) })
-	fn("getBoneIndex", func(c goja.FunctionCall) goja.Value { return vm.ToValue(bone(c.Argument(0))) })
+	fn("getBoneIndex", func(c goja.FunctionCall) goja.Value { return vm.ToValue(bone(c)) })
 	fn("getBoneParentIndex", func(c goja.FunctionCall) goja.Value {
-		if i := bone(c.Argument(0)); i >= 0 {
+		if i := bone(c); i >= 0 {
 			return vm.ToValue(p.bones[i].parent)
 		}
 		return vm.ToValue(-1)
 	})
 	fn("getBoneTransform", func(c goja.FunctionCall) goja.Value {
-		i := bone(c.Argument(0))
-		if i < 0 {
-			return goja.Null()
+		if i := bone(c); i >= 0 {
+			return sc.newMat(toMat4(r.meshToScene(o)).mul(r.lastPose(o).world[i]))
 		}
-		return newMat(toMat4(r.meshToScene(o)).mul(r.lastPose(o).world[i]))
+		return goja.Null()
 	})
 	fn("setBoneTransform", func(c goja.FunctionCall) goja.Value {
-		if i := bone(c.Argument(0)); i >= 0 {
-			if m, ok := readMat(c.Argument(1)); ok {
-				o.poseState().setWorld[i] = toMat4(r.meshToScene(o)).inverse().mul(m)
-			}
+		m, ok := readMat(c.Argument(1))
+		if i := bone(c); i >= 0 && ok {
+			o.poseState().setWorld[i] = toMat4(r.meshToScene(o)).inverse().mul(m)
 		}
 		return undef
 	})
-	setLocal := func(i int, f func(*localSet)) {
-		st := o.poseState()
-		ls := st.setLocal[i]
-		f(&ls)
-		st.setLocal[i] = ls
-	}
 	fn("getLocalBoneTransform", func(c goja.FunctionCall) goja.Value {
-		if i := bone(c.Argument(0)); i >= 0 {
-			return newMat(r.lastPose(o).local[i].matrix())
+		if i := bone(c); i >= 0 {
+			return sc.newMat(r.lastPose(o).local[i].matrix())
 		}
 		return goja.Null()
 	})
 	fn("setLocalBoneTransform", func(c goja.FunctionCall) goja.Value {
-		if i := bone(c.Argument(0)); i >= 0 {
-			if m, ok := readMat(c.Argument(1)); ok {
-				t := trsOf(m)
-				setLocal(i, func(ls *localSet) { ls.whole = &t })
-			}
+		m, ok := readMat(c.Argument(1))
+		if i := bone(c); i >= 0 && ok {
+			t := trsOf(m)
+			setLocal(o, i, func(ls *localSet) { ls.whole = &t })
 		}
 		return undef
 	})
 	fn("getLocalBoneAngles", func(c goja.FunctionCall) goja.Value {
-		if i := bone(c.Argument(0)); i >= 0 {
+		if i := bone(c); i >= 0 {
 			t := r.lastPose(o).local[i]
 			return sc.newVec(sc.vec3, t[3], t[4], t[5])
 		}
 		return goja.Null()
 	})
 	fn("setLocalBoneAngles", func(c goja.FunctionCall) goja.Value {
-		if i := bone(c.Argument(0)); i >= 0 {
+		if i := bone(c); i >= 0 {
 			v := readVec(c.Argument(1))
-			setLocal(i, func(ls *localSet) { ls.angles = &v })
+			setLocal(o, i, func(ls *localSet) { ls.angles = &v })
 		}
 		return undef
 	})
 	fn("getLocalBoneOrigin", func(c goja.FunctionCall) goja.Value {
-		if i := bone(c.Argument(0)); i >= 0 {
+		if i := bone(c); i >= 0 {
 			t := r.lastPose(o).local[i]
 			return sc.newVec(sc.vec3, t[0], t[1], t[2])
 		}
 		return goja.Null()
 	})
 	fn("setLocalBoneOrigin", func(c goja.FunctionCall) goja.Value {
-		if i := bone(c.Argument(0)); i >= 0 {
+		if i := bone(c); i >= 0 {
 			v := readVec(c.Argument(1))
-			setLocal(i, func(ls *localSet) { ls.origin = &v })
+			setLocal(o, i, func(ls *localSet) { ls.origin = &v })
 		}
 		return undef
 	})
-	fn("applyBonePhysicsImpulse", func(c goja.FunctionCall) goja.Value {
+}
+
+// physicsAPI son las funciones de las físicas de los huesos: empujarlos y devolverlos a su sitio.
+func (sc *scripting) physicsAPI(l *goja.Object, o *object) {
+	r, p := sc.r, o.puppet
+	l.Set("applyBonePhysicsImpulse", sc.fn(func(c goja.FunctionCall) goja.Value {
 		d, a := readVec(c.Argument(1)), readVec(c.Argument(2))
 		// la dirección viene en la escena: a la malla (sin la traslación)
 		inv := toMat4(r.meshToScene(o)).inverse()
 		dx, dy := inv[0]*d[0]+inv[4]*d[1], inv[1]*d[0]+inv[5]*d[1]
-		st := o.poseState()
+		st, arg := o.poseState(), c.Argument(0)
 		for i, b := range p.bones {
-			if arg := c.Argument(0); arg.String() == "" || bone(arg) == i {
+			if arg.String() == "" || boneIndex(p, arg) == i {
 				st.phys[i].impulse(b.phys, dx, dy, a[2])
 			}
 		}
-		return undef
-	})
-	fn("resetBonePhysicsSimulation", func(c goja.FunctionCall) goja.Value {
-		st, which := o.poseState(), bone(c.Argument(0))
+		return goja.Undefined()
+	}))
+	l.Set("resetBonePhysicsSimulation", sc.fn(func(c goja.FunctionCall) goja.Value {
+		st, which := o.poseState(), boneIndex(p, c.Argument(0))
 		for i := range st.phys {
 			if which < 0 || which == i {
 				st.phys[i] = physState{}
 			}
 		}
-		return undef
-	})
-	// formas de mezcla (morphs): aún no se dibujan
-	fn("getBlendShapeIndex", func(goja.FunctionCall) goja.Value { return vm.ToValue(-1) })
-	fn("getBlendShapeWeight", func(goja.FunctionCall) goja.Value { return vm.ToValue(0) })
-	fn("setBlendShapeWeight", func(goja.FunctionCall) goja.Value { return undef })
+		return goja.Undefined()
+	}))
+}
 
-	// capas de animación
+// animationAPI son las funciones de las capas de animación: contarlas, buscarlas, crearlas y quitarlas.
+func (sc *scripting) animationAPI(l *goja.Object, o *object) {
+	vm := sc.vm
 	if sc.animRefs == nil {
 		sc.animRefs = map[*goja.Object]*animLayer{}
 	}
-	layerOf := func(v goja.Value) int {
-		if obj, ok := v.(*goja.Object); ok {
-			if al := sc.animRefs[obj]; al != nil {
-				for i, x := range o.animLayers {
-					if x == al {
-						return i
-					}
-				}
-				return -1
-			}
-		}
-		if v == nil || goja.IsUndefined(v) || goja.IsNull(v) {
-			return -1
-		}
-		if n, err := strconv.Atoi(v.String()); err == nil {
-			if n >= 0 && n < len(o.animLayers) {
-				return n
-			}
-			return -1
-		}
-		for i, x := range o.animLayers {
-			if x.name == v.String() {
-				return i
-			}
-		}
-		return -1
-	}
+	fn := func(name string, f func(c goja.FunctionCall) goja.Value) { l.Set(name, sc.fn(f)) }
 	fn("getAnimationLayerCount", func(goja.FunctionCall) goja.Value { return vm.ToValue(len(o.animLayers)) })
 	fn("getAnimationLayer", func(c goja.FunctionCall) goja.Value {
-		if i := layerOf(c.Argument(0)); i >= 0 {
+		if i := sc.layerIndex(o, c.Argument(0)); i >= 0 {
 			return sc.animLayerObject(o, o.animLayers[i])
 		}
 		return goja.Null()
 	})
-	create := func(c goja.FunctionCall, once bool) goja.Value {
-		arg := c.Argument(0)
-		al := &animLayer{rate: 1, blend: 1, visible: true, playing: true, once: once, started: true, lastT: r.time}
-		key := arg.String()
-		if obj, ok := arg.(*goja.Object); ok {
-			m, _ := obj.Export().(map[string]any)
-			key = valueText(m["animation"])
-			if key == "" {
-				key = valueText(m["name"])
-			}
-			al.rate, al.blend = numOr(m["rate"], 1), numOr(m["blend"], 1)
-		}
-		al.anim = -1
-		for id, an := range p.anims {
-			if an.name == key || strconv.Itoa(id) == key {
-				al.anim, al.name = id, an.name
-				break
-			}
-		}
-		if al.anim < 0 {
-			return goja.Null()
-		}
-		o.animLayers = append(o.animLayers, al)
-		return sc.animLayerObject(o, al)
-	}
-	fn("createAnimationLayer", func(c goja.FunctionCall) goja.Value { return create(c, false) })
-	fn("playSingleAnimation", func(c goja.FunctionCall) goja.Value { return create(c, true) })
+	fn("createAnimationLayer", func(c goja.FunctionCall) goja.Value { return sc.newAnimLayer(o, c.Argument(0), false) })
+	fn("playSingleAnimation", func(c goja.FunctionCall) goja.Value { return sc.newAnimLayer(o, c.Argument(0), true) })
 	fn("destroyAnimationLayer", func(c goja.FunctionCall) goja.Value {
-		i := layerOf(c.Argument(0))
+		i := sc.layerIndex(o, c.Argument(0))
 		if i < 0 {
 			return vm.ToValue(false)
 		}
 		o.animLayers = append(o.animLayers[:i:i], o.animLayers[i+1:]...)
 		return vm.ToValue(true)
 	})
+}
+
+// layerIndex es la capa de animación que nombra un argumento de un script: el objeto de la capa, su número o su nombre.
+// -1 si no existe.
+func (sc *scripting) layerIndex(o *object, v goja.Value) int {
+	if obj, ok := v.(*goja.Object); ok {
+		if al := sc.animRefs[obj]; al != nil {
+			return slices.Index(o.animLayers, al)
+		}
+	}
+	if v == nil || goja.IsUndefined(v) || goja.IsNull(v) {
+		return -1
+	}
+	if n, err := strconv.Atoi(v.String()); err == nil {
+		if n >= 0 && n < len(o.animLayers) {
+			return n
+		}
+		return -1
+	}
+	return slices.IndexFunc(o.animLayers, func(x *animLayer) bool { return x.name == v.String() })
+}
+
+// newAnimLayer crea una capa de animación desde un script: con el nombre o número de la animación, o con un objeto
+// {animation | name, rate, blend}. once: se quita sola al acabar (playSingleAnimation). null si no existe la animación.
+func (sc *scripting) newAnimLayer(o *object, arg goja.Value, once bool) goja.Value {
+	al := &animLayer{rate: 1, blend: 1, visible: true, playing: true, once: once, started: true, lastT: sc.r.time}
+	key := arg.String()
+	if obj, ok := arg.(*goja.Object); ok {
+		m, _ := obj.Export().(map[string]any)
+		key = cmp.Or(valueText(m["animation"]), valueText(m["name"]))
+		al.rate, al.blend = numOr(m["rate"], 1), numOr(m["blend"], 1)
+	}
+	id, an := o.puppet.animNamed(key)
+	if an == nil {
+		return goja.Null()
+	}
+	al.anim, al.name = id, an.name
+	o.animLayers = append(o.animLayers, al)
+	return sc.animLayerObject(o, al)
+}
+
+// animNamed busca una animación de la marioneta por su nombre o su número.
+func (p *puppetDef) animNamed(key string) (int, *puppetAnim) {
+	for id, an := range p.anims {
+		if an.name == key || strconv.Itoa(id) == key {
+			return id, an
+		}
+	}
+	return -1, nil
 }
 
 // animLayerObject es el IAnimationLayer de SceneScript de una capa de animación.

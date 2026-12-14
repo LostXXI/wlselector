@@ -157,36 +157,51 @@ func (p *Player) sync() bool {
 	// sin fotogramas durante medio segundo: la escena no se ve
 	p.hidden = time.Since(p.shownAt) > 500*time.Millisecond
 	for t := range p.tracks {
-		select {
-		case <-t.exited:
-			if code := t.cmd.ProcessState.ExitCode(); !t.killing && code == 0 && !t.loop {
-				t.ended = true
-			} else if !t.killing {
-				t.fails++ // no se pudo reproducir: lo deja estar tras unos intentos
-			}
-			os.Remove(t.sock) // (si se le mató, mpv no lo borra)
-			t.cmd, t.exited, t.killing, t.sent = nil, nil, false, ""
-		default:
-		}
-		want := p.on && p.mpv != "" && !t.gone && !t.ended && t.fails < 3
-		switch {
-		case t.cmd == nil && want:
-			p.start(t)
-		case t.cmd != nil && !want && !t.killing:
-			t.killing = true
-			t.cmd.Process.Kill()
-		case t.cmd != nil && want:
-			state := fmt.Sprintf("%t %d", t.paused || p.hidden, p.level(t))
-			if state != t.sent && send(t.sock, fmt.Sprintf(`{"command":["set_property","pause",%t]}`, t.paused || p.hidden)) &&
-				send(t.sock, fmt.Sprintf(`{"command":["set_property","volume",%d]}`, p.level(t))) {
-				t.sent = state
-			}
-		}
+		t.reap()
+		p.update(t)
 		if t.cmd == nil && (t.gone || t.ended) {
 			delete(p.tracks, t)
 		}
 	}
 	return !p.closed || len(p.tracks) > 0
+}
+
+// reap recoge el mpv de la pista si terminó: si acabó bien y no era en bucle, la pista terminó; si falló, se cuenta (tras
+// unos intentos se deja estar).
+func (t *Track) reap() {
+	select {
+	case <-t.exited:
+	default:
+		return
+	}
+	switch {
+	case t.killing:
+	case t.cmd.ProcessState.ExitCode() == 0 && !t.loop:
+		t.ended = true
+	default:
+		t.fails++
+	}
+	os.Remove(t.sock) // (si se le mató, mpv no lo borra)
+	t.cmd, t.exited, t.killing, t.sent = nil, nil, false, ""
+}
+
+// update arranca, para o ajusta (pausa y volumen) el mpv de una pista según lo que toca ahora.
+func (p *Player) update(t *Track) {
+	want := p.on && p.mpv != "" && !t.gone && !t.ended && t.fails < 3
+	switch {
+	case t.cmd == nil && want:
+		p.start(t)
+	case t.cmd != nil && !want && !t.killing:
+		t.killing = true
+		t.cmd.Process.Kill()
+	case t.cmd != nil && want:
+		paused, level := t.paused || p.hidden, p.level(t)
+		state := fmt.Sprintf("%t %d", paused, level)
+		if state != t.sent && send(t.sock, fmt.Sprintf(`{"command":["set_property","pause",%t]}`, paused)) &&
+			send(t.sock, fmt.Sprintf(`{"command":["set_property","volume",%d]}`, level)) {
+			t.sent = state
+		}
+	}
 }
 
 // level es el volumen de mpv para ese sonido: el de la capa por el elegido en Ajustes.

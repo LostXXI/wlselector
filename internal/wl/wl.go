@@ -257,17 +257,7 @@ func (p *Pointer) read(buf []byte) ([]byte, error) {
 	if err != nil {
 		return buf, err
 	}
-	if oobn > 0 { // descriptores que no se usan: se cierran
-		if msgs, err := syscall.ParseSocketControlMessage(oob[:oobn]); err == nil {
-			for _, m := range msgs {
-				if fds, err := syscall.ParseUnixRights(&m); err == nil {
-					for _, fd := range fds {
-						syscall.Close(fd)
-					}
-				}
-			}
-		}
-	}
+	closeFds(oob[:oobn]) // descriptores que no se usan
 	buf = append(buf, chunk[:n]...)
 	for len(buf) >= 8 {
 		obj := binary.LittleEndian.Uint32(buf)
@@ -283,6 +273,17 @@ func (p *Pointer) read(buf []byte) ([]byte, error) {
 		buf = buf[size:]
 	}
 	return append([]byte(nil), buf...), nil
+}
+
+// closeFds cierra los descriptores de archivo que llegan con un mensaje.
+func closeFds(oob []byte) {
+	msgs, _ := syscall.ParseSocketControlMessage(oob) // sin datos o rotos: no hay nada que cerrar
+	for _, m := range msgs {
+		fds, _ := syscall.ParseUnixRights(&m)
+		for _, fd := range fds {
+			syscall.Close(fd)
+		}
+	}
 }
 
 func arg32(a []byte, i int) uint32 {
@@ -314,12 +315,9 @@ func (p *Pointer) event(obj uint32, op uint16, a []byte) {
 			p.err = fmt.Errorf("Wayland: %s", argStr(a, 8))
 		}
 	case "wl_registry":
-		if op == 0 { // global
-			name := arg32(a, 0)
-			iface := argStr(a, 4)
-			n := int(arg32(a, 1))
-			off := 8 + (n+3)/4*4
-			p.globals = append(p.globals, global{name, iface, arg32(a[off:], 0)})
+		if op == 0 { // global: nombre, interfaz, versión
+			off := 8 + (int(arg32(a, 1))+3)/4*4
+			p.globals = append(p.globals, global{arg32(a, 0), argStr(a, 4), arg32(a[off:], 0)})
 		}
 	case "wl_callback":
 		p.synced[obj] = true
@@ -333,37 +331,48 @@ func (p *Pointer) event(obj uint32, op uint16, a []byte) {
 			p.send(p.seat, 0, u32(p.pointer)) // get_pointer
 		}
 	case "wl_pointer":
-		switch op {
-		case 0: // enter: serie, superficie, x, y
-			if arg32(a, 1) == p.surface {
-				p.move(fixed(arg32(a, 2)), fixed(arg32(a, 3)))
-				p.over.Store(true)
-			}
-		case 1: // leave
-			p.over.Store(false)
-			p.down.Store(false)
-		case 2: // motion: tiempo, x, y
-			if p.over.Load() {
-				p.move(fixed(arg32(a, 1)), fixed(arg32(a, 2)))
-			}
-		case 3: // button: serie, tiempo, botón, estado (1 = pulsado)
-			if arg32(a, 2) == btnLeft {
-				pressed := arg32(a, 3) == 1
-				if pressed && !p.down.Load() {
-					p.presses.Add(1)
-				}
-				p.down.Store(pressed)
-			}
-		}
+		p.pointerEvent(op, a)
 	case "zwlr_layer_surface_v1":
-		switch op {
-		case 0: // configure: serie, ancho, alto
-			p.send(p.layerSurface, 6, u32(arg32(a, 0))) // ack_configure
-			p.attach(int32(arg32(a, 1)), int32(arg32(a, 2)))
-		case 1: // closed
-			p.err = errors.New("el compositor quitó la capa")
-			p.conn.Close()
+		p.layerEvent(op, a)
+	}
+}
+
+// pointerEvent atiende lo que hace el ratón: entrar y salir de la capa, moverse y el botón izquierdo.
+func (p *Pointer) pointerEvent(op uint16, a []byte) {
+	switch op {
+	case 0: // enter: serie, superficie, x, y
+		if arg32(a, 1) == p.surface {
+			p.move(fixed(arg32(a, 2)), fixed(arg32(a, 3)))
+			p.over.Store(true)
 		}
+	case 1: // leave
+		p.over.Store(false)
+		p.down.Store(false)
+	case 2: // motion: tiempo, x, y
+		if p.over.Load() {
+			p.move(fixed(arg32(a, 1)), fixed(arg32(a, 2)))
+		}
+	case 3: // button: serie, tiempo, botón, estado (1 = pulsado)
+		if arg32(a, 2) != btnLeft {
+			return
+		}
+		pressed := arg32(a, 3) == 1
+		if pressed && !p.down.Load() {
+			p.presses.Add(1)
+		}
+		p.down.Store(pressed)
+	}
+}
+
+// layerEvent atiende la capa: su tamaño, o que el compositor la quitó.
+func (p *Pointer) layerEvent(op uint16, a []byte) {
+	switch op {
+	case 0: // configure: serie, ancho, alto
+		p.send(p.layerSurface, 6, u32(arg32(a, 0))) // ack_configure
+		p.attach(int32(arg32(a, 1)), int32(arg32(a, 2)))
+	case 1: // closed
+		p.err = errors.New("el compositor quitó la capa")
+		p.conn.Close()
 	}
 }
 

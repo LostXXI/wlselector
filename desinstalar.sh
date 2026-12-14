@@ -34,9 +34,9 @@ done
 
 # ── Utilidades ──────────────────────────────────────────────────────────────
 if [ -t 1 ]; then V='\033[1;32m'; A='\033[1;33m'; R='\033[1;31m'; N='\033[0m'; else V=''; A=''; R=''; N=''; fi
-paso()  { printf "${V}==>${N} %s\n" "$*"; }
-aviso() { printf "${A}aviso:${N} %s\n" "$*"; }
-error() { printf "${R}error:${N} %s\n" "$*" >&2; exit 1; }
+paso()  { printf '%b==>%b %s\n' "$V" "$N" "$*"; }
+aviso() { printf '%baviso:%b %s\n' "$A" "$N" "$*"; }
+error() { printf '%berror:%b %s\n' "$R" "$N" "$*" >&2; exit 1; }
 
 # Ejecuta un comando, o solo lo muestra con --dry-run.
 hacer() {

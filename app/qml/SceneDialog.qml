@@ -200,7 +200,7 @@ Popup {
                         horizontalAlignment: Text.AlignHCenter
                         visible: !dlg.engine || (dlg.failure !== "" && dlg.frameFile === "")
                         color: "white"
-                        text: !dlg.engine ? "Para dibujar escenas hace falta Wallpaper Engine instalado con SteamCMD (Ajustes → Cuenta de Steam)."
+                        text: !dlg.engine ? "Para dibujar escenas hace falta instalar Wallpaper Engine (Ajustes → Steam y Wallpaper Engine → «Instalar Wallpaper Engine»)."
                                           : "No se pudo dibujar la vista previa: " + dlg.failure
                     }
                 }
@@ -276,7 +276,7 @@ Popup {
                                 visible: !row.p.editable && row.p.type !== "group" && row.p.type !== "text"
                                 text: row.p.label + " — aún no se puede cambiar desde WLSelector"
                                 size: 0.9
-                                opacity: 0.6
+                                opacity: 0.72
                             }
 
                             // Casilla

@@ -69,40 +69,9 @@ func ReadProperties(dir string) ([]Property, error) {
 	}
 	var out []Property
 	for name, m := range p.General.Properties {
-		pr := Property{Name: name, Type: strings.ToLower(str(m["type"])), Value: m["value"], Condition: strings.TrimSpace(str(m["condition"]))}
-		pr.Label = propertyLabel(str(m["text"]))
-		pr.Order = int(number(m["order"]))
-		if pr.Type == "" {
-			pr.Type = "text" // solo texto (a menudo enlaces del autor)
+		if pr := readProperty(name, m); pr.Type != "text" || pr.Label != "" {
+			out = append(out, pr)
 		}
-		switch pr.Type {
-		case "slider":
-			pr.Min, pr.Max, pr.Step = number(m["min"]), number(m["max"]), number(m["step"])
-			pr.Precision = int(number(m["precision"]))
-			if fr, _ := m["fraction"].(bool); !fr && pr.Step == 0 {
-				pr.Step = 1
-			}
-			pr.Value = number(m["value"])
-		case "bool":
-			pr.Value = truthy(m["value"])
-		case "color":
-			pr.Value = colorText(m["value"])
-		case "combo":
-			pr.Value = valueText(m["value"])
-			if list, ok := m["options"].([]any); ok {
-				for _, o := range list {
-					if om, ok := o.(map[string]any); ok {
-						pr.Options = append(pr.Options, Option{Label: propertyLabel(str(om["label"])), Value: valueText(om["value"])})
-					}
-				}
-			}
-		case "textinput":
-			pr.Value = str(m["value"])
-		}
-		if pr.Type == "text" && pr.Label == "" {
-			continue
-		}
-		out = append(out, pr)
 	}
 	slices.SortStableFunc(out, func(a, b Property) int {
 		if a.Order != b.Order {
@@ -111,6 +80,45 @@ func ReadProperties(dir string) ([]Property, error) {
 		return strings.Compare(a.Name, b.Name)
 	})
 	return out, nil
+}
+
+// readProperty lee una propiedad del project.json, con su valor en el tipo que le toca.
+func readProperty(name string, m map[string]any) Property {
+	pr := Property{Name: name, Type: strings.ToLower(str(m["type"])), Value: m["value"], Condition: strings.TrimSpace(str(m["condition"])),
+		Label: propertyLabel(str(m["text"])), Order: int(number(m["order"]))}
+	switch pr.Type {
+	case "":
+		pr.Type = "text" // solo texto (a menudo enlaces del autor)
+	case "slider":
+		pr.Min, pr.Max, pr.Step = number(m["min"]), number(m["max"]), number(m["step"])
+		pr.Precision = int(number(m["precision"]))
+		if fr, _ := m["fraction"].(bool); !fr && pr.Step == 0 {
+			pr.Step = 1
+		}
+		pr.Value = number(m["value"])
+	case "bool":
+		pr.Value = truthy(m["value"])
+	case "color":
+		pr.Value = colorText(m["value"])
+	case "combo":
+		pr.Value = valueText(m["value"])
+		pr.Options = comboOptions(m["options"])
+	case "textinput":
+		pr.Value = str(m["value"])
+	}
+	return pr
+}
+
+// comboOptions lee las opciones de una lista desplegable.
+func comboOptions(v any) []Option {
+	list, _ := v.([]any)
+	var out []Option
+	for _, o := range list {
+		if om, ok := o.(map[string]any); ok {
+			out = append(out, Option{Label: propertyLabel(str(om["label"])), Value: valueText(om["value"])})
+		}
+	}
+	return out
 }
 
 // Defaults son los valores del autor.

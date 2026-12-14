@@ -5,6 +5,8 @@
 // Arrastrar = mover · rueda = zoom (sobre el punto del ratón) · flechas = mover · +/− = zoom.
 // Todo se calcula en píxeles de la pantalla real: zoomX/zoomY = píxeles de pantalla por píxel de la
 // imagen en horizontal y en vertical (distintos = estirada); (ox, oy) = esquina de la imagen en la pantalla.
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -376,7 +378,7 @@ Popup {
             columns: win.narrow ? 1 : 2
             Texto {
                 text: "Flechas: mover · +/−: zoom · Esc: cancelar"
-                opacity: 0.6
+                opacity: 0.72
                 size: 0.9
             }
             Flow {

@@ -243,36 +243,45 @@ func decodeDXT(f Format, m Mip) ([]byte, error) {
 	out := make([]byte, m.Width*m.Height*4)
 	for by := range bh {
 		for bx := range bw {
-			b := m.Data[(by*bw+bx)*block:]
-			var alpha [16]byte
-			colors := b
-			switch f {
-			case DXT3:
-				for i := range 16 {
-					a := (b[i/2] >> (4 * (i % 2))) & 15
-					alpha[i] = a * 17
-				}
-				colors = b[8:]
-			case DXT5:
-				alpha = dxt5Alpha(b)
-				colors = b[8:]
-			}
-			pal := dxtColors(colors, f == DXT1)
-			bits := uint32(colors[4]) | uint32(colors[5])<<8 | uint32(colors[6])<<16 | uint32(colors[7])<<24
-			for i := range 16 {
-				x, y := bx*4+i%4, by*4+i/4
-				if x >= m.Width || y >= m.Height {
-					continue
-				}
-				c := pal[(bits>>(2*i))&3]
-				if f != DXT1 {
-					c[3] = alpha[i]
-				}
-				copy(out[(y*m.Width+x)*4:], c[:])
-			}
+			px := dxtBlock(f, m.Data[(by*bw+bx)*block:])
+			putBlock(out, m.Width, m.Height, bx, by, &px)
 		}
 	}
 	return out, nil
+}
+
+// dxtBlock descomprime un bloque DXT: sus 4×4 píxeles en RGBA.
+func dxtBlock(f Format, b []byte) (px [16][4]byte) {
+	var alpha [16]byte
+	colors := b
+	switch f {
+	case DXT3:
+		for i := range 16 {
+			alpha[i] = ((b[i/2] >> (4 * (i % 2))) & 15) * 17 // 4 bits por píxel
+		}
+		colors = b[8:]
+	case DXT5:
+		alpha = dxt5Alpha(b)
+		colors = b[8:]
+	}
+	pal := dxtColors(colors, f == DXT1)
+	bits := uint32(colors[4]) | uint32(colors[5])<<8 | uint32(colors[6])<<16 | uint32(colors[7])<<24
+	for i := range 16 {
+		px[i] = pal[(bits>>(2*i))&3]
+		if f != DXT1 {
+			px[i][3] = alpha[i]
+		}
+	}
+	return px
+}
+
+// putBlock copia a la imagen (w×h, RGBA) los píxeles del bloque (bx, by), salvo los que se salen por el borde.
+func putBlock(out []byte, w, h, bx, by int, px *[16][4]byte) {
+	for i, c := range px {
+		if x, y := bx*4+i%4, by*4+i/4; x < w && y < h {
+			copy(out[(y*w+x)*4:], c[:])
+		}
+	}
 }
 
 func dxtColors(b []byte, dxt1 bool) [4][4]byte {

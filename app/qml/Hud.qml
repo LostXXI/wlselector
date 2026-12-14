@@ -6,9 +6,10 @@
 // turquesa; el otro queda detrás y atenuado. Enter aplica, F favorito, Esc cierra.
 // Estilo Dark Aero: ventana transparente (KWin desenfoca detrás), paneles de cristal con brillo,
 // acento turquesa Miku e ilustración opcional a la derecha.
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Window
-import QtQuick.Effects
 
 Window {
     id: root
@@ -72,8 +73,8 @@ Window {
     readonly property var images: Bridge.wallpapers.filter(w => w.kind === "static")
 
     // "video" | "image": qué carrusel responde al teclado y a Enter.
-    property string active: "video"
-    readonly property bool videoActive: active === "video"
+    property string carousel: "video"
+    readonly property bool videoActive: carousel === "video"
     readonly property var activeView: videoActive ? hView : vView
     readonly property var activeList: videoActive ? videos : images
     readonly property var selected: activeView.currentIndex >= 0 && activeView.currentIndex < activeList.length
@@ -127,19 +128,19 @@ Window {
         const id = Bridge.currentId
         const inVideos = place(hView, videos, id)
         const inImages = place(vView, images, id)
-        if (startWithImages && images.length > 0) active = "image"
-        else if (inVideos) active = "video"
-        else if (inImages) active = "image"
-        else active = videos.length > 0 ? "video" : "image"
+        if (startWithImages && images.length > 0) carousel = "image"
+        else if (inVideos) carousel = "video"
+        else if (inImages) carousel = "image"
+        else carousel = videos.length > 0 ? "video" : "image"
     }
     function setActive(which) {
         if (which === "video" && videos.length === 0) return
         if (which === "image" && images.length === 0) return
-        active = which
+        carousel = which
     }
     function move(which, step) {
         setActive(which)
-        if (active !== which) return
+        if (carousel !== which) return
         userMoved = true
         const v = which === "video" ? hView : vView
         step > 0 ? v.incrementCurrentIndex() : v.decrementCurrentIndex()
@@ -294,7 +295,7 @@ Window {
             onClicked: root.close()
             onWheel: (w) => {
                 const d = Math.abs(w.angleDelta.x) > Math.abs(w.angleDelta.y) ? w.angleDelta.x : w.angleDelta.y
-                root.move(root.active, d > 0 ? -1 : 1)
+                root.move(root.carousel, d > 0 ? -1 : 1)
             }
         }
 
@@ -432,12 +433,13 @@ Window {
                     { key: "image", label: "▣  Imágenes", hint: "↑ ↓", count: root.images.length }
                 ]
                 Skeuo {
+                    required property var modelData
                     id: pillPlate
-                    readonly property bool on: root.active === modelData.key
+                    readonly property bool on: root.carousel === pillPlate.modelData.key
                     height: 40 * root.u
                     width: pill.implicitWidth + 32 * root.u
                     radius: height / 2
-                    visible: modelData.count > 0
+                    visible: pillPlate.modelData.count > 0
                     lit: on
                     litColor: root.accent
                     Text {
@@ -448,11 +450,11 @@ Window {
                         styleColor: pillPlate.textShadow
                         font.pixelSize: 16 * root.u
                         font.weight: pillPlate.on ? Font.Bold : Font.DemiBold
-                        text: modelData.label + "  " + modelData.count + "   " + modelData.hint
+                        text: pillPlate.modelData.label + "  " + pillPlate.modelData.count + "   " + pillPlate.modelData.hint
                     }
-                    MouseArea { anchors.fill: parent; onClicked: root.setActive(modelData.key) }
+                    MouseArea { anchors.fill: parent; onClicked: root.setActive(pillPlate.modelData.key) }
                     Accessible.role: Accessible.Button
-                    Accessible.name: modelData.label + (on ? ", activo" : "")
+                    Accessible.name: pillPlate.modelData.label + (on ? ", activo" : "")
                 }
             }
         }
@@ -578,17 +580,19 @@ Window {
                 model: [["← →", "Vídeos"], ["↑ ↓", "Imágenes"], ["Tab", "Cambiar"], ["Enter", "Aplicar"],
                         ["F", "Favorito"]].concat(Bridge.screenPicker ? [["P", "Pantalla"]] : []).concat([["Esc", "Cerrar"]])
                 Row {
+                    id: keyRow
+                    required property var modelData
                     spacing: 8
                     Skeuo {                  // tecla física (como las teclas de atajo de SkeuoCord)
                         id: keyPlate
                         height: 26 * root.u
                         width: Math.max(32, keyLabel.implicitWidth / root.u + 18) * root.u
                         radius: 5
-                        Text { id: keyLabel; anchors.centerIn: parent; anchors.verticalCenterOffset: -1; text: modelData[0]
+                        Text { id: keyLabel; anchors.centerIn: parent; anchors.verticalCenterOffset: -1; text: keyRow.modelData[0]
                                color: keyPlate.textColor; style: Text.Raised; styleColor: keyPlate.textShadow
                                font.pixelSize: 13 * root.u; font.weight: Font.Bold }
                     }
-                    Text { anchors.verticalCenter: parent.verticalCenter; text: modelData[1]; color: "#e6ebf0"; font.pixelSize: 14 * root.u
+                    Text { anchors.verticalCenter: parent.verticalCenter; text: keyRow.modelData[1]; color: "#e6ebf0"; font.pixelSize: 14 * root.u
                            style: Text.Raised; styleColor: Qt.rgba(0, 0, 0, 0.7) }
                 }
             }

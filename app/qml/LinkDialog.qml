@@ -3,6 +3,8 @@
 // «Pegar enlace»: descargar un fondo desde un enlace (YouTube, Reddit, una página con vídeo, un archivo
 // directo, un fondo del Workshop de Wallpaper Engine en Steam…). Vista previa FIJA a la izquierda; los formatos, de menor a mayor, en un carrusel a la
 // derecha que se desplaza por su cuenta. Se descarga a la carpeta de fondos, sin audio salvo que se marque «Con audio».
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -34,7 +36,9 @@ Popup {
     // Se puede descargar: hay formatos y, si es de Steam, hay sesión iniciada.
     readonly property bool canDownload: choice >= 0 && formats.length > 0 && !Bridge.taskActive
                                         && (!steam || steam.local || Bridge.steam.loggedIn === true)
-                                        && !(steam && steam.needsEngine)
+                                        && !needsEngine
+    // Es una escena y Wallpaper Engine todavía no está instalado (se mira el estado de ahora: se puede instalar desde aquí).
+    readonly property bool needsEngine: !!(steam && steam.needsEngine && Bridge.steam.engine !== true)
     readonly property int screenH: Math.max(1, Bridge.fitHeight())
 
     function openWith(text) {
@@ -340,51 +344,26 @@ Popup {
                                       : "Se verá completa.")
                                    : "Si usa textos, relojes o scripts, por ahora no se verán.")
                     }
-                    Rectangle {
-                        Layout.fillWidth: true
-                        visible: !!(dlg.steam && dlg.steam.needsEngine && dlg.steam.compatible)
-                        implicitHeight: engineText.implicitHeight + 20
-                        radius: 8
-                        color: Qt.rgba(0.95, 0.65, 0.15, 0.12)
-                        border.color: Qt.rgba(0.95, 0.65, 0.15, 0.7)
-                        Texto {
-                            id: engineText
-                            anchors { fill: parent; margins: 10 }
-                            wrapMode: Text.Wrap
-                            text: "Para las escenas hace falta Wallpaper Engine instalado con SteamCMD (unos 770 MB): WLSelector "
-                                  + "usa sus shaders, pero no lo abre. Todavía no se puede instalar desde aquí."
-                        }
+                    // Escena sin Wallpaper Engine: se instala desde aquí mismo, con su progreso.
+                    TarjetaSteam {
+                        visible: dlg.needsEngine && dlg.steam.compatible && Bridge.steam.loggedIn === true
                     }
-                    Rectangle {
-                        Layout.fillWidth: true
+                    Aviso {
                         visible: !!(dlg.steam && (!dlg.steam.compatible || (!Bridge.steam.loggedIn && !dlg.steam.local)))
-                        implicitHeight: steamBox.implicitHeight + 20
-                        radius: 8
-                        color: Qt.rgba(0.95, 0.65, 0.15, 0.12)
-                        border.color: Qt.rgba(0.95, 0.65, 0.15, 0.7)
-                        ColumnLayout {
-                            id: steamBox
-                            anchors { fill: parent; margins: 10 }
-                            spacing: 8
-                            Texto {
-                                Layout.fillWidth: true
-                                wrapMode: Text.Wrap
-                                text: !dlg.steam ? ""
-                                      : !dlg.steam.compatible ? dlg.steam.reason
-                                      : "Para descargar fondos del Workshop hay que iniciar sesión con una cuenta de Steam que "
-                                        + "tenga Wallpaper Engine (no hace falta abrirlo)."
-                            }
-                            Button {
-                                visible: !!(dlg.steam && dlg.steam.compatible && !Bridge.steam.loggedIn && !dlg.steam.local)
-                                text: "Iniciar sesión en Steam"
-                                icon.name: "im-user"
-                                onClicked: steamLoginDialog.begin()
-                            }
-                            Button {
-                                visible: !!(dlg.steam && dlg.steam.adult && !Bridge.steam.adult)
-                                text: "Permitir contenido para adultos…"
-                                onClicked: adultDialog.ask(() => dlg.analyze())
-                            }
+                        text: !dlg.steam ? ""
+                              : !dlg.steam.compatible ? dlg.steam.reason
+                              : "Para descargar fondos del Workshop hay que iniciar sesión con una cuenta de Steam que "
+                                + "tenga Wallpaper Engine (no hace falta abrirlo)."
+                        Button {
+                            visible: !!(dlg.steam && dlg.steam.compatible && !Bridge.steam.loggedIn && !dlg.steam.local)
+                            text: "Iniciar sesión en Steam"
+                            icon.source: win.iconUrl("steam")
+                            onClicked: steamLoginDialog.begin()
+                        }
+                        Button {
+                            visible: !!(dlg.steam && dlg.steam.adult && !Bridge.steam.adult)
+                            text: "Permitir contenido para adultos…"
+                            onClicked: adultDialog.ask(() => dlg.analyze())
                         }
                     }
 
@@ -434,7 +413,7 @@ Popup {
                                         text: {
                                             const f = card.modelData
                                             let t = []
-                                            if (index === dlg.recommended()) t.push("✓ el adecuado para tu pantalla")
+                                            if (card.index === dlg.recommended()) t.push("✓ el adecuado para tu pantalla")
                                             else if (f.height > dlg.screenH + 16) t.push("más grande que tu pantalla: gasta más batería")
                                             if (f.reencode) t.push("convertido por WLSelector a " + f.codec + ", que tu gráfica decodifica")
                                             else if (f.convert_to > 0) t.push("lo crea WLSelector convirtiendo el vídeo")
@@ -488,7 +467,7 @@ Popup {
             columns: win.narrow ? 1 : 2
             Texto {
                 text: "Solo descarga contenido que tengas permiso para usar."
-                opacity: 0.6
+                opacity: 0.72
                 size: 0.9
             }
             Flow {

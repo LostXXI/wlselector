@@ -1,14 +1,51 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
 // Ajustes: solo opciones que funcionan hoy. Lo pendiente se nombra como pendiente.
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import QtQuick.Dialogs
 
+// Arriba, un índice fijo con las secciones (clic = ir a ella; se marca la que se está viendo).
+ColumnLayout {
+    spacing: 10
+    Flow {
+        id: index
+        Layout.fillWidth: true
+        spacing: 6
+        Repeater {
+            model: page.sections.filter(s => s.visible).sort((a, b) => a.y - b.y)
+            FilterChip {
+                id: sectionChip
+                required property var modelData
+                text: sectionChip.modelData.short || sectionChip.modelData.text
+                checked: page.current === sectionChip.modelData
+                onClicked: page.contentItem.contentY = Math.max(0, Math.min(sectionChip.modelData.y - 4,
+                                                                            page.contentItem.contentHeight - page.height))
+            }
+        }
+    }
+    Rectangle {
+        Layout.fillWidth: true
+        height: 1
+        color: Qt.rgba(palette.windowText.r, palette.windowText.g, palette.windowText.b, 0.08)
+    }
+
 ScrollView {
     id: page
+    Layout.fillWidth: true
+    Layout.fillHeight: true
     contentWidth: availableWidth
+    // Los títulos de sección (para el índice) y el que está arriba ahora.
+    property var sections: []
+    readonly property var current: {
+        const y = contentItem.contentY + 40
+        let cur = null
+        for (const s of sections) if (s.visible && s.y <= y) cur = s
+        return cur
+    }
     readonly property bool videoDesktop: Bridge.backend === "plasma" || Bridge.backend === "mate"
                                          || Bridge.backend === "niri" || Bridge.backend === "wlroots" || Bridge.otherX11
     readonly property bool ownIcons: Bridge.backend === "wlroots" || Bridge.backend === "mate" || Bridge.otherX11
@@ -16,10 +53,25 @@ ScrollView {
     readonly property bool iconsCovered: Bridge.backend === "mate" || Bridge.backend === "xfce" || Bridge.backend === "lxqt"
     clip: true
 
-    component SectionTitle: Texto {
-        Layout.topMargin: 18
-        size: 1.5
-        font.weight: Font.DemiBold
+    // Título de sección: una raya encima para separarla de la anterior. short: el nombre en el índice.
+    component SectionTitle: ColumnLayout {
+        id: sectionTitle
+        property alias text: titleText.text
+        property string short: ""
+        Layout.fillWidth: true
+        Layout.topMargin: 14
+        spacing: 12
+        Component.onCompleted: page.sections = page.sections.concat([sectionTitle])
+        Rectangle {
+            Layout.fillWidth: true
+            height: 1
+            color: Qt.rgba(palette.windowText.r, palette.windowText.g, palette.windowText.b, 0.08)
+        }
+        RowLayout {
+            spacing: 10
+            Rectangle { width: 4; height: titleText.height * 0.8; radius: 2; color: palette.highlight }
+            Texto { id: titleText; size: 1.35; font.weight: Font.Bold }
+        }
     }
     component Hint: Texto {
         opacity: 0.75
@@ -32,22 +84,6 @@ ScrollView {
         color: Qt.rgba(palette.text.r, palette.text.g, palette.text.b, 0.1)
         border.color: Qt.rgba(palette.text.r, palette.text.g, palette.text.b, 0.25)
         Label { id: keyText; anchors.centerIn: parent; font.weight: Font.DemiBold }
-    }
-    // Aviso destacado (borde y fondo ámbar): para limitaciones que el usuario debe conocer.
-    component Warning: Rectangle {
-        property alias text: warnText.text
-        Layout.fillWidth: true
-        implicitHeight: warnRow.implicitHeight + 20
-        radius: 8
-        color: Qt.rgba(0.95, 0.65, 0.15, 0.12)
-        border.color: Qt.rgba(0.95, 0.65, 0.15, 0.7)
-        RowLayout {
-            id: warnRow
-            anchors { fill: parent; margins: 10 }
-            spacing: 10
-            Texto { text: "⚠"; size: 1.5; color: "#f0a020"; Layout.alignment: Qt.AlignTop; Layout.fillWidth: false }
-            Texto { id: warnText }
-        }
     }
     // Controles en fila, que pasan a la línea siguiente si no caben.
     component Line: Flow {
@@ -71,10 +107,61 @@ ScrollView {
         width: Math.min(page.availableWidth - 8, 860)
         spacing: 8
 
-        Texto { text: "Ajustes"; size: 1.95; font.weight: Font.DemiBold }
-
         // Versión portable: modo prueba (ver sys.Trial).
-        SectionTitle { text: "Versión portable"; visible: Bridge.portable }
+        SectionTitle { text: "Steam y Wallpaper Engine"; short: "Steam" }
+        Hint {
+            text: "Para los fondos del Workshop de Wallpaper Engine. Hace falta una cuenta de Steam que tenga Wallpaper Engine, "
+                  + "pero no hay que abrirlo: WLSelector usa SteamCMD, el descargador oficial de Valve."
+        }
+        TarjetaSteam { always: true }
+        Casilla {
+            text: "Mostrar los pasos de Steam arriba de la ventana hasta terminarlos"
+            checked: !Bridge.steamHidden
+            onToggled: Bridge.setSteamHidden(!checked)
+        }
+        RowLayout {
+            spacing: 8
+            Button {
+                visible: Bridge.steam.loggedIn === true
+                text: "Cambiar de cuenta"
+                onClicked: steamLoginDialog.begin()
+            }
+            Button {
+                visible: Bridge.steam.engine === true && Bridge.engineJob.running !== true
+                text: "Borrar Wallpaper Engine (" + Bridge.steam.engineMB + " MB)"
+                onClicked: removeEngineDialog.open()
+            }
+        }
+        Dialogo {
+            id: removeEngineDialog
+            wanted: 460
+            title: "¿Borrar Wallpaper Engine?"
+            Texto {
+                text: "Las escenas dejarán de poder dibujarse hasta que lo vuelvas a instalar (otra descarga de unos 780 MB). "
+                      + "Los vídeos y las escenas que ya grabaste como vídeo siguen funcionando."
+            }
+            footer: DialogButtonBox {
+                Button { text: "Cancelar"; DialogButtonBox.buttonRole: DialogButtonBox.RejectRole }
+                Button { text: "Borrar"; DialogButtonBox.buttonRole: DialogButtonBox.AcceptRole }
+            }
+            onAccepted: Bridge.removeEngine()
+        }
+        Casilla {
+            text: "Permitir contenido para adultos (Questionable y Mature)"
+            checked: Bridge.steam.adult === true
+            onToggled: {
+                if (checked) {
+                    checked = Qt.binding(() => Bridge.steam.adult === true)   // se marca solo si se confirma la edad
+                    adultDialog.ask(null)
+                } else Bridge.setSteamAdult(false)
+            }
+        }
+        Hint {
+            text: "Desactivado al principio, como en Steam. Mientras esté desactivado, esos fondos no se descargan y su "
+                  + "vista previa no se muestra. Solo afecta al Workshop de Steam: Wallhaven sigue mostrando solo contenido apto para todos."
+        }
+
+        SectionTitle { text: "Versión portable"; short: "Portable"; visible: Bridge.portable }
         Hint {
             visible: Bridge.portable
             text: "Estás usando WLSelector desde su carpeta (por ejemplo, un pendrive): la biblioteca, los ajustes y las descargas se guardan allí."
@@ -108,7 +195,7 @@ ScrollView {
             }
         }
 
-        SectionTitle { text: "Selector rápido (HUD)" }
+        SectionTitle { text: "Selector rápido (HUD)"; short: "Selector rápido" }
         Hint { text: "Carrusel a pantalla completa para cambiar de fondo al instante. ←/→ para moverte, Enter para aplicar, Esc para cerrar." }
         Line {
             InLine { text: "Atajo de teclado:"; beside: openNow }
@@ -153,7 +240,7 @@ ScrollView {
             onAccepted: Bridge.setMascotImage(selectedFile)
         }
 
-        SectionTitle { text: "Vídeo: pausa, ahorro y sonido"; visible: page.videoDesktop }
+        SectionTitle { text: "Vídeo: pausa, ahorro y sonido"; short: "Vídeo"; visible: page.videoDesktop }
         Hint {
             visible: !page.videoDesktop && Bridge.backend !== "" && Bridge.backend !== "niri"
             text: "Los fondos de vídeo todavía no están disponibles en este escritorio (" + Bridge.backend + "): por ahora WLSelector aplica imágenes."
@@ -176,7 +263,7 @@ ScrollView {
             visible: (Bridge.backend === "mate" || Bridge.otherX11) && !Bridge.videoPluginInstalled
             text: "Para fondos de vídeo en " + Bridge.desktopName + " instala mpv y xwinwrap:  sudo xbps-install mpv xwinwrap"
         }
-        Warning {
+        Aviso {
             visible: Bridge.backend === "mate" && Bridge.videoPluginInstalled && !Bridge.desktopIcons
             text: "<b>Con el escritorio de Caja, los iconos y un fondo animado no pueden verse a la vez.</b> "
                   + "Caja no permite iconos con fondo transparente, así que el vídeo los tapa. "
@@ -185,7 +272,7 @@ ScrollView {
                   + "Pulsa <b>Meta+Alt+D</b> para pausar el vídeo y ver los iconos; vuelve a pulsarlo para seguir. "
                   + "Con un fondo de imagen, los iconos se ven siempre."
         }
-        Warning {
+        Aviso {
             visible: (Bridge.backend === "xfce" || Bridge.backend === "lxqt") && Bridge.videoPluginInstalled && !Bridge.desktopIcons
             text: "<b>El vídeo de fondo tapa los iconos del escritorio de " + Bridge.desktopName + "</b>, que no pueden ser transparentes. "
                   + "Para verlos juntos, activa más abajo <b>los iconos del escritorio de WLSelector</b>. "
@@ -307,7 +394,7 @@ ScrollView {
         }
         Hint { text: "La conversión crea una copia junto al original («nombre (1080p30).mp4») y la biblioteca usa la copia. El original no se toca. También puedes optimizar un vídeo que ya está en la biblioteca: clic derecho → «Optimizar para mi pantalla…»." }
 
-        SectionTitle { text: "Tu equipo y los vídeos" }
+        SectionTitle { text: "Tu equipo y los vídeos"; short: "Tu equipo" }
         Hint {
             text: "WLSelector le pregunta a cada gráfica qué formatos de vídeo decodifica ella misma (sin cargar al procesador). "
                   + "Al convertir un vídeo solo te ofrece esos formatos, con el más conveniente marcado."
@@ -315,14 +402,16 @@ ScrollView {
         Repeater {
             model: Bridge.hardware.cards
             ColumnLayout {
+                id: gpuCard
+                required property var modelData
                 Layout.fillWidth: true
                 Layout.topMargin: 4
                 spacing: 2
-                Texto { text: "<b>" + modelData.label + "</b> — " + modelData.role }
-                Hint { text: "Controlador: " + modelData.driver + (modelData.vaDriver ? " · vídeo: " + modelData.vaDriver : "") }
-                Texto { visible: modelData.decodes.length > 0; text: "✓ Decodifica: " + modelData.decodes.join(", ") }
-                Hint { visible: modelData.missing.length > 0; text: "✗ No decodifica: " + modelData.missing.join(", ") }
-                Hint { visible: modelData.decodes.length === 0 && modelData.error !== ""; text: "No se sabe qué decodifica: " + modelData.error }
+                Texto { text: "<b>" + gpuCard.modelData.label + "</b> — " + gpuCard.modelData.role }
+                Hint { text: "Controlador: " + gpuCard.modelData.driver + (gpuCard.modelData.vaDriver ? " · vídeo: " + gpuCard.modelData.vaDriver : "") }
+                Texto { visible: gpuCard.modelData.decodes.length > 0; text: "✓ Decodifica: " + gpuCard.modelData.decodes.join(", ") }
+                Hint { visible: gpuCard.modelData.missing.length > 0; text: "✗ No decodifica: " + gpuCard.modelData.missing.join(", ") }
+                Hint { visible: gpuCard.modelData.decodes.length === 0 && gpuCard.modelData.error !== ""; text: "No se sabe qué decodifica: " + gpuCard.modelData.error }
             }
         }
         Hint { visible: Bridge.hardware.cards.length === 0; text: "Analizando las gráficas…" }
@@ -330,7 +419,7 @@ ScrollView {
             visible: Bridge.hardware.old
             text: "Modo de gráfica antigua: los vídeos los decodifica el procesador, así que se ofrecen los formatos más ligeros para él."
         }
-        Warning {
+        Aviso {
             visible: Bridge.hardware.advice !== ""
             text: Bridge.hardware.advice
         }
@@ -369,7 +458,7 @@ ScrollView {
             text: f ? f.name + ": " + f.detail + (f.hw ? "; tu gráfica lo decodifica." : ".") : ""
         }
 
-        SectionTitle { text: "Escenas de Wallpaper Engine" }
+        SectionTitle { text: "Escenas de Wallpaper Engine"; short: "Escenas" }
         Hint {
             text: Bridge.sceneSettings.desktopLive
                   ? "En vivo, la escena se dibuja en cada momento: el reloj da la hora real y lo que reacciona al ratón o a la "
@@ -467,46 +556,7 @@ ScrollView {
                   + "poner la escena."
         }
 
-        SectionTitle { text: "Cuenta de Steam" }
-        Hint {
-            text: "Para descargar fondos del Workshop de Wallpaper Engine con «Descargar con enlace». Hace falta una cuenta "
-                  + "de Steam que tenga Wallpaper Engine, pero no hay que abrirlo: WLSelector usa SteamCMD, el descargador "
-                  + "oficial de Valve, y solo se queda con el vídeo."
-        }
-        Texto {
-            text: Bridge.steam.loggedIn ? "✓ Sesión iniciada como <b>" + Bridge.steam.account + "</b>"
-                  : Bridge.steam.installed ? "Sin sesión iniciada" : "Sin sesión iniciada (SteamCMD aún no está descargado)"
-        }
-        RowLayout {
-            spacing: 8
-            Button {
-                text: Bridge.steam.loggedIn ? "Cambiar de cuenta" : "Iniciar sesión"
-                icon.name: "im-user"
-                onClicked: steamLoginDialog.begin()
-            }
-            Button {
-                visible: Bridge.steam.loggedIn
-                text: "Cerrar sesión"
-                icon.name: "system-log-out"
-                onClicked: Bridge.steamLogout()
-            }
-        }
-        Casilla {
-            text: "Permitir contenido para adultos (Questionable y Mature)"
-            checked: Bridge.steam.adult === true
-            onToggled: {
-                if (checked) {
-                    checked = Qt.binding(() => Bridge.steam.adult === true)   // se marca solo si se confirma la edad
-                    adultDialog.ask(null)
-                } else Bridge.setSteamAdult(false)
-            }
-        }
-        Hint {
-            text: "Desactivado al principio, como en Steam. Mientras esté desactivado, esos fondos no se descargan y su "
-                  + "vista previa no se muestra. Solo afecta al Workshop de Steam: Wallhaven sigue mostrando solo contenido apto para todos."
-        }
-
-        SectionTitle { text: "Iconos del escritorio"; visible: page.ownIcons }
+        SectionTitle { text: "Iconos del escritorio"; short: "Iconos"; visible: page.ownIcons }
         Casilla {
             visible: page.ownIcons
             text: "Usar los iconos del escritorio de WLSelector (se ven encima del fondo animado)"
@@ -541,7 +591,7 @@ ScrollView {
                     + "gestores de ventanas de mosaico, como i3 o bspwm."
         }
 
-        SectionTitle { text: "Colores del sistema" }
+        SectionTitle { text: "Colores del sistema"; short: "Colores" }
         Casilla {
             id: colorsBox
             text: "Colores del sistema según el fondo"
@@ -736,11 +786,12 @@ ScrollView {
         Texto { text: "Archivo de la biblioteca"; opacity: 0.75; Layout.topMargin: 6 }
         PathLabel { text: Bridge.dbPath }
 
-        SectionTitle { text: "Pendiente (aún no implementado)" }
+        SectionTitle { text: "Pendiente (aún no implementado)"; short: "Pendiente" }
         Hint {
             text: "• Rotación automática de fondos\n"
                   + "• Quedarse en la bandeja del sistema para abrir el HUD más rápido"
         }
         Item { Layout.preferredHeight: 20 }
     }
+}
 }

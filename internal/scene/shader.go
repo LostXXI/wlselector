@@ -295,28 +295,35 @@ func fixHLSL(text string) string {
 		if loc == nil {
 			break
 		}
+		typ := text[loc[2]:loc[3]]
 		b.WriteString(text[:loc[1]])
 		text = text[loc[1]:]
-		depth, end := 1, -1
-		for i, c := range text {
-			if c == '(' {
-				depth++
-			} else if c == ')' {
-				if depth--; depth == 0 {
-					end = i
-					break
-				}
-			}
-		}
+		end := closingParen(text)
 		if end < 0 {
 			continue
 		}
 		b.WriteString(text[:end+1])
 		text = text[end+1:]
 		if strings.HasPrefix(strings.TrimLeft(text, " \t"), ";") {
-			b.WriteString(map[string]string{"float": ".r", "vec2": ".rg", "vec3": ".rgb"}[b.String()[loc[2]:loc[3]]])
+			b.WriteString(map[string]string{"float": ".r", "vec2": ".rg", "vec3": ".rgb"}[typ])
 		}
 	}
 	b.WriteString(text)
 	return b.String()
+}
+
+// closingParen da dónde está el «)» que cierra un «(» ya abierto antes de text, o -1.
+func closingParen(text string) int {
+	depth := 1
+	for i, c := range text {
+		switch c {
+		case '(':
+			depth++
+		case ')':
+			if depth--; depth == 0 {
+				return i
+			}
+		}
+	}
+	return -1
 }

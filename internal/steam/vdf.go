@@ -14,26 +14,7 @@ type vdf map[string]any
 
 // parseVDF lee un archivo VDF de texto (config.vdf). Lo que no entiende lo salta.
 func parseVDF(text string) vdf {
-	var tokens []string
-	for i := 0; i < len(text); i++ {
-		switch c := text[i]; {
-		case c == '{' || c == '}':
-			tokens = append(tokens, string(c))
-		case c == '"':
-			var b strings.Builder
-			for i++; i < len(text) && text[i] != '"'; i++ {
-				if text[i] == '\\' && i+1 < len(text) {
-					i++
-				}
-				b.WriteByte(text[i])
-			}
-			tokens = append(tokens, "\x00"+b.String()) // marca de texto entre comillas
-		case c == '/' && i+1 < len(text) && text[i+1] == '/':
-			for i < len(text) && text[i] != '\n' {
-				i++
-			}
-		}
-	}
+	tokens := vdfTokens(text)
 	pos := 0
 	var block func() vdf
 	block = func() vdf {
@@ -49,15 +30,48 @@ func parseVDF(text string) vdf {
 			}
 			key, next := t[1:], tokens[pos]
 			pos++
-			if next == "{" {
+			switch {
+			case next == "{":
 				out[key] = block()
-			} else if strings.HasPrefix(next, "\x00") {
+			case strings.HasPrefix(next, "\x00"):
 				out[key] = next[1:]
 			}
 		}
 		return out
 	}
 	return block()
+}
+
+// vdfTokens separa un VDF en «{», «}» y textos entre comillas (marcados con un \x00 delante), sin los comentarios.
+func vdfTokens(text string) []string {
+	var tokens []string
+	for i := 0; i < len(text); i++ {
+		switch c := text[i]; {
+		case c == '{' || c == '}':
+			tokens = append(tokens, string(c))
+		case c == '"':
+			var s string
+			s, i = vdfQuoted(text, i+1)
+			tokens = append(tokens, "\x00"+s)
+		case c == '/' && i+1 < len(text) && text[i+1] == '/':
+			for i < len(text) && text[i] != '\n' {
+				i++
+			}
+		}
+	}
+	return tokens
+}
+
+// vdfQuoted lee el texto entre comillas que empieza en text[i] y da también dónde está la comilla que lo cierra.
+func vdfQuoted(text string, i int) (string, int) {
+	var b strings.Builder
+	for ; i < len(text) && text[i] != '"'; i++ {
+		if text[i] == '\\' && i+1 < len(text) {
+			i++
+		}
+		b.WriteByte(text[i])
+	}
+	return b.String(), i
 }
 
 // path baja por los bloques (sin distinguir mayúsculas, como Steam). nil si no existe.

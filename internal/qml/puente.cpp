@@ -51,11 +51,17 @@ extern "C" unsigned char *nkImage(char *id, int *width, int *height);   // ARGB3
 
 static QGuiApplication *app;
 static QQmlApplicationEngine *engine;
+static QString importPath; // carpeta con módulos de QML propios (el estilo WLEstilo)
 
 static char *copy(const QByteArray &b) { return strdup(b.constData()); }
 static char *copy(const QJsonArray &a) { return copy(QJsonDocument(a).toJson(QJsonDocument::Compact)); }
 static char *copy(const QJsonObject &o) { return copy(QJsonDocument(o).toJson(QJsonDocument::Compact)); }
 static QJsonArray list(const char *json) { return QJsonDocument::fromJson(json).array(); }
+static QVariant first(const char *json)   // el único valor de «[valor]» (nada si la lista viene vacía)
+{
+    const QJsonArray a = list(json);
+    return a.isEmpty() ? QVariant() : a.first().toVariant();
+}
 static QString text(const char *s) { return QString::fromUtf8(s); }
 static void event(const char *name) { nkEvent(const_cast<char *>(name)); }
 
@@ -162,7 +168,7 @@ extern "C" char *nk_setting(const char *key)
     return copy(QJsonObject{{"value", QJsonValue::fromVariant(QSettings().value(text(key)))}});
 }
 
-extern "C" void nk_set_setting(const char *key, const char *json) { QSettings().setValue(text(key), list(json).first().toVariant()); }
+extern "C" void nk_set_setting(const char *key, const char *json) { QSettings().setValue(text(key), first(json)); }
 
 extern "C" char *nk_files(const char *paths)
 {
@@ -249,19 +255,27 @@ extern "C" char *nk_ini(const char *file)
     return copy(QJsonObject{{"groups", QJsonArray::fromStringList(s.childGroups())}, {"values", values}});
 }
 
+// El valor con el tipo que espera el programa que lee el .ini (QSettings guarda cada tipo de una forma).
+static QVariant iniValue(const QString &type, const QJsonValue &v)
+{
+    if (type == QStringLiteral("size"))
+        return QSize(v[0].toInt(), v[1].toInt());
+    if (type == QStringLiteral("point"))
+        return QPoint(v[0].toInt(), v[1].toInt());
+    if (type == QStringLiteral("texts"))
+        return v.toVariant().toStringList();
+    if (type == QStringLiteral("int"))
+        return v.toInt();
+    return v.toVariant();
+}
+
 extern "C" void nk_ini_write(const char *file, int clear, const char *values)
 {
     QSettings s(text(file), QSettings::IniFormat);
     if (clear)
         s.clear();
-    for (const QJsonValue &e : list(values)) {
-        const QString type = e[1].toString();
-        const QJsonValue v = e[2];
-        s.setValue(e[0].toString(), type == QStringLiteral("size") ? QVariant(QSize(v[0].toInt(), v[1].toInt()))
-                                  : type == QStringLiteral("point") ? QVariant(QPoint(v[0].toInt(), v[1].toInt()))
-                                  : type == QStringLiteral("texts") ? QVariant(v.toVariant().toStringList())
-                                  : type == QStringLiteral("int") ? QVariant(v.toInt()) : v.toVariant());
-    }
+    for (const QJsonValue &e : list(values))
+        s.setValue(e[0].toString(), iniValue(e[1].toString(), e[2]));
 }
 
 extern "C" void nk_copy_text(const char *t) { QGuiApplication::clipboard()->setText(text(t)); }
@@ -302,8 +316,32 @@ extern "C" int nk_has_icon(const char *name) { return QIcon::hasThemeIcon(text(n
 extern "C" void nk_icon_theme(const char *name) { QIcon::setThemeName(text(name)); }
 extern "C" char *nk_icon_paths(void) { return copy(QJsonArray::fromStringList(QIcon::themeSearchPaths())); }
 
-// «image://icono/a|b|c»: el primero que tenga el tema; un solo nombre se busca también como GIO (que es como lo hace
-// pcmanfm-qt): sus versiones más cortas («a-b-c», «a-b», «a») y después las -symbolic.
+// Los nombres que se prueban para «a|b|c», en orden: un solo nombre se busca también como GIO (que es como lo hace
+// pcmanfm-qt): sus versiones más cortas («a-b-c», «a-b», «a») y después las -symbolic. Al final, iconos genéricos.
+static QStringList iconCandidates(const QString &id)
+{
+    QStringList names = id.split(QLatin1Char('|'), Qt::SkipEmptyParts);
+    if (names.size() == 1) {
+        for (qsizetype dash; (dash = names.last().lastIndexOf(QLatin1Char('-'))) > 0;)
+            names << names.last().left(dash);
+        for (qsizetype i = 0, n = names.size(); i < n; ++i)
+            if (!names[i].endsWith(QStringLiteral("-symbolic")))
+                names << names[i] + QStringLiteral("-symbolic");
+    }
+    return names << QStringLiteral("text-x-generic") << QStringLiteral("unknown") << QStringLiteral("application-x-executable");
+}
+
+static QIcon findIcon(const QString &id)
+{
+    if (QFileInfo(id).isAbsolute() && QFileInfo::exists(id))
+        return QIcon(id);                                              // Icon= con ruta completa
+    for (const QString &n : iconCandidates(id))
+        if (QIcon::hasThemeIcon(n))
+            return QIcon::fromTheme(n);
+    return QIcon();
+}
+
+// «image://icono/a|b|c»: el primero que tenga el tema (ver iconCandidates).
 class ThemeIcons : public QQuickImageProvider
 {
 public:
@@ -312,26 +350,7 @@ public:
     {
         const QString id = QUrl::fromPercentEncoding(idIn.toUtf8());   // «|» llega como %7C
         const int px = requested.width() > 0 ? requested.width() : 48;
-        QIcon icon;
-        if (QFileInfo(id).isAbsolute() && QFileInfo::exists(id)) {
-            icon = QIcon(id);                                          // Icon= con ruta completa
-        } else {
-            QStringList names = id.split(QLatin1Char('|'), Qt::SkipEmptyParts);
-            if (names.size() == 1) {
-                for (qsizetype dash; (dash = names.last().lastIndexOf(QLatin1Char('-'))) > 0;)
-                    names << names.last().left(dash);
-                for (qsizetype i = 0, n = names.size(); i < n; ++i)
-                    if (!names[i].endsWith(QStringLiteral("-symbolic")))
-                        names << names[i] + QStringLiteral("-symbolic");
-            }
-            names << QStringLiteral("text-x-generic") << QStringLiteral("unknown") << QStringLiteral("application-x-executable");
-            for (const QString &n : std::as_const(names))
-                if (QIcon::hasThemeIcon(n)) {
-                    icon = QIcon::fromTheme(n);
-                    break;
-                }
-        }
-        const QPixmap pm = icon.pixmap(px, px);
+        const QPixmap pm = findIcon(id).pixmap(px, px);
         if (size)
             *size = pm.size();
         return pm;
@@ -358,6 +377,13 @@ public:
 // ── Aspecto ─────────────────────────────────────────────────────────────────
 
 extern "C" void nk_style(const char *name) { QQuickStyle::setStyle(text(name)); }
+
+extern "C" void nk_import_path(const char *dir)
+{
+    importPath = text(dir);
+    if (engine)
+        engine->addImportPath(importPath);
+}
 
 extern "C" void nk_palette(const char *json)
 {
@@ -409,6 +435,8 @@ static QQmlApplicationEngine *qml()
 {
     if (!engine) {
         engine = new QQmlApplicationEngine;
+        if (!importPath.isEmpty())
+            engine->addImportPath(importPath);
         auto *native = new Native(engine);
         engine->rootContext()->setContextProperty(QStringLiteral("Native"), native);
         engine->rootContext()->setContextProperty(QStringLiteral("NativeAnswer"), QVariant::fromValue(native->answer));
@@ -434,7 +462,7 @@ extern "C" void nk_network_cache(const char *dir, int64_t bytes)
     qml()->setNetworkAccessManagerFactory(&f);
 }
 
-extern "C" void nk_context(const char *name, const char *json) { qml()->rootContext()->setContextProperty(text(name), list(json).first().toVariant()); }
+extern "C" void nk_context(const char *name, const char *json) { qml()->rootContext()->setContextProperty(text(name), first(json)); }
 
 extern "C" void *nk_object(const char *file)
 {
@@ -532,11 +560,12 @@ extern "C" void nk_images(void)
 
 extern "C" void *nk_window(const char *file)
 {
-    const qsizetype before = qml()->rootObjects().size();
-    engine->load(QUrl::fromLocalFile(text(file)));
-    if (engine->rootObjects().size() == before)
+    QQmlApplicationEngine *e = qml();
+    const qsizetype before = e->rootObjects().size();
+    e->load(QUrl::fromLocalFile(text(file)));
+    if (e->rootObjects().size() == before)
         return nullptr;
-    QObject *o = engine->rootObjects().last();
+    QObject *o = e->rootObjects().last();
     if (auto *w = qobject_cast<QQuickWindow *>(o))
         QObject::connect(w, &QQuickWindow::frameSwapped, w, [] { event("frame"); }, Qt::SingleShotConnection);
     return o;

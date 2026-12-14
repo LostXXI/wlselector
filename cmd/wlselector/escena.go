@@ -302,10 +302,12 @@ func (a *app) sceneFrame(dir, key string, o options) error {
 			return fmt.Errorf("--size espera ANCHOxALTO, no «%s»", s)
 		}
 	}
-	at := 1.5
-	if t, err := o.number("--time"); err != nil {
+	t, err := o.number("--time")
+	if err != nil {
 		return err
-	} else if t != nil {
+	}
+	at := 1.5
+	if t != nil {
 		at = *t
 	}
 	we := steam.EngineAssets()
@@ -314,17 +316,7 @@ func (a *app) sceneFrame(dir, key string, o options) error {
 	}
 	user := loadSceneValues(key)
 	props, _ := sceneOptions(dir)
-	for i, arg := range o {
-		if arg != "--set" || i+1 >= len(o) {
-			continue
-		}
-		name, value, _ := strings.Cut(o[i+1], "=")
-		if p, found := findProperty(props, name); found {
-			if v, err := p.Parse(value); err == nil {
-				user[name] = v
-			}
-		}
-	}
+	applySetOptions(o, props, user)
 	s, err := scene.LoadWith(dir, we, user)
 	if err != nil {
 		return err
@@ -335,6 +327,29 @@ func (a *app) sceneFrame(dir, key string, o options) error {
 	if err != nil {
 		return err
 	}
+	return writeOpaquePNG(out, pix, w, h)
+}
+
+// applySetOptions pasa a user los valores de las opciones «--set nombre=valor» que son propiedades de la escena.
+func applySetOptions(o options, props []scene.Property, user scene.Values) {
+	for i, arg := range o {
+		if arg != "--set" || i+1 >= len(o) {
+			continue
+		}
+		name, value, _ := strings.Cut(o[i+1], "=")
+		p, found := findProperty(props, name)
+		if !found {
+			continue
+		}
+		if v, err := p.Parse(value); err == nil {
+			user[name] = v
+		}
+	}
+}
+
+// writeOpaquePNG guarda una imagen RGBA (w×h) en PNG, sin transparencia. Se escribe aparte y se cambia de nombre al
+// final: quien la lea nunca ve una a medias.
+func writeOpaquePNG(out string, pix []byte, w, h int) error {
 	img := &image.NRGBA{Pix: pix, Stride: w * 4, Rect: image.Rect(0, 0, w, h)}
 	for i := 3; i < len(img.Pix); i += 4 {
 		img.Pix[i] = 255
@@ -673,66 +688,71 @@ func (a *app) sceneLive() bool {
 // [--media on|off] [--camera on|off] [--camera-zoom 105-130]`.
 func (a *app) sceneSettingsCmd(o options) error {
 	s := loadSceneSettings()
-	changed := false
-	if v, ok := o.value("--live"); ok {
-		if v != "on" && v != "off" {
-			return errors.New("--live espera on u off")
-		}
-		s.Live, changed = v == "on", true
-	}
-	if v, ok := o.value("--sound"); ok {
-		if v != "on" && v != "off" {
-			return errors.New("--sound espera on u off")
-		}
-		s.Sound, changed = v == "on", true
-	}
-	if v, ok := o.value("--media"); ok {
-		if v != "on" && v != "off" {
-			return errors.New("--media espera on u off")
-		}
-		s.Media, changed = v == "on", true
-	}
-	if v, ok := o.value("--camera"); ok {
-		if v != "on" && v != "off" {
-			return errors.New("--camera espera on u off")
-		}
-		s.Camera, changed = v == "on", true
-	}
-	if _, ok := o.value("--camera-zoom"); ok {
-		n, err := o.integer("--camera-zoom", cameraZoomDefault)
-		if err != nil || n < cameraZoomMin || n > cameraZoomMax {
-			return fmt.Errorf("--camera-zoom espera un número de %d a %d", cameraZoomMin, cameraZoomMax)
-		}
-		s.CameraZoom, changed = n, true
-	}
-	if _, ok := o.value("--fps"); ok {
-		n, err := o.integer("--fps", 30)
-		if err != nil || n < 5 || n > 144 {
-			return errors.New("--fps espera un número de 5 a 144")
-		}
-		s.FPS, changed = n, true
-	}
-	if q, err := o.number("--quality"); err != nil || q != nil && (*q < 0.25 || *q > 1) {
-		return errors.New("--quality espera un número de 0.25 a 1")
-	} else if q != nil {
-		s.Quality, changed = *q, true
+	changed, err := s.readOptions(o)
+	if err != nil {
+		return err
 	}
 	if changed {
-		if err := os.MkdirAll(filepath.Dir(sceneSettingsFile()), 0o755); err != nil {
-			return err
-		}
-		b, _ := json.MarshalIndent(s, "", "  ")
-		if err := os.WriteFile(sceneSettingsFile(), append(b, '\n'), 0o644); err != nil {
+		if err := saveSceneSettings(s); err != nil {
 			return err
 		}
 	}
-	_, canLive := a.Backend.(backend.LiveScener)
-	live := canLive && a.Backend.(backend.LiveScener).LiveScenes()
+	scener, canLive := a.Backend.(backend.LiveScener)
+	live := canLive && scener.LiveScenes()
 	if a.json {
 		printJSON(map[string]any{"live": s.Live, "fps": s.FPS, "quality": s.Quality, "sound": s.Sound, "media": s.Media, "desktopLive": live,
 			"oldGpu": gpu.Old(), "camera": s.Camera, "cameraZoom": s.CameraZoom})
 		return nil
 	}
+	fmt.Println(s.describe(live))
+	return nil
+}
+
+// readOptions cambia los ajustes que se pasan (--live, --sound, --media, --camera on|off, --camera-zoom, --fps y
+// --quality). changed: se cambió alguno.
+func (s *sceneSettings) readOptions(o options) (changed bool, err error) {
+	for _, t := range []struct {
+		name string
+		dst  *bool
+	}{{"--live", &s.Live}, {"--sound", &s.Sound}, {"--media", &s.Media}, {"--camera", &s.Camera}} {
+		set, err := o.toggle(t.name, t.dst)
+		if err != nil {
+			return false, err
+		}
+		changed = changed || set
+	}
+	for _, t := range []struct {
+		name   string
+		lo, hi int
+		dst    *int
+	}{{"--camera-zoom", cameraZoomMin, cameraZoomMax, &s.CameraZoom}, {"--fps", 5, 144, &s.FPS}} {
+		set, err := o.between(t.name, t.lo, t.hi, t.dst)
+		if err != nil {
+			return false, err
+		}
+		changed = changed || set
+	}
+	q, err := o.number("--quality")
+	if err != nil || q != nil && (*q < 0.25 || *q > 1) {
+		return false, errors.New("--quality espera un número de 0.25 a 1")
+	}
+	if q != nil {
+		s.Quality, changed = *q, true
+	}
+	return changed, nil
+}
+
+// saveSceneSettings guarda los ajustes de las escenas.
+func saveSceneSettings(s sceneSettings) error {
+	if err := os.MkdirAll(filepath.Dir(sceneSettingsFile()), 0o755); err != nil {
+		return err
+	}
+	b, _ := json.MarshalIndent(s, "", "  ")
+	return os.WriteFile(sceneSettingsFile(), append(b, '\n'), 0o644)
+}
+
+// describe resume los ajustes de las escenas en una línea. live: el escritorio puede mostrarlas en vivo.
+func (s sceneSettings) describe(live bool) string {
 	mode := "bucle grabado de 30 s"
 	switch {
 	case s.Live && live && !gpu.Old():
@@ -754,6 +774,5 @@ func (a *app) sceneSettingsCmd(o options) error {
 	if s.Camera {
 		cam = fmt.Sprintf("la cámara sigue al ratón (%d %%)", s.CameraZoom)
 	}
-	fmt.Printf("Escenas: %s · %d fps · calidad %.0f %% · %s · %s · %s\n", mode, s.FPS, s.Quality*100, sound, music, cam)
-	return nil
+	return fmt.Sprintf("Escenas: %s · %d fps · calidad %.0f %% · %s · %s · %s", mode, s.FPS, s.Quality*100, sound, music, cam)
 }

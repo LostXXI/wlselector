@@ -118,14 +118,10 @@ func thumbnailerHandles(file, mime string) bool {
 		return false
 	}
 	defer f.Close()
-	sc := bufio.NewScanner(f)
-	for sc.Scan() {
-		if v, ok := strings.CutPrefix(strings.TrimSpace(sc.Text()), "MimeType="); ok {
-			for _, m := range strings.Split(v, ";") {
-				if strings.TrimSpace(m) == mime {
-					return true
-				}
-			}
+	for sc := bufio.NewScanner(f); sc.Scan(); {
+		v, ok := strings.CutPrefix(strings.TrimSpace(sc.Text()), "MimeType=")
+		if ok && slices.ContainsFunc(strings.Split(v, ";"), func(m string) bool { return strings.TrimSpace(m) == mime }) {
+			return true
 		}
 	}
 	return false

@@ -92,23 +92,26 @@ func shrink(img image.Image, n int) *image.RGBA {
 		y0, y1 := y*h/dh, max((y+1)*h/dh, y*h/dh+1)
 		for x := range dw {
 			x0, x1 := x*w/dw, max((x+1)*w/dw, x*w/dw+1)
-			var s [4]int
-			for yy := y0; yy < y1; yy++ {
-				row := src.Pix[yy*src.Stride:]
-				for xx := x0; xx < x1; xx++ {
-					p := row[xx*4 : xx*4+4]
-					s[0] += int(p[0])
-					s[1] += int(p[1])
-					s[2] += int(p[2])
-					s[3] += int(p[3])
-				}
-			}
-			c := (y1 - y0) * (x1 - x0)
-			o := dst.Pix[y*dst.Stride+x*4:]
-			o[0], o[1], o[2], o[3] = uint8(s[0]/c), uint8(s[1]/c), uint8(s[2]/c), uint8(s[3]/c)
+			avg := boxAverage(src, x0, x1, y0, y1)
+			copy(dst.Pix[y*dst.Stride+x*4:], avg[:])
 		}
 	}
 	return dst
+}
+
+// boxAverage es el color medio (RGBA) de los píxeles de img entre x0 y x1 (sin incluirla) y entre y0 e y1.
+func boxAverage(img *image.RGBA, x0, x1, y0, y1 int) [4]uint8 {
+	var s [4]int
+	for y := y0; y < y1; y++ {
+		row := img.Pix[y*img.Stride:]
+		for x := x0; x < x1; x++ {
+			for i, v := range row[x*4 : x*4+4] {
+				s[i] += int(v)
+			}
+		}
+	}
+	c := (y1 - y0) * (x1 - x0)
+	return [4]uint8{uint8(s[0] / c), uint8(s[1] / c), uint8(s[2] / c), uint8(s[3] / c)}
 }
 
 // Colors son los colores de la portada que Wallpaper Engine da a las escenas (mediaThumbnailChanged): el principal,

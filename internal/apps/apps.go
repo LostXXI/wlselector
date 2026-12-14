@@ -144,33 +144,51 @@ func Find(id string) string {
 // Default es el programa predeterminado para un tipo (su identificador), o "". Como manda el estándar: en cada carpeta, primero
 // el mimeapps.list del escritorio y después el general; los programas que ya no están instalados se saltan.
 func Default(mime string) string {
-	dirs := []string{sys.ConfigHome()}
-	if d := os.Getenv("XDG_CONFIG_DIRS"); d != "" {
-		dirs = append(dirs, filepath.SplitList(d)...)
-	} else {
-		dirs = append(dirs, "/etc/xdg")
+	for _, d := range append(configDirs(), Dirs()...) {
+		for _, name := range mimeappsNames() {
+			if id := defaultIn(filepath.Join(d, name), mime); id != "" {
+				return id
+			}
+		}
 	}
+	return ""
+}
+
+// configDirs son las carpetas de configuración, de la del usuario a las del sistema.
+func configDirs() []string {
+	if d := os.Getenv("XDG_CONFIG_DIRS"); d != "" {
+		return append([]string{sys.ConfigHome()}, filepath.SplitList(d)...)
+	}
+	return []string{sys.ConfigHome(), "/etc/xdg"}
+}
+
+// mimeappsNames son los mimeapps.list que se miran en cada carpeta: primero los del escritorio («kde-mimeapps.list»).
+func mimeappsNames() []string {
 	var names []string
 	for _, d := range strings.Split(os.Getenv("XDG_CURRENT_DESKTOP"), ":") {
 		if d != "" {
 			names = append(names, strings.ToLower(d)+"-mimeapps.list")
 		}
 	}
-	names = append(names, "mimeapps.list")
-	for _, d := range append(dirs, Dirs()...) {
-		for _, name := range names {
-			section := ""
-			for _, l := range sys.Lines(sys.ReadText(filepath.Join(d, name))) {
-				l = strings.TrimSpace(l)
-				if strings.HasPrefix(l, "[") {
-					section = l
-				} else if k, v, ok := strings.Cut(l, "="); ok && strings.TrimSpace(k) == mime && section == "[Default Applications]" {
-					for _, id := range strings.Split(v, ";") {
-						if id = strings.TrimSpace(id); id != "" && Find(id) != "" {
-							return id
-						}
-					}
-				}
+	return append(names, "mimeapps.list")
+}
+
+// defaultIn es el primer programa instalado que un mimeapps.list pone como predeterminado para el tipo, o "".
+func defaultIn(path, mime string) string {
+	section := ""
+	for _, l := range sys.Lines(sys.ReadText(path)) {
+		l = strings.TrimSpace(l)
+		if strings.HasPrefix(l, "[") {
+			section = l
+			continue
+		}
+		k, v, ok := strings.Cut(l, "=")
+		if !ok || section != "[Default Applications]" || strings.TrimSpace(k) != mime {
+			continue
+		}
+		for _, id := range strings.Split(v, ";") {
+			if id = strings.TrimSpace(id); id != "" && Find(id) != "" {
+				return id
 			}
 		}
 	}

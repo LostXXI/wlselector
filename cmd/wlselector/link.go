@@ -492,6 +492,24 @@ func move(from, to string) error {
 	return err
 }
 
+// curlError es el error de una descarga de curl que falló, con su último mensaje si lo dio.
+func curlError(stderr string) error {
+	msg := "no se pudo descargar el archivo del enlace"
+	if l := sys.LastLine(stderr, ""); l != "" {
+		msg += " (" + l + ")"
+	}
+	return errors.New(msg)
+}
+
+// filePct es cuánto se ha descargado ya de un archivo de total bytes (como mucho el 99 %), o -1 si no se sabe.
+func filePct(path string, total int64) int {
+	st, err := os.Stat(path)
+	if err != nil || total <= 0 {
+		return -1
+	}
+	return int(min(st.Size()*100/total, 99))
+}
+
 func (d download) withCurl(bar progress) (string, error) {
 	ext := extOf(d.url)
 	if ext == "" {
@@ -512,21 +530,14 @@ func (d download) withCurl(bar progress) (string, error) {
 		select {
 		case err := <-done:
 			if err != nil {
-				msg := "no se pudo descargar el archivo del enlace"
-				if l := sys.LastLine(stderr.String(), ""); l != "" {
-					msg += " (" + l + ")"
-				}
-				return "", errors.New(msg)
+				return "", curlError(stderr.String())
 			}
 			bar.report(100)
 			return dest, nil
 		case <-time.After(200 * time.Millisecond):
-			// Avance: tamaño ya descargado frente al total (si el servidor lo dice).
-			if st, err := os.Stat(dest); err == nil && total > 0 {
-				if p := int(min(st.Size()*100/total, 99)); p != last {
-					last = p
-					bar.report(p)
-				}
+			if p := filePct(dest, total); p >= 0 && p != last {
+				last = p
+				bar.report(p)
 			}
 		}
 	}

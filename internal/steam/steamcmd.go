@@ -42,14 +42,16 @@ func configVDF() string { return filepath.Join(steamDir(), "config", "config.vdf
 func ContentDir() string { return filepath.Join(steamDir(), "steamapps", "workshop", "content", AppID) }
 
 // EngineAssets es la carpeta assets de Wallpaper Engine instalado con SteamCMD ("" si no está). Las escenas la
-// necesitan: sus shaders base y los efectos que trae Wallpaper Engine están ahí (WLSelector no los distribuye).
+// necesitan: sus shaders base y los efectos que trae Wallpaper Engine están ahí (WLSelector no los distribuye). Primero
+// la que guarda WLSelector (ver InstallEngine); después, una instalación entera de antes.
 func EngineAssets() string {
 	for _, d := range []string{
+		OwnAssets(),
 		filepath.Join(steamDir(), "steamapps", "common", "wallpaper_engine", "assets"),
 		filepath.Join(Dir(), "linux32", "steamapps", "content", "app_"+AppID, "depot_431961", "assets"), // download_depot
 		filepath.Join(steamDir(), "steamapps", "content", "app_"+AppID, "depot_431961", "assets"),
 	} {
-		if sys.IsFile(filepath.Join(d, "shaders", "genericimage2.frag")) {
+		if hasAssets(d) {
 			return d
 		}
 	}
@@ -166,7 +168,7 @@ func Remove() error {
 }
 
 // ErrNeedLogin: no hay sesión guardada (o caducó).
-var ErrNeedLogin = errors.New("hay que iniciar sesión en Steam (Ajustes → Cuenta de Steam)")
+var ErrNeedLogin = errors.New("hay que iniciar sesión en Steam (Ajustes → Steam y Wallpaper Engine)")
 
 var (
 	successRe = regexp.MustCompile(`Success\. Downloaded item (\d+) to "([^"]+)"`)
@@ -178,7 +180,7 @@ var (
 // progress recibe el porcentaje. No pregunta nada: sin sesión guardada devuelve ErrNeedLogin.
 func Download(id string, size int64, progress func(pct int)) (string, error) {
 	if !Installed() {
-		return "", errors.New("falta SteamCMD: inicia sesión en Steam desde Ajustes → Cuenta de Steam")
+		return "", errors.New("falta SteamCMD: inicia sesión en Steam desde Ajustes → Steam y Wallpaper Engine")
 	}
 	user := Account()
 	if user == "" {
@@ -197,24 +199,30 @@ func Download(id string, size int64, progress func(pct int)) (string, error) {
 	tick := time.NewTicker(700 * time.Millisecond)
 	defer tick.Stop()
 	last := -1
-	for running := true; running; {
+	for {
 		select {
 		case err := <-done:
-			running = false
 			if err != nil && ctx.Err() != nil {
 				return "", errors.New("la descarga tardó demasiado")
 			}
+			return parseDownload(clean(out.String()), id)
 		case <-tick.C:
-			if size > 0 {
-				got := dirSize(filepath.Join(downloadingDir(), id)) + dirSize(filepath.Join(ContentDir(), id))
-				if pct := int(min(got*100/size, 99)); pct != last {
-					last = pct
-					progress(pct)
-				}
+			if pct := downloadedPct(id, size); pct >= 0 && pct != last {
+				last = pct
+				progress(pct)
 			}
 		}
 	}
-	return parseDownload(clean(out.String()), id)
+}
+
+// downloadedPct es cuánto se ha bajado de un fondo del Workshop según lo que ocupa (como mucho el 99 %), o -1 si no se
+// sabe su tamaño.
+func downloadedPct(id string, size int64) int {
+	if size <= 0 {
+		return -1
+	}
+	got := dirSize(filepath.Join(downloadingDir(), id)) + dirSize(filepath.Join(ContentDir(), id))
+	return int(min(got*100/size, 99))
 }
 
 // parseDownload interpreta lo que respondió SteamCMD a una descarga.

@@ -51,11 +51,10 @@ void main() {
 
 // yuv convierte la escena a YUV 4:2:0.
 type yuv struct {
-	prog    *program
-	planes  [3]*target
-	k       [3]float32
-	w, h    int
-	scratch []byte
+	prog   *program
+	planes [3]*target
+	k      [3]float32
+	w, h   int
 }
 
 func newYUV(w, h int) (*yuv, error) {

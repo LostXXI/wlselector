@@ -4,6 +4,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -29,7 +30,8 @@ func steamCommand(o options) error {
 	switch what {
 	case "status":
 		st := map[string]any{"installed": steam.Installed(), "account": steam.Account(), "loggedIn": steam.LoggedIn(),
-			"adult": steam.AdultAllowed(), "has32bit": steam.Has32Bit(), "dir": steam.Dir()}
+			"adult": steam.AdultAllowed(), "has32bit": steam.Has32Bit(), "dir": steam.Dir(),
+			"engine": steam.EngineAssets() != "", "engineFull": steam.FullEngine(), "engineMB": steam.EngineBytes() >> 20}
 		if o.has("--json") {
 			printJSON(st)
 			return nil
@@ -41,6 +43,14 @@ func steamCommand(o options) error {
 			fmt.Printf("Sesión iniciada en Steam como «%s».\n", steam.Account())
 		default:
 			fmt.Println("Sin sesión de Steam: `wlselector steam login TU_CUENTA`.")
+		}
+		switch {
+		case steam.FullEngine():
+			fmt.Printf("Wallpaper Engine: instalado entero (%d MB); `wlselector steam engine trim` deja solo lo que usan las escenas.\n", steam.EngineBytes()>>20)
+		case steam.EngineAssets() != "":
+			fmt.Printf("Wallpaper Engine: listo para las escenas (%d MB).\n", steam.EngineBytes()>>20)
+		default:
+			fmt.Println("Wallpaper Engine: sin instalar (`wlselector steam engine install`, con la sesión iniciada).")
 		}
 		fmt.Printf("Contenido para adultos: %s\n", map[bool]string{true: "permitido", false: "bloqueado"}[steam.AdultAllowed()])
 		return nil
@@ -59,6 +69,8 @@ func steamCommand(o options) error {
 			steam.SetAdult(a[1] == "on"))
 	case "remove":
 		return say("SteamCMD borrado (con la sesión)", steam.Remove())
+	case "engine":
+		return engineCommand(o)
 	case "search":
 		page, err := o.integer("--page", 1)
 		if err != nil {
@@ -93,7 +105,51 @@ func steamCommand(o options) error {
 		}
 		return err
 	}
-	return fmt.Errorf("uso: wlselector steam [status|login [CUENTA]|logout|adult on|off|search [TEXTO]|subscribed|remove] (no «%s»)", what)
+	return fmt.Errorf("uso: wlselector steam [status|login [CUENTA]|logout|adult on|off|search [TEXTO]|subscribed|remove|engine install|trim|remove] (no «%s»)", what)
+}
+
+// engineCommand instala Wallpaper Engine (solo lo que usan las escenas), recorta una instalación entera o lo borra.
+func engineCommand(o options) error {
+	a := o.args()
+	what := ""
+	if len(a) > 1 {
+		what = a[1]
+	}
+	switch what {
+	case "install":
+		last := ""
+		err := steam.InstallEngine(context.Background(), func(st steam.EngineState) {
+			line := engineLine(st)
+			if line != last {
+				last = line
+				fmt.Println(line)
+			}
+		})
+		return say(fmt.Sprintf("Wallpaper Engine listo para las escenas (%d MB)", steam.EngineBytes()>>20), err)
+	case "trim":
+		before := steam.EngineBytes()
+		err := steam.Trim()
+		return say(fmt.Sprintf("Quedó solo lo que usan las escenas: %d MB liberados", (before-steam.EngineBytes())>>20), err)
+	case "remove":
+		return say("Wallpaper Engine borrado: las escenas no se podrán dibujar hasta volver a instalarlo", steam.RemoveEngine())
+	}
+	return errors.New("uso: wlselector steam engine install|trim|remove")
+}
+
+// engineLine es una línea de avance de la instalación de Wallpaper Engine.
+func engineLine(st steam.EngineState) string {
+	switch st.Phase {
+	case "downloading":
+		if st.Total > 0 {
+			return fmt.Sprintf("Descargando Wallpaper Engine: %d %%  (%d de %d MB)", st.Pct, st.Done>>20, st.Total>>20)
+		}
+		return fmt.Sprintf("Descargando Wallpaper Engine: %d %%", st.Pct)
+	case "verifying":
+		return fmt.Sprintf("Comprobando los archivos: %d %%", st.Pct)
+	case "trimming":
+		return "Quedándose solo con lo que usan las escenas…"
+	}
+	return "Preparando la instalación…"
 }
 
 // steamLoginTerminal inicia sesión en la terminal: SteamCMD pregunta la contraseña y el código directamente.
@@ -175,32 +231,8 @@ func steamLinkInfo(id string) (map[string]any, error) {
 	if it.Adult && !steam.AdultAllowed() {
 		thumbnail = "" // la vista previa de un fondo para adultos tampoco se enseña si no se aceptó
 	}
-	formats := []format{}
 	local := steam.LocalDir(it.ID)
-	var missing []string
-	if it.Compatible {
-		size := it.Size
-		f := format{ID: "steam", Width: it.Width, Height: it.Height, Ext: "mp4", Codec: "Steam Workshop", Size: &size}
-		if it.Type == "scene" {
-			// la escena se dibuja a la resolución que se elija; sin la etiqueta de resolución, 1080p
-			if f.Height <= 0 || f.Width <= 0 {
-				f.Width, f.Height = 1920, 1080
-			}
-			f.Codec, f.Ext, f.Scene = "Escena", "", true
-			if local != "" {
-				if sc, err := scene.Load(local, steam.EngineAssets()); err == nil {
-					missing = sc.Missing
-					sc.Close()
-				}
-			}
-			formats = []format{f} // se guarda la escena: se dibuja al ponerla, al tamaño de la pantalla
-		} else {
-			formats = addConversions([]format{f})
-		}
-	}
-	if missing == nil {
-		missing = []string{}
-	}
+	formats, missing := steamFormats(&it, local)
 	return map[string]any{
 		"title": it.Title, "thumbnail": thumbnail, "webpage_url": "https://steamcommunity.com/sharedfiles/filedetails/?id=" + it.ID,
 		"preview": "", "preview_codec": "", "image": false, "formats": roundFps(formats),
@@ -211,6 +243,34 @@ func steamLinkInfo(id string) (map[string]any, error) {
 			// escenas: si falta Wallpaper Engine (sus shaders) y qué piezas no se verán (solo si ya está en el equipo)
 			"needsEngine": it.Type == "scene" && steam.EngineAssets() == "", "missing": missing},
 	}, nil
+}
+
+// steamFormats son los formatos en que se puede guardar un fondo del Workshop (ninguno si no es compatible) y, si es una
+// escena que ya está en el equipo, las piezas que no se verán. local: su carpeta descargada, o "".
+func steamFormats(it *steam.Item, local string) (formats []format, missing []string) {
+	missing = []string{}
+	if !it.Compatible {
+		return []format{}, missing
+	}
+	size := it.Size
+	f := format{ID: "steam", Width: it.Width, Height: it.Height, Ext: "mp4", Codec: "Steam Workshop", Size: &size}
+	if it.Type != "scene" {
+		return addConversions([]format{f}), missing
+	}
+	// La escena se guarda tal cual y se dibuja al ponerla, a la resolución que se elija; sin la etiqueta de resolución,
+	// 1080p.
+	if f.Height <= 0 || f.Width <= 0 {
+		f.Width, f.Height = 1920, 1080
+	}
+	f.Codec, f.Ext, f.Scene = "Escena", "", true
+	if local == "" {
+		return []format{f}, missing
+	}
+	if sc, err := scene.Load(local, steam.EngineAssets()); err == nil {
+		missing = append(missing, sc.Missing...)
+		sc.Close()
+	}
+	return []format{f}, missing
 }
 
 // withSteam baja el fondo con SteamCMD y deja su vídeo en tmpDir; si es una escena, la dibuja y graba en un vídeo en
@@ -250,7 +310,7 @@ func (d *download) withSteam(bar progress) (string, error) {
 		return "", err
 	}
 	if (p.Rating == "Questionable" || p.Rating == "Mature") && !steam.AdultAllowed() { // sin conexión, lo dice project.json
-		return "", errors.New("contenido para adultos (" + p.Rating + "): actívalo en Ajustes → Cuenta de Steam para usarlo")
+		return "", errors.New("contenido para adultos (" + p.Rating + "): actívalo en Ajustes → Steam y Wallpaper Engine para usarlo")
 	}
 	if p.Type == "scene" {
 		return d.keepScene(dir, local != "", renderBar)

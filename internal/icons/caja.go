@@ -253,49 +253,59 @@ func (c *cajaDesktop) place() {
 
 	// Los nuevos. Caja guarda la posición de los que coloca.
 	if slices.ContainsFunc(c.m.items, func(it *item) bool { return !it.caja.placed }) {
-		layout := c.live
-		if !c.started {
-			layout = c.first
-		}
-		var icons []*caja.Icon
-		for _, it := range c.m.items {
-			i := c.icon(it)
-			if !c.started {
-				i.Size, i.Captions = 48, ""
-			}
-			if p, ok := c.m.pending[it.file]; ok && !i.Placed {
-				i.Start = &image.Point{X: c.unit(p.X - c.origin.X), Y: c.unit(p.Y - c.origin.Y)}
-				delete(c.m.pending, it.file)
-			}
-			icons = append(icons, i)
-		}
-		layout.Place(icons)
-		for k, it := range c.m.items {
-			if !it.caja.placed {
-				it.caja.placed, it.caja.x, it.caja.y = true, icons[k].X, icons[k].Y
-				if !c.readOnly {
-					c.save(it)
-				}
-			}
-		}
+		c.placeNew()
 	}
 	c.started = true
+	for _, it := range c.m.items {
+		c.position(it)
+	}
+}
 
+// placeNew coloca como Caja los iconos que aún no tienen sitio, y guarda dónde quedan.
+func (c *cajaDesktop) placeNew() {
+	layout := c.live
+	if !c.started {
+		layout = c.first
+	}
+	var icons []*caja.Icon
 	for _, it := range c.m.items {
 		i := c.icon(it)
-		c.live.Measure(i)
-		c.live.SetPosition(i, i.X, i.Y) // con otro zoom, Caja vuelve a encajar cada icono en la pantalla
-		it.caja.x, it.caja.y = i.X, i.Y
-		size := c.s.IconSize
-		at := c.origin.Add(image.Pt(int(math.Round(i.X*c.scale)), int(math.Round(i.Y*c.scale))))
-		icon := image.Rectangle{Min: at, Max: at.Add(image.Pt(size, size))}
-		x, y := at.X+size/2-i.Label.Width/2, at.Y+size // el nombre, debajo y centrado
-		text := image.Rect(x, y, x+i.Label.Width, y+i.Label.Height+1)
-		g := &it.caja
-		g.box = icon.Union(text)
-		g.icon, g.text, g.editableHeight, g.label = icon.Sub(g.box.Min), text.Sub(g.box.Min), i.Label.Editable, i.Label
-		it.pos = g.box.Min
+		if !c.started {
+			i.Size, i.Captions = 48, ""
+		}
+		if p, ok := c.m.pending[it.file]; ok && !i.Placed {
+			i.Start = &image.Point{X: c.unit(p.X - c.origin.X), Y: c.unit(p.Y - c.origin.Y)}
+			delete(c.m.pending, it.file)
+		}
+		icons = append(icons, i)
 	}
+	layout.Place(icons)
+	for k, it := range c.m.items {
+		if it.caja.placed {
+			continue
+		}
+		it.caja.placed, it.caja.x, it.caja.y = true, icons[k].X, icons[k].Y
+		if !c.readOnly {
+			c.save(it)
+		}
+	}
+}
+
+// position calcula dónde se dibuja un icono y su nombre en la pantalla.
+func (c *cajaDesktop) position(it *item) {
+	i := c.icon(it)
+	c.live.Measure(i)
+	c.live.SetPosition(i, i.X, i.Y) // con otro zoom, Caja vuelve a encajar cada icono en la pantalla
+	it.caja.x, it.caja.y = i.X, i.Y
+	size := c.s.IconSize
+	at := c.origin.Add(image.Pt(int(math.Round(i.X*c.scale)), int(math.Round(i.Y*c.scale))))
+	icon := image.Rectangle{Min: at, Max: at.Add(image.Pt(size, size))}
+	x, y := at.X+size/2-i.Label.Width/2, at.Y+size // el nombre, debajo y centrado
+	text := image.Rect(x, y, x+i.Label.Width, y+i.Label.Height+1)
+	g := &it.caja
+	g.box = icon.Union(text)
+	g.icon, g.text, g.editableHeight, g.label = icon.Sub(g.box.Min), text.Sub(g.box.Min), i.Label.Editable, i.Label
+	it.pos = g.box.Min
 }
 
 // unit pasa píxeles a unidades del lienzo de Caja.

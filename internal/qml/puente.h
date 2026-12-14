@@ -46,6 +46,7 @@ void nk_icon_theme(const char *name);                    // elige el tema
 char *nk_icon_paths(void);                               // carpetas donde hay temas
 
 // ── Aspecto ──
+void nk_import_path(const char *dir);                     // carpeta de módulos de QML propios; antes de abrir nada
 void nk_style(const char *name);                         // estilo de los controles; antes de abrir nada
 void nk_palette(const char *json);                       // [[grupo, papel, "#color"], …]
 int nk_has_module(const char *path);

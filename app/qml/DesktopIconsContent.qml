@@ -2,12 +2,14 @@
 // Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
 // Contenido de los iconos del escritorio de WLSelector (lo usan DesktopIcons.qml —Wayland, layer-shell— y
 // DesktopIconsX11.qml —MATE—), ENCIMA del vídeo de fondo y debajo de las ventanas.
-// Modo «pcmanfm» (dm.flavor) imita a pcmanfm-qt; modo «caja» imita al escritorio de Caja (MATE): cada icono
+// Modo «pcmanfm» (root.dm.flavor) imita a pcmanfm-qt; modo «caja» imita al escritorio de Caja (MATE): cada icono
 // trae su propia geometría (calculada como Caja, con Pango) y los menús usan los textos de Caja traducidos.
 // Imita al escritorio de pcmanfm-qt: mismos ajustes y posiciones (sus archivos), misma rejilla, clic /
 // doble clic, selección con recuadro, Ctrl/Mayús, arrastrar para recolocar (queda fijo), soltar sobre una
 // carpeta o la papelera, soltar archivos desde otro programa, teclado (flechas, Intro, Supr, Mayús+Supr,
 // F2, Ctrl+A/C/X/V, Ctrl+Mayús+N, Ctrl+H) y sus menús.
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -18,9 +20,9 @@ Item {
 
     required property var dm             // los iconos de una pantalla (Escritorio.qml)
     readonly property color hl: palette.highlight
-    readonly property bool caja: dm.flavor === "caja"
+    readonly property bool caja: root.dm.flavor === "caja"
     // Texto de un menú de Caja, traducido por Caja, sin el «_» de la tecla de acceso.
-    function ct(id, dominio) { return dm.cajaText(id, dominio || "caja").replace(/_(?!_)/g, "") }
+    function ct(id, dominio) { return root.dm.cajaText(id, dominio || "caja").replace(/_(?!_)/g, "") }
 
     // Estado de arrastre (dentro del escritorio)
     property bool dragging: false
@@ -37,9 +39,9 @@ Item {
     property int menuRow: -1
     property var apps: []
 
-    onWidthChanged: dm.setViewSize(width, height)
-    onHeightChanged: dm.setViewSize(width, height)
-    Component.onCompleted: dm.setViewSize(width, height)
+    onWidthChanged: root.dm.setViewSize(width, height)
+    onHeightChanged: root.dm.setViewSize(width, height)
+    Component.onCompleted: root.dm.setViewSize(width, height)
 
     property string toast: ""
     Timer { id: toastTimer; interval: 3500; onTriggered: root.toast = "" }
@@ -51,31 +53,31 @@ Item {
 
     // ── Acciones ──
     function askTrash() {
-        if (dm.selectedCount === 0) return
-        if (!dm.useTrash) { askDelete(); return }
-        if (dm.confirmTrash)
-            confirm("¿Mover a la papelera " + countText() + "?", function () { dm.trashSelected() })
+        if (root.dm.selectedCount === 0) return
+        if (!root.dm.useTrash) { askDelete(); return }
+        if (root.dm.confirmTrash)
+            confirm("¿Mover a la papelera " + countText() + "?", function () { root.dm.trashSelected() })
         else
-            dm.trashSelected()
+            root.dm.trashSelected()
     }
     function askDelete() {
-        if (dm.selectedCount === 0) return
-        if (dm.confirmDelete)
-            confirm("¿Eliminar definitivamente " + countText() + "?\nNo se puede deshacer.", function () { dm.deleteSelected() })
+        if (root.dm.selectedCount === 0) return
+        if (root.dm.confirmDelete)
+            confirm("¿Eliminar definitivamente " + countText() + "?\nNo se puede deshacer.", function () { root.dm.deleteSelected() })
         else
-            dm.deleteSelected()
+            root.dm.deleteSelected()
     }
     function countText() {
-        return dm.selectedCount === 1 ? "el elemento seleccionado" : "los " + dm.selectedCount + " elementos seleccionados"
+        return root.dm.selectedCount === 1 ? "el elemento seleccionado" : "los " + root.dm.selectedCount + " elementos seleccionados"
     }
     function startRename(row) {
-        if (row < 0 || row >= dm.count) return
-        dm.select(row, 0)
+        if (row < 0 || row >= root.dm.count) return
+        root.dm.select(row, 0)
         renaming = row
     }
     function openItemMenu(row) {
         menuRow = row
-        apps = dm.appsFor(row)
+        apps = root.dm.appsFor(row)
         const it = repeaterItem(row)
         if (caja) {
             if (it && it.special) cajaSpecialMenu.popup()
@@ -85,10 +87,10 @@ Item {
     }
     function openDesktopMenu() { if (caja) cajaDesktopMenu.popup(); else desktopMenu.popup() }
     function repeaterItem(row) { return icons.itemAt(row) }
-    function newFolder() { const r = dm.createFolder(); if (r >= 0) startRename(r) }
-    function newFile() { const r = dm.createFile(); if (r >= 0) startRename(r) }
+    function newFolder() { const r = root.dm.createFolder(); if (r >= 0) startRename(r) }
+    function newFile() { const r = root.dm.createFile(); if (r >= 0) startRename(r) }
     function tipFor(row) {
-        const p = dm.properties(row)
+        const p = root.dm.properties(row)
         if (!p.name) return ""
         let t = p.name + "\nTipo: " + p.type + "\nModificado: " + p.modified
         if (p.mime !== "inode/directory") t += "\nTamaño: " + p.size
@@ -108,19 +110,19 @@ Item {
             switch (e.key) {
             case Qt.Key_Left: case Qt.Key_Right: case Qt.Key_Up: case Qt.Key_Down:
             case Qt.Key_Home: case Qt.Key_End: case Qt.Key_PageUp: case Qt.Key_PageDown:
-                dm.navigate(e.key, shift); break
-            case Qt.Key_Return: case Qt.Key_Enter: dm.openSelected(); break
+                root.dm.navigate(e.key, shift); break
+            case Qt.Key_Return: case Qt.Key_Enter: root.dm.openSelected(); break
             case Qt.Key_Delete: if (shift) root.askDelete(); else root.askTrash(); break
-            case Qt.Key_F2: root.startRename(dm.current); break
-            case Qt.Key_Escape: dm.clearSelection(); break
+            case Qt.Key_F2: root.startRename(root.dm.current); break
+            case Qt.Key_Escape: root.dm.clearSelection(); break
             case Qt.Key_Menu:
-                if (dm.selectedCount > 0) root.openItemMenu(dm.current); else root.openDesktopMenu()
+                if (root.dm.selectedCount > 0) root.openItemMenu(root.dm.current); else root.openDesktopMenu()
                 break
-            case Qt.Key_A: if (ctrl) dm.selectAll(); else return; break
-            case Qt.Key_C: if (ctrl) dm.copySelected(false); else return; break
-            case Qt.Key_X: if (ctrl) dm.copySelected(true); else return; break
-            case Qt.Key_V: if (ctrl) dm.paste(-1); else return; break
-            case Qt.Key_H: if (ctrl) dm.setShowHidden(!dm.showHidden); else return; break
+            case Qt.Key_A: if (ctrl) root.dm.selectAll(); else return; break
+            case Qt.Key_C: if (ctrl) root.dm.copySelected(false); else return; break
+            case Qt.Key_X: if (ctrl) root.dm.copySelected(true); else return; break
+            case Qt.Key_V: if (ctrl) root.dm.paste(-1); else return; break
+            case Qt.Key_H: if (ctrl) root.dm.setShowHidden(!root.dm.showHidden); else return; break
             case Qt.Key_N: if (ctrl && shift) root.newFolder(); else return; break
             default: return
             }
@@ -139,13 +141,13 @@ Item {
                 root.renaming = -1
                 const ctrl = m.modifiers & Qt.ControlModifier
                 if (m.button === Qt.RightButton) {
-                    if (!ctrl) dm.clearSelection()
+                    if (!ctrl) root.dm.clearSelection()
                     root.openDesktopMenu()
                     return
                 }
                 start = Qt.point(m.x, m.y)
-                dm.beginRubberBand(ctrl)
-                if (!ctrl) dm.clearSelection()
+                root.dm.beginRubberBand(ctrl)
+                if (!ctrl) root.dm.clearSelection()
                 rubber.x = m.x; rubber.y = m.y; rubber.width = 0; rubber.height = 0
                 banding = true
             }
@@ -153,7 +155,7 @@ Item {
                 if (!banding) return
                 rubber.x = Math.min(start.x, m.x); rubber.y = Math.min(start.y, m.y)
                 rubber.width = Math.abs(m.x - start.x); rubber.height = Math.abs(m.y - start.y)
-                dm.rubberBand(rubber.x, rubber.y, rubber.width, rubber.height)
+                root.dm.rubberBand(rubber.x, rubber.y, rubber.width, rubber.height)
             }
             onReleased: banding = false
             onCanceled: banding = false
@@ -171,7 +173,7 @@ Item {
         Rectangle {                                   // celda donde caerán los iconos arrastrados
             visible: root.dragging && root.dropTarget < 0 && !root.caja
             x: root.dropCell.x; y: root.dropCell.y
-            width: dm.cellWidth; height: dm.cellHeight
+            width: root.dm.cellWidth; height: root.dm.cellHeight
             color: "transparent"
             radius: 3
             border.width: 1
@@ -213,19 +215,19 @@ Item {
                 readonly property bool moving: root.dragging && selected
                 readonly property bool dropHere: (root.dragging && root.dropTarget === index) || root.extTarget === index
 
-                visible: !dm.hideItems
+                visible: !root.dm.hideItems
                 x: (root.caja ? boxX : posX) + (moving ? root.dragDx : 0)
                 y: (root.caja ? boxY : posY) + (moving ? root.dragDy : 0)
                 z: moving ? 10 : 0
-                width: root.caja ? boxW : dm.cellWidth
-                height: root.caja ? boxH : dm.cellHeight
+                width: root.caja ? boxW : root.dm.cellWidth
+                height: root.caja ? boxH : root.dm.cellHeight
                 opacity: moving ? 0.7 : 1
 
                 Image {
                     id: img
-                    x: root.caja ? cell.iconX : (cell.width - dm.iconSize) / 2
-                    y: root.caja ? cell.iconY : dm.marginHeight
-                    width: root.caja ? cell.iconPx : dm.iconSize
+                    x: root.caja ? cell.iconX : (cell.width - root.dm.iconSize) / 2
+                    y: root.caja ? cell.iconY : root.dm.marginHeight
+                    width: root.caja ? cell.iconPx : root.dm.iconSize
                     height: width
                     sourceSize: Qt.size(width, height)
                     fillMode: Image.PreserveAspectFit
@@ -244,10 +246,10 @@ Item {
                 Item {
                     id: textArea
                     // Caja: el recuadro del nombre lleva 4 px de margen a cada lado y 1 arriba (TEXT_BACK_PADDING).
-                    x: root.caja ? cell.textX + 4 : dm.marginWidth + 2
-                    y: root.caja ? cell.textY + 1 : dm.marginHeight + dm.iconSize + 2
-                    width: root.caja ? cell.textW - 8 : dm.cellWidth - 2 * dm.marginWidth - 4
-                    height: root.caja ? cell.textH - 2 : dm.cellHeight - 2 * dm.marginHeight - dm.iconSize - 4
+                    x: root.caja ? cell.textX + 4 : root.dm.marginWidth + 2
+                    y: root.caja ? cell.textY + 1 : root.dm.marginHeight + root.dm.iconSize + 2
+                    width: root.caja ? cell.textW - 8 : root.dm.cellWidth - 2 * root.dm.marginWidth - 4
+                    height: root.caja ? cell.textH - 2 : root.dm.cellHeight - 2 * root.dm.marginHeight - root.dm.iconSize - 4
 
                     Rectangle {                         // Caja: fondo del nombre seleccionado (todo el recuadro)
                         visible: root.caja && cell.selected && root.renaming !== cell.index
@@ -273,12 +275,12 @@ Item {
                         height: label.contentHeight + 4
                     }
                     Text {                              // sombra (como pcmanfm-qt: 1 px abajo a la derecha)
-                        visible: !root.caja && !cell.selected && dm.prefs.shadowOn && root.renaming !== cell.index
+                        visible: !root.caja && !cell.selected && root.dm.prefs.shadowOn && root.renaming !== cell.index
                         x: 1; y: 1
                         width: textArea.width
                         text: label.text
-                        font: dm.font
-                        color: dm.shadowColor
+                        font: root.dm.font
+                        color: root.dm.shadowColor
                         wrapMode: Text.WrapAtWordBoundaryOrAnywhere
                         horizontalAlignment: Text.AlignHCenter
                         maximumLineCount: 3
@@ -289,21 +291,21 @@ Item {
                         visible: !root.caja && root.renaming !== cell.index
                         width: textArea.width
                         text: cell.name
-                        font: dm.font
-                        color: cell.selected ? root.palette.highlightedText : dm.fgColor
+                        font: root.dm.font
+                        color: cell.selected ? root.palette.highlightedText : root.dm.fgColor
                         wrapMode: Text.WrapAtWordBoundaryOrAnywhere
                         horizontalAlignment: Text.AlignHCenter
                         maximumLineCount: root.caja ? Math.max(1, Math.round((cell.editableH - 2) / Math.max(1, fontInfo.lineHeight))) : 3
                         elide: Text.ElideRight
                         opacity: cell.cut ? 0.6 : 1
-                        FontMetrics { id: fontInfo; font: dm.font; readonly property real lineHeight: height }
+                        FontMetrics { id: fontInfo; font: root.dm.font; readonly property real lineHeight: height }
                     }
                     Text {                              // (los pies de icono de Caja van en la imagen de Pango)
                         visible: false
                         y: cell.editableH - 2
                         width: textArea.width
                         text: cell.additional
-                        font: dm.font
+                        font: root.dm.font
                         color: cell.selected ? root.palette.highlightedText : Qt.rgba(1, 1, 1, 0.8)
                         style: Text.Outline
                         styleColor: Qt.rgba(0, 0, 0, 0.35)
@@ -320,13 +322,13 @@ Item {
                         sourceComponent: TextField {
                             id: editor
                             text: cell.name
-                            font: dm.font
+                            font: root.dm.font
                             property bool done: false
                             function commit() {
                                 if (done) return
                                 done = true
                                 if (cell.index < 0 || root.renaming !== cell.index) return   // el icono ya no está
-                                const err = dm.renameItem(cell.index, text)
+                                const err = root.dm.renameItem(cell.index, text)
                                 root.renaming = -1
                                 desk.forceActiveFocus()
                                 if (err !== "") root.say(err)
@@ -353,8 +355,8 @@ Item {
 
                 MouseArea {
                     anchors.fill: parent
-                    anchors.leftMargin: root.caja ? 0 : dm.marginWidth; anchors.rightMargin: root.caja ? 0 : dm.marginWidth
-                    anchors.topMargin: root.caja ? 0 : dm.marginHeight; anchors.bottomMargin: root.caja ? 0 : dm.marginHeight
+                    anchors.leftMargin: root.caja ? 0 : root.dm.marginWidth; anchors.rightMargin: root.caja ? 0 : root.dm.marginWidth
+                    anchors.topMargin: root.caja ? 0 : root.dm.marginHeight; anchors.bottomMargin: root.caja ? 0 : root.dm.marginHeight
                     acceptedButtons: Qt.LeftButton | Qt.RightButton
                     property point pressPos
                     // Solo el icono y el nombre cuentan (como indexAt de libfm-qt), no el hueco de la celda.
@@ -374,13 +376,13 @@ Item {
                         const ctrl = m.modifiers & Qt.ControlModifier
                         const shift = m.modifiers & Qt.ShiftModifier
                         if (m.button === Qt.RightButton) {
-                            if (!cell.selected) dm.select(cell.index, 0)
+                            if (!cell.selected) root.dm.select(cell.index, 0)
                             root.openItemMenu(cell.index)
                             return
                         }
-                        if (ctrl) dm.select(cell.index, 1)
-                        else if (shift) dm.select(cell.index, 2)
-                        else if (!cell.selected) dm.select(cell.index, 0)
+                        if (ctrl) root.dm.select(cell.index, 1)
+                        else if (shift) root.dm.select(cell.index, 2)
+                        else if (!cell.selected) root.dm.select(cell.index, 0)
                         pressPos = mapToItem(desk, m.x, m.y)
                     }
                     onPositionChanged: (m) => {
@@ -391,27 +393,27 @@ Item {
                         root.dragging = true
                         root.dragRow = cell.index
                         root.dragDx = dx; root.dragDy = dy
-                        const t = dm.rowAt(p.x, p.y)
-                        root.dropTarget = dm.isDropTarget(t) ? t : -1
+                        const t = root.dm.rowAt(p.x, p.y)
+                        root.dropTarget = root.dm.isDropTarget(t) ? t : -1
                         if (!root.caja)
-                            root.dropCell = dm.cellFor(cell.posX + dx + dm.cellWidth / 2, cell.posY + dy + dm.cellHeight / 2)
+                            root.dropCell = root.dm.cellFor(cell.posX + dx + root.dm.cellWidth / 2, cell.posY + dy + root.dm.cellHeight / 2)
                     }
                     onReleased: (m) => {
                         if (root.dragging) {
                             const dx = root.dragDx, dy = root.dragDy, target = root.dropTarget
                             root.dragging = false; root.dropTarget = -1
-                            if (target >= 0) dm.dropSelectionOn(target)
-                            else dm.moveSelection(dx, dy)
+                            if (target >= 0) root.dm.dropSelectionOn(target)
+                            else root.dm.moveSelection(dx, dy)
                             return
                         }
                         if (m.button !== Qt.LeftButton) return
                         if (!(m.modifiers & (Qt.ControlModifier | Qt.ShiftModifier))) {
-                            dm.select(cell.index, 0)
-                            if (dm.singleClick) dm.open(cell.index)
+                            root.dm.select(cell.index, 0)
+                            if (root.dm.singleClick) root.dm.open(cell.index)
                         }
                     }
                     onCanceled: { root.dragging = false; root.dropTarget = -1 }
-                    onDoubleClicked: (m) => { if (m.button === Qt.LeftButton && !dm.singleClick) dm.open(cell.index) }
+                    onDoubleClicked: (m) => { if (m.button === Qt.LeftButton && !root.dm.singleClick) root.dm.open(cell.index) }
                 }
             }
         }
@@ -419,7 +421,7 @@ Item {
         // Archivos soltados desde otro programa (gestor de archivos, navegador…).
         DropArea {
             anchors.fill: parent
-            onPositionChanged: (d) => { const t = dm.rowAt(d.x, d.y); root.extTarget = dm.isDropTarget(t) ? t : -1 }
+            onPositionChanged: (d) => { const t = root.dm.rowAt(d.x, d.y); root.extTarget = root.dm.isDropTarget(t) ? t : -1 }
             onExited: root.extTarget = -1
             onDropped: (d) => {
                 root.extTarget = -1
@@ -435,7 +437,7 @@ Item {
                             .map(l => l.startsWith("/") ? "file://" + l : l)
                 }
                 if (uris.length === 0) return
-                dm.dropUrls(uris, d.x, d.y, d.proposedAction === Qt.CopyAction)
+                root.dm.dropUrls(uris, d.x, d.y, d.proposedAction === Qt.CopyAction)
                 d.acceptProposedAction()
             }
         }
@@ -445,7 +447,7 @@ Item {
     ToolTip {
         id: tip
         parent: root.hoverRow >= 0 ? icons.itemAt(root.hoverRow) : desk
-        visible: root.hoverRow >= 0 && !root.tipHidden && dm.tooltips && !root.dragging && root.renaming < 0 && !bg.banding
+        visible: root.hoverRow >= 0 && !root.tipHidden && root.dm.tooltips && !root.dragging && root.renaming < 0 && !bg.banding
                  && !itemMenu.visible && !desktopMenu.visible && !trashMenu.visible && text !== ""
         delay: 700
         y: parent ? parent.height - 6 : 0
@@ -459,9 +461,9 @@ Item {
     Menu {
         id: itemMenu
         width: 300
-        readonly property bool single: dm.selectedCount === 1
+        readonly property bool single: root.dm.selectedCount === 1
         readonly property bool dirItem: single && root.repeaterItem(root.menuRow) !== null && root.repeaterItem(root.menuRow).isDir
-        MItem { text: "Abrir"; font.bold: true; onTriggered: dm.openSelected() }
+        MItem { text: "Abrir"; font.bold: true; onTriggered: root.dm.openSelected() }
         Menu {
             id: openWithMenu
             title: "Abrir con"
@@ -472,7 +474,7 @@ Item {
                     text: modelData.name + (modelData.isDefault ? "  (predeterminada)" : "")
                     icon.source: modelData.icon !== "" ? "image://icono/" + modelData.icon : ""
                     icon.width: 16; icon.height: 16
-                    onTriggered: dm.openWith(root.menuRow, modelData.id)
+                    onTriggered: root.dm.openWith(root.menuRow, modelData.id)
                 }
                 onObjectAdded: (i, o) => openWithMenu.insertItem(i, o)
                 onObjectRemoved: (i, o) => openWithMenu.removeItem(o)
@@ -480,75 +482,75 @@ Item {
             MItem { text: "(ninguna aplicación)"; enabled: false; visible: root.apps.length === 0 }
         }
         MenuSeparator { }
-        MItem { text: "Cortar"; onTriggered: dm.copySelected(true) }
-        MItem { text: "Copiar"; onTriggered: dm.copySelected(false) }
-        MItem { text: "Copiar la ruta completa"; onTriggered: dm.copyPaths() }
-        MItem { text: "Pegar dentro de la carpeta"; visible: itemMenu.dirItem; enabled: dm.canPaste(); onTriggered: dm.paste(root.menuRow) }
-        MItem { text: dm.useTrash ? "Mover a la papelera" : "Eliminar"; onTriggered: root.askTrash() }
-        MItem { text: "Eliminar definitivamente"; visible: dm.useTrash; onTriggered: root.askDelete() }
+        MItem { text: "Cortar"; onTriggered: root.dm.copySelected(true) }
+        MItem { text: "Copiar"; onTriggered: root.dm.copySelected(false) }
+        MItem { text: "Copiar la ruta completa"; onTriggered: root.dm.copyPaths() }
+        MItem { text: "Pegar dentro de la carpeta"; visible: itemMenu.dirItem; enabled: root.dm.canPaste(); onTriggered: root.dm.paste(root.menuRow) }
+        MItem { text: root.dm.useTrash ? "Mover a la papelera" : "Eliminar"; onTriggered: root.askTrash() }
+        MItem { text: "Eliminar definitivamente"; visible: root.dm.useTrash; onTriggered: root.askDelete() }
         MItem { text: "Renombrar"; visible: itemMenu.single; onTriggered: root.startRename(root.menuRow) }
-        MSep { visible: !dm.allSticky }
+        MSep { visible: !root.dm.allSticky }
         MItem {
             text: "Fijar en la posición actual"
-            visible: !dm.allSticky
+            visible: !root.dm.allSticky
             checkable: true
             checked: itemMenu.visible && root.repeaterItem(root.menuRow) !== null && root.repeaterItem(root.menuRow).sticky
-            onTriggered: dm.setStickySelected(checked)
+            onTriggered: root.dm.setStickySelected(checked)
         }
         MenuSeparator { }
-        MItem { text: "Propiedades"; visible: itemMenu.single; onTriggered: { propsDialog.info = dm.properties(root.menuRow); propsDialog.open() } }
+        MItem { text: "Propiedades"; visible: itemMenu.single; onTriggered: { propsDialog.info = root.dm.properties(root.menuRow); propsDialog.open() } }
     }
 
     Menu {                                            // el acceso de la Papelera (como pcmanfm-qt)
         id: trashMenu
         width: 260
-        MenuItem { text: "Abrir"; font.bold: true; onTriggered: dm.open(root.menuRow) }
+        MenuItem { text: "Abrir"; font.bold: true; onTriggered: root.dm.open(root.menuRow) }
         MItem {
             text: "Fijar en la posición actual"
-            visible: !dm.allSticky
+            visible: !root.dm.allSticky
             checkable: true
             checked: trashMenu.visible && root.repeaterItem(root.menuRow) !== null && root.repeaterItem(root.menuRow).sticky
-            onTriggered: dm.setStickySelected(checked)
+            onTriggered: root.dm.setStickySelected(checked)
         }
         MenuSeparator { }
         MenuItem {
             text: "Vaciar la papelera"
-            enabled: trashMenu.visible && dm.trashCount() > 0
-            onTriggered: root.confirm("¿Vaciar la papelera?\nSe eliminarán definitivamente todos sus elementos.", function () { dm.emptyTrash() })
+            enabled: trashMenu.visible && root.dm.trashCount() > 0
+            onTriggered: root.confirm("¿Vaciar la papelera?\nSe eliminarán definitivamente todos sus elementos.", function () { root.dm.emptyTrash() })
         }
     }
 
     Menu {                                            // mismo orden que el de pcmanfm-qt 2.x
         id: desktopMenu
         width: 340
-        MenuItem { text: "Abrir en una terminal"; icon.source: "image://icono/utilities-terminal"; onTriggered: dm.openTerminal() }
+        MenuItem { text: "Abrir en una terminal"; icon.source: "image://icono/utilities-terminal"; onTriggered: root.dm.openTerminal() }
         Menu {
             title: "Crear nuevo"
             MenuItem { text: "Carpeta"; icon.source: "image://icono/folder-new"; onTriggered: root.newFolder() }
             MenuItem { text: "Archivo vacío"; icon.source: "image://icono/document-new"; onTriggered: root.newFile() }
         }
-        MenuItem { text: "Pegar"; icon.source: "image://icono/edit-paste"; enabled: desktopMenu.visible && dm.canPaste(); onTriggered: dm.paste(-1) }
-        MenuItem { text: "Seleccionar todo"; icon.source: "image://icono/edit-select-all"; onTriggered: dm.selectAll() }
+        MenuItem { text: "Pegar"; icon.source: "image://icono/edit-paste"; enabled: desktopMenu.visible && root.dm.canPaste(); onTriggered: root.dm.paste(-1) }
+        MenuItem { text: "Seleccionar todo"; icon.source: "image://icono/edit-select-all"; onTriggered: root.dm.selectAll() }
         Menu {
             title: "Ordenar"
-            MenuItem { text: "Por nombre"; checkable: true; checked: dm.sortColumn === "name"; onTriggered: dm.setSort("name") }
-            MenuItem { text: "Por tipo"; checkable: true; checked: dm.sortColumn === "type"; onTriggered: dm.setSort("type") }
-            MenuItem { text: "Por tamaño"; checkable: true; checked: dm.sortColumn === "size"; onTriggered: dm.setSort("size") }
-            MenuItem { text: "Por fecha de modificación"; checkable: true; checked: dm.sortColumn === "mtime"; onTriggered: dm.setSort("mtime") }
+            MenuItem { text: "Por nombre"; checkable: true; checked: root.dm.sortColumn === "name"; onTriggered: root.dm.setSort("name") }
+            MenuItem { text: "Por tipo"; checkable: true; checked: root.dm.sortColumn === "type"; onTriggered: root.dm.setSort("type") }
+            MenuItem { text: "Por tamaño"; checkable: true; checked: root.dm.sortColumn === "size"; onTriggered: root.dm.setSort("size") }
+            MenuItem { text: "Por fecha de modificación"; checkable: true; checked: root.dm.sortColumn === "mtime"; onTriggered: root.dm.setSort("mtime") }
             MenuSeparator { }
-            MenuItem { text: "Ascendente"; checkable: true; checked: dm.sortAscending; onTriggered: dm.setSortAscending(true) }
-            MenuItem { text: "Descendente"; checkable: true; checked: !dm.sortAscending; onTriggered: dm.setSortAscending(false) }
+            MenuItem { text: "Ascendente"; checkable: true; checked: root.dm.sortAscending; onTriggered: root.dm.setSortAscending(true) }
+            MenuItem { text: "Descendente"; checkable: true; checked: !root.dm.sortAscending; onTriggered: root.dm.setSortAscending(false) }
             MenuSeparator { }
-            MenuItem { text: "Carpetas primero"; checkable: true; checked: dm.folderFirst; onTriggered: dm.setFolderFirst(checked) }
-            MenuItem { text: "Ocultos al final"; checkable: true; checked: dm.hiddenLast; onTriggered: dm.setHiddenLast(checked) }
+            MenuItem { text: "Carpetas primero"; checkable: true; checked: root.dm.folderFirst; onTriggered: root.dm.setFolderFirst(checked) }
+            MenuItem { text: "Ocultos al final"; checkable: true; checked: root.dm.hiddenLast; onTriggered: root.dm.setHiddenLast(checked) }
         }
-        MenuItem { text: "Mostrar ocultos"; checkable: true; checked: dm.showHidden; onTriggered: dm.setShowHidden(checked) }
+        MenuItem { text: "Mostrar ocultos"; checkable: true; checked: root.dm.showHidden; onTriggered: root.dm.setShowHidden(checked) }
         MenuSeparator { }
-        MenuItem { text: "Ocultar los elementos del escritorio"; checkable: true; checked: dm.hideItems; onTriggered: dm.setHideItems(checked) }
-        MenuItem { text: "Crear lanzador"; enabled: !dm.hideItems; onTriggered: launcherDialog.open() }
+        MenuItem { text: "Ocultar los elementos del escritorio"; checkable: true; checked: root.dm.hideItems; onTriggered: root.dm.setHideItems(checked) }
+        MenuItem { text: "Crear lanzador"; enabled: !root.dm.hideItems; onTriggered: launcherDialog.open() }
         MenuItem { text: "Preferencias del escritorio"; icon.source: "image://icono/preferences-desktop"; onTriggered: prefsDialog.open() }
         MenuSeparator { }
-        MenuItem { text: "Cambiar el fondo (WLSelector)…"; icon.source: "image://icono/preferences-desktop-wallpaper"; onTriggered: dm.openWLSelector() }
+        MenuItem { text: "Cambiar el fondo (WLSelector)…"; icon.source: "image://icono/preferences-desktop-wallpaper"; onTriggered: root.dm.openWLSelector() }
     }
 
     // ── Menús de Caja (MATE), con sus textos traducidos ──
@@ -562,22 +564,22 @@ Item {
             MenuItem { text: root.ct("_Empty File"); icon.source: "image://icono/text-x-generic"; onTriggered: root.newFile() }
         }
         MenuSeparator { }
-        MenuItem { text: root.ct("Open in _Terminal", "caja-extensions"); icon.source: "image://icono/utilities-terminal"; onTriggered: dm.openTerminal() }
+        MenuItem { text: root.ct("Open in _Terminal", "caja-extensions"); icon.source: "image://icono/utilities-terminal"; onTriggered: root.dm.openTerminal() }
         MenuSeparator { }
-        MenuItem { text: root.ct("_Organize by Name"); onTriggered: dm.organizeByName() }
-        MenuItem { text: root.ct("_Keep Aligned"); checkable: true; checked: dm.keepAligned; onTriggered: dm.setKeepAligned(checked) }
+        MenuItem { text: root.ct("_Organize by Name"); onTriggered: root.dm.organizeByName() }
+        MenuItem { text: root.ct("_Keep Aligned"); checkable: true; checked: root.dm.keepAligned; onTriggered: root.dm.setKeepAligned(checked) }
         MenuSeparator { }
-        MenuItem { text: root.ct("_Paste"); icon.source: "image://icono/edit-paste"; enabled: cajaDesktopMenu.visible && dm.canPaste(); onTriggered: dm.paste(-1) }
-        MenuItem { text: root.ct("Select _All"); onTriggered: dm.selectAll() }
+        MenuItem { text: root.ct("_Paste"); icon.source: "image://icono/edit-paste"; enabled: cajaDesktopMenu.visible && root.dm.canPaste(); onTriggered: root.dm.paste(-1) }
+        MenuItem { text: root.ct("Select _All"); onTriggered: root.dm.selectAll() }
         MenuSeparator { }
-        MenuItem { text: root.ct("Change Desktop _Background"); icon.source: "image://icono/preferences-desktop-wallpaper"; onTriggered: dm.openWLSelector() }
+        MenuItem { text: root.ct("Change Desktop _Background"); icon.source: "image://icono/preferences-desktop-wallpaper"; onTriggered: root.dm.openWLSelector() }
     }
     Menu {
         id: cajaItemMenu
         width: 300
-        readonly property bool single: dm.selectedCount === 1
+        readonly property bool single: root.dm.selectedCount === 1
         readonly property bool dirItem: single && root.repeaterItem(root.menuRow) !== null && root.repeaterItem(root.menuRow).isDir
-        MItem { text: root.ct("_Open"); font.bold: true; onTriggered: dm.openSelected() }
+        MItem { text: root.ct("_Open"); font.bold: true; onTriggered: root.dm.openSelected() }
         Menu {
             id: cajaOpenWith
             title: root.ct("Open Wit_h")
@@ -588,33 +590,33 @@ Item {
                     text: modelData.name
                     icon.source: modelData.icon !== "" ? "image://icono/" + modelData.icon : ""
                     icon.width: 16; icon.height: 16
-                    onTriggered: dm.openWith(root.menuRow, modelData.id)
+                    onTriggered: root.dm.openWith(root.menuRow, modelData.id)
                 }
                 onObjectAdded: (i, o) => cajaOpenWith.insertItem(i, o)
                 onObjectRemoved: (i, o) => cajaOpenWith.removeItem(o)
             }
         }
         MenuSeparator { }
-        MItem { text: root.ct("Cu_t"); onTriggered: dm.copySelected(true) }
-        MItem { text: root.ct("_Copy"); onTriggered: dm.copySelected(false) }
-        MItem { text: root.ct("_Paste Into Folder"); visible: cajaItemMenu.dirItem; enabled: dm.canPaste(); onTriggered: dm.paste(root.menuRow) }
+        MItem { text: root.ct("Cu_t"); onTriggered: root.dm.copySelected(true) }
+        MItem { text: root.ct("_Copy"); onTriggered: root.dm.copySelected(false) }
+        MItem { text: root.ct("_Paste Into Folder"); visible: cajaItemMenu.dirItem; enabled: root.dm.canPaste(); onTriggered: root.dm.paste(root.menuRow) }
         MItem { text: root.ct("_Rename..."); visible: cajaItemMenu.single; onTriggered: root.startRename(root.menuRow) }
         MenuSeparator { }
         MItem { text: root.ct("Mo_ve to Trash"); onTriggered: root.askTrash() }
         MenuSeparator { }
-        MItem { text: root.ct("_Properties"); visible: cajaItemMenu.single; onTriggered: { propsDialog.info = dm.properties(root.menuRow); propsDialog.open() } }
+        MItem { text: root.ct("_Properties"); visible: cajaItemMenu.single; onTriggered: { propsDialog.info = root.dm.properties(root.menuRow); propsDialog.open() } }
     }
     Menu {                                            // Equipo, Carpeta personal, Papelera, Red
         id: cajaSpecialMenu
         width: 260
         readonly property bool trash: root.repeaterItem(root.menuRow) !== null && root.repeaterItem(root.menuRow).fileName === "trash"
-        MItem { text: root.ct("_Open"); font.bold: true; onTriggered: dm.open(root.menuRow) }
+        MItem { text: root.ct("_Open"); font.bold: true; onTriggered: root.dm.open(root.menuRow) }
         MSep { visible: cajaSpecialMenu.trash }
         MItem {
             text: root.ct("E_mpty Trash")
             visible: cajaSpecialMenu.trash
-            enabled: cajaSpecialMenu.visible && dm.trashCount() > 0
-            onTriggered: root.confirm(root.ct("Empty all items from Trash?"), function () { dm.emptyTrash() })
+            enabled: cajaSpecialMenu.visible && root.dm.trashCount() > 0
+            onTriggered: root.confirm(root.ct("Empty all items from Trash?"), function () { root.dm.emptyTrash() })
         }
     }
 
@@ -715,7 +717,7 @@ Item {
             Button { text: "Crear"; enabled: lName.text.trim() !== "" && lCmd.text.trim() !== ""; DialogButtonBox.buttonRole: DialogButtonBox.AcceptRole }
             Button { text: "Cancelar"; DialogButtonBox.buttonRole: DialogButtonBox.RejectRole }
         }
-        onAccepted: { if (!dm.createLauncher(lName.text, lCmd.text, lIcon.text, lTerm.checked)) root.say("No se pudo crear el lanzador") }
+        onAccepted: { if (!root.dm.createLauncher(lName.text, lCmd.text, lIcon.text, lTerm.checked)) root.say("No se pudo crear el lanzador") }
         onClosed: desk.forceActiveFocus()
     }
 
@@ -731,10 +733,10 @@ Item {
         property var p: ({})
         readonly property var sizes: [16, 24, 32, 48, 64, 96, 128]
         onOpened: {
-            p = dm.prefs
+            p = root.dm.prefs
             tabs.currentIndex = 0
             pIcon.currentIndex = Math.max(0, sizes.indexOf(p.iconSize))
-            pFont.model = dm.fontFamilies()
+            pFont.model = root.dm.fontFamilies()
             pFont.currentIndex = Math.max(0, pFont.find(p.fontFamily))
             pFontSize.value = p.fontSize
             pFg.text = p.fgColor
@@ -864,7 +866,7 @@ Item {
                     wrapMode: Text.Wrap
                     text: "El fondo del escritorio (imágenes y vídeos animados) lo pone WLSelector."
                 }
-                Button { text: "Abrir WLSelector"; onClicked: { prefsDialog.close(); dm.openWLSelector() } }
+                Button { text: "Abrir WLSelector"; onClicked: { prefsDialog.close(); root.dm.openWLSelector() } }
                 Item { Layout.fillHeight: true }
             }
 
@@ -894,9 +896,9 @@ Item {
                 Label {
                     Layout.fillWidth: true
                     wrapMode: Text.Wrap
-                    opacity: 0.65
+                    opacity: 0.75
                     font.pixelSize: 11
-                    text: "Se guardan en " + dm.settingsFile + " (el perfil «" + (prefsDialog.p.profile || "") + "» del escritorio de pcmanfm-qt)."
+                    text: "Se guardan en " + root.dm.settingsFile + " (el perfil «" + (prefsDialog.p.profile || "") + "» del escritorio de pcmanfm-qt)."
                 }
                 Item { Layout.fillHeight: true }
             }
@@ -911,7 +913,7 @@ Item {
             if (pTrash.checked) sc.push("Trash")
             if (pComputer.checked) sc.push("Computer")
             if (pNetwork.checked) sc.push("Network")
-            dm.savePrefs({
+            root.dm.savePrefs({
                 iconSize: sizes[pIcon.currentIndex], fontFamily: pFont.currentText, fontSize: pFontSize.value,
                 fgColor: pFg.text, shadowOn: pShadowOn.checked, shadowColor: pShadow.text,
                 marginW: pMw.value, marginH: pMh.value,

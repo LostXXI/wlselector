@@ -2,6 +2,8 @@
 // Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
 // Workshop: buscar y descargar fondos de Wallhaven. Las descargas van a la carpeta de fondos y aparecen
 // solas en la biblioteca. Solo contenido apto (SFW). No se conecta a internet hasta abrir esta página.
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -59,27 +61,6 @@ Item {
         anchors.fill: parent
         spacing: 12
 
-        // Aviso fijo: Workshop necesita internet (la biblioteca y el selector no).
-        Rectangle {
-            Layout.fillWidth: true
-            implicitHeight: notice.implicitHeight + 20
-            radius: 8
-            color: "#1e88ff"
-            RowLayout {
-                id: notice
-                anchors.fill: parent
-                anchors.leftMargin: 14
-                anchors.rightMargin: 14
-                spacing: 10
-                Texto { text: "🌐"; size: 1.35; color: "white"; Layout.fillWidth: false }
-                Texto {
-                    color: "white"
-                    font.weight: Font.DemiBold
-                    text: "Workshop solo funciona si estás conectado a internet. Tus fondos descargados se quedan en tu equipo y funcionan sin conexión."
-                }
-            }
-        }
-
         RowLayout {
             Layout.fillWidth: true
             spacing: 10
@@ -102,16 +83,14 @@ Item {
         Flow {
             Layout.fillWidth: true
             spacing: 8
-            Flow {  // etiqueta + chips: el grupo salta de línea entero (y, si no cabe, se parte)
-                width: page.width < win.em * 30 ? parent.width : undefined
-                spacing: 8
-                rightPadding: 14            // separación entre grupos
-                Label { text: "Orden"; height: Math.max(32, implicitHeight + 12); verticalAlignment: Text.AlignVCenter; opacity: 0.7; rightPadding: 2 }
-                FilterChip { text: "Populares"; checked: page.sorting === "popular"; onClicked: { page.sorting = "popular"; page.doSearch() } }
-                FilterChip { text: "Recientes"; checked: page.sorting === "recent"; onClicked: { page.sorting = "recent"; page.doSearch() } }
-                FilterChip { text: "Top del mes"; checked: page.sorting === "toplist"; onClicked: { page.sorting = "toplist"; page.doSearch() } }
-                FilterChip { text: "Aleatorio"; checked: page.sorting === "random"; onClicked: { page.sorting = "random"; page.doSearch() } }
+            ComboBox {
+                readonly property var ids: ["popular", "recent", "toplist", "random"]
+                model: ["Populares", "Recientes", "Top del mes", "Aleatorio"]
+                currentIndex: Math.max(0, ids.indexOf(page.sorting))
+                onActivated: { page.sorting = ids[currentIndex]; page.doSearch() }
+                Accessible.name: "Orden"
             }
+            Item { width: 6; height: 1 }
             Flow {  // etiqueta + chips: el grupo salta de línea entero (y, si no cabe, se parte)
                 width: page.width < win.em * 30 ? parent.width : undefined
                 spacing: 8
@@ -148,7 +127,7 @@ Item {
             opacity: 0.7
             size: 0.9
             text: Workshop.searched
-                  ? Workshop.total.toLocaleString(Qt.locale("es_ES"), "f", 0) + " fondos en Wallhaven · solo contenido apto · se guardan en «" + Bridge.folderName + "»"
+                  ? Workshop.total.toLocaleString(Qt.locale("es_ES"), "f", 0) + " fondos en Wallhaven · solo contenido apto · se guardan en «" + Bridge.folderName + "» · necesita internet (lo descargado funciona sin conexión)"
                   : "Fondos de wallhaven.cc · solo contenido apto · se guardan en «" + Bridge.folderName + "»"
         }
 
@@ -192,8 +171,8 @@ Item {
                 Rectangle {
                     anchors.fill: parent
                     anchors.margins: 4
-                    radius: 10
-                    color: tileHover.hovered ? Qt.rgba(palette.text.r, palette.text.g, palette.text.b, 0.06) : "transparent"
+                    radius: 14
+                    color: Qt.rgba(palette.text.r, palette.text.g, palette.text.b, tileHover.hovered ? 0.08 : 0.035)
                 }
                 HoverHandler { id: tileHover }
                 MouseArea {
@@ -226,7 +205,7 @@ Item {
                         Rectangle {
                             visible: tile.have
                             anchors { left: parent.left; top: parent.top; margins: 8 }
-                            radius: 4; height: haveLabel.implicitHeight + 6; width: haveLabel.implicitWidth + 12
+                            radius: height / 2; height: haveLabel.implicitHeight + 6; width: haveLabel.implicitWidth + 14
                             color: Qt.darker(palette.highlight, 1.8)
                             Texto { id: haveLabel; anchors.centerIn: parent; text: "✓ Descargado"; color: "white"; size: 0.9 }
                         }
@@ -301,7 +280,7 @@ Item {
         RowLayout {
             Layout.fillWidth: true
             visible: Workshop.error !== "" && Workshop.results.length > 0
-            Texto { text: Workshop.error; color: "#e0575e" }
+            Texto { text: "⚠ " + Workshop.error; color: "#e0575e" }
             Button { text: "Reintentar"; onClicked: Workshop.loadMore() }
         }
     }
@@ -380,14 +359,16 @@ Item {
                 Repeater {
                     model: details.tags.slice(0, 16)
                     FilterChip {
+                        id: tagChip
+                        required property var modelData
                         width: Math.min(implicitWidth, parent.width)
-                        text: "# " + modelData
+                        text: "# " + tagChip.modelData
                         checkable: false
                         autoExclusive: false
                         implicitHeight: win.em + 8
                         ToolTip.visible: hovered
-                        ToolTip.text: "Buscar «" + modelData + "» en Workshop"
-                        onClicked: page.searchTag(modelData)
+                        ToolTip.text: "Buscar «" + tagChip.modelData + "» en Workshop"
+                        onClicked: page.searchTag(tagChip.modelData)
                     }
                 }
             }

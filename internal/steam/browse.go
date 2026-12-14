@@ -214,6 +214,20 @@ func parseBrowse(page []byte, adult bool) (Results, error) {
 	return Results{}, ErrPageChanged
 }
 
+// parseResolution lee una etiqueta de resolución: «1920 x 1080» o «Ultrawide 3440 x 1440».
+func parseResolution(tag string) (w, h int, ok bool) {
+	ws, hs, ok := strings.Cut(tag, " x ")
+	if !ok {
+		return 0, 0, false
+	}
+	if _, after, found := strings.Cut(ws, " "); found {
+		ws = after
+	}
+	w, _ = strconv.Atoi(ws)
+	h, _ = strconv.Atoi(hs)
+	return w, h, true
+}
+
 // readTags saca de las etiquetas el tipo, la clasificación, la resolución y los géneros. notWallpaper: es un ajuste o un
 // recurso para otros fondos.
 func (it *Item) readTags(tags []string) (notWallpaper bool) {
@@ -230,12 +244,8 @@ func (it *Item) readTags(tags []string) (notWallpaper bool) {
 		case slices.Contains(Genres, tag):
 			it.Genres = append(it.Genres, tag)
 		default:
-			if w, h, ok := strings.Cut(tag, " x "); ok {
-				if _, w2, ok := strings.Cut(w, " "); ok { // «Ultrawide 3440 x 1440»
-					w = w2
-				}
-				it.Width, _ = strconv.Atoi(w)
-				it.Height, _ = strconv.Atoi(h)
+			if w, h, ok := parseResolution(tag); ok {
+				it.Width, it.Height = w, h
 			}
 		}
 	}

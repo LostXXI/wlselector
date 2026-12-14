@@ -35,16 +35,17 @@ func (sc *scripting) loadStorage() map[string]goja.Value {
 }
 
 func (sc *scripting) fromStored(v any) goja.Value {
-	if m, ok := v.(map[string]any); ok && len(m) == 1 {
-		for tag, c := range []goja.Value{sc.vec2, sc.vec3} {
-			name := []string{"$vec2", "$vec3"}[tag]
-			if xs, ok := m[name].([]any); ok {
-				f := make([]float64, len(xs))
-				for i, x := range xs {
-					f[i], _ = x.(float64)
-				}
-				return sc.newVec(c, f...)
+	m, _ := v.(map[string]any)
+	if len(m) != 1 {
+		return sc.vm.ToValue(v)
+	}
+	for name, c := range map[string]goja.Value{"$vec2": sc.vec2, "$vec3": sc.vec3} {
+		if xs, ok := m[name].([]any); ok {
+			f := make([]float64, len(xs))
+			for i, x := range xs {
+				f[i], _ = x.(float64)
 			}
+			return sc.newVec(c, f...)
 		}
 	}
 	return sc.vm.ToValue(v)
@@ -52,21 +53,32 @@ func (sc *scripting) fromStored(v any) goja.Value {
 
 func (sc *scripting) toStored(v goja.Value) any {
 	if o, ok := v.(*goja.Object); ok {
-		for tag, c := range []goja.Value{sc.vec3, sc.vec2} {
-			if co, ok := c.(*goja.Object); ok && sc.vm.InstanceOf(o, co) {
-				n := []int{3, 2}[tag]
-				xs := make([]float64, n)
-				for i, k := range []string{"x", "y", "z"}[:n] {
-					xs[i] = o.Get(k).ToFloat()
-				}
-				return map[string]any{[]string{"$vec3", "$vec2"}[tag]: xs}
+		if name, n := sc.vecType(o); n > 0 {
+			xs := make([]float64, n)
+			for i, k := range []string{"x", "y", "z"}[:n] {
+				xs[i] = o.Get(k).ToFloat()
 			}
+			return map[string]any{name: xs}
 		}
 	}
 	if v == nil || goja.IsUndefined(v) {
 		return nil
 	}
 	return v.Export()
+}
+
+// vecType dice si o es un Vec3 o un Vec2 de los scripts: con qué nombre se guarda y cuántas componentes tiene (0: no lo es).
+func (sc *scripting) vecType(o *goja.Object) (string, int) {
+	for _, t := range []struct {
+		class goja.Value
+		name  string
+		n     int
+	}{{sc.vec3, "$vec3", 3}, {sc.vec2, "$vec2", 2}} {
+		if c, ok := t.class.(*goja.Object); ok && sc.vm.InstanceOf(o, c) {
+			return t.name, t.n
+		}
+	}
+	return "", 0
 }
 
 // saveStorage escribe el localStorage si cambió (como mucho una vez por segundo, salvo now).

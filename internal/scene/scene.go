@@ -241,20 +241,7 @@ func readJSON(a *assets, name, effect string, v any) error {
 
 func parse(a *assets, file string, vals Values) (*Scene, error) {
 	var raw struct {
-		General struct {
-			ClearColor any `json:"clearcolor"`
-			Zoom       any `json:"zoom"`
-			Ambient    any `json:"ambientcolor"`
-			Skylight   any `json:"skylightcolor"`
-			Parallax   any `json:"cameraparallax"`
-			ParAmount  any `json:"cameraparallaxamount"`
-			ParDelay   any `json:"cameraparallaxdelay"`
-			ParMouse   any `json:"cameraparallaxmouseinfluence"`
-			Ortho      *struct {
-				Width  float64 `json:"width"`
-				Height float64 `json:"height"`
-			} `json:"orthogonalprojection"`
-		} `json:"general"`
+		General sceneGeneral                 `json:"general"`
 		Objects []map[string]json.RawMessage `json:"objects"`
 	}
 	var tree any
@@ -267,37 +254,7 @@ func parse(a *assets, file string, vals Values) (*Scene, error) {
 		return nil, fmt.Errorf("%s: %w", file, err)
 	}
 	s := &Scene{assets: a, byID: map[int]*object{}, unsupportedSet: map[string]bool{}, Width: 1920, Height: 1080}
-	if o := raw.General.Ortho; o != nil && o.Width > 0 && o.Height > 0 {
-		s.Width, s.Height = o.Width, o.Height
-	} else {
-		s.missing("cámara en perspectiva (se dibuja plana)")
-	}
-	s.zoom = 1
-	s.ambient, s.skylight = [3]float64{0.2, 0.2, 0.2}, [3]float64{0.3, 0.3, 0.3}
-	if c := floats(raw.General.Ambient); len(c) >= 3 {
-		s.ambient = [3]float64{c[0], c[1], c[2]}
-	}
-	if c := floats(raw.General.Skylight); len(c) >= 3 {
-		s.skylight = [3]float64{c[0], c[1], c[2]}
-	}
-	if z := floats(raw.General.Zoom); len(z) > 0 && z[0] > 0.05 && z[0] < 20 {
-		s.zoom = z[0]
-	}
-	if truthy(raw.General.Parallax) {
-		s.parallax = parallax{on: true, amount: 0.5, delay: 0.1, mouse: 0.5}
-		if v := floats(raw.General.ParAmount); len(v) > 0 {
-			s.parallax.amount = v[0]
-		}
-		if v := floats(raw.General.ParDelay); len(v) > 0 {
-			s.parallax.delay = max(v[0], 0.01)
-		}
-		if v := floats(raw.General.ParMouse); len(v) > 0 {
-			s.parallax.mouse = v[0]
-		}
-	}
-	if c := floats(raw.General.ClearColor); len(c) >= 3 {
-		s.clear = [3]float64{c[0], c[1], c[2]}
-	}
+	s.readCamera(&raw.General)
 	var gen struct {
 		General map[string]any `json:"general"`
 	}
@@ -307,90 +264,138 @@ func parse(a *assets, file string, vals Values) (*Scene, error) {
 		s.general = map[string]any{}
 	}
 	s.hdr = truthy(s.general["hdr"]) && truthy(s.general["bloom"])
-	// scripts en los ajustes del resplandor (p. ej. que lata con los graves)
-	scene := &object{name: "escena", kind: "general"}
-	for _, k := range []string{"bloomstrength", "bloomthreshold", "bloomtint", "bloomhdrstrength", "bloomhdrthreshold",
-		"bloomhdrscatter", "bloomhdrfeather"} {
-		if m, ok := s.general[k].(map[string]any); ok {
-			if src, _ := m["script"].(string); strings.TrimSpace(src) != "" {
-				props, _ := json.Marshal(m["scriptproperties"])
-				s.scripts = append(s.scripts, &scriptDef{obj: scene, prop: "const", src: src, props: props,
-					consts: s.general, key: k})
-			}
-		}
-	}
+	s.bloomScripts()
 	for _, o := range raw.Objects {
-		var sound *soundLayer
-		switch {
-		case has(o, "image"):
-			obj, err := s.parseImage(o)
-			if err != nil {
-				return nil, err
-			}
-			if obj != nil {
-				s.objects = append(s.objects, obj)
-				s.byID[obj.id] = obj
-			}
-		case has(o, "particle"):
-			obj, err := s.parseParticle(o)
-			if err != nil {
-				return nil, err
-			}
-			if obj != nil {
-				s.objects = append(s.objects, obj)
-				s.byID[obj.id] = obj
-			}
-		case has(o, "text") || has(o, "font"): // un texto vacío (que rellena un script o una opción) sigue siendo texto
-			if obj := s.parseText(o); obj != nil {
-				s.objects = append(s.objects, obj)
-				s.byID[obj.id] = obj
-			}
-		default:
-			switch {
-			case has(o, "sound"):
-				sound = parseSound(o)
-			case has(o, "model"):
-				if obj := s.parseModel(o); obj != nil {
-					s.objects = append(s.objects, obj)
-					s.byID[obj.id] = obj
-				}
-			case has(o, "light"):
-				obj := s.parseLight(o)
-				s.lights = append(s.lights, obj)
-				s.byID[obj.id] = obj
-				s.others = append(s.others, obj)
-			case has(o, "shape"):
-				obj := s.parseShape(o)
-				s.objects = append(s.objects, obj)
-				s.byID[obj.id] = obj
-			}
+		sound, err := s.parseObject(o)
+		if err != nil {
+			return nil, err
 		}
-		// Lo que no se dibuja (grupos, anclas, sonidos, capas que no se pudieron leer…) se guarda igual: sus hijos
-		// dependen de su posición y los scripts pueden buscarlo por su nombre.
-		var id int
-		json.Unmarshal(o["id"], &id)
-		if _, ok := s.byID[id]; id != 0 && !ok {
-			g := &object{id: id, visible: false, kind: "group"}
-			json.Unmarshal(o["name"], &g.name)
-			g.origin, g.scale, g.angles = parseProp(o["origin"], 0, 0, 0), parseProp(o["scale"], 1, 1, 1), parseProp(o["angles"], 0, 0, 0)
-			g.alpha, g.color = parseProp(o["alpha"], 1), parseProp(o["color"], 1, 1, 1)
-			json.Unmarshal(o["parent"], &g.parent)
-			g.sound = sound
-			s.byID[id] = g
-			s.others = append(s.others, g)
-			// sus scripts (los grupos también llevan; a veces son los que preparan a los demás): si era una capa que no
-			// se pudo leer, los que ya se apuntaron pasan a esta
-			s.scripts = slices.DeleteFunc(s.scripts, func(d *scriptDef) bool { return d.obj.id == id })
-			for _, k := range []string{"origin", "scale", "angles", "alpha", "color", "visible"} {
-				s.addScript(g, k, o[k])
-			}
-		}
+		s.keepUndrawn(o, sound)
 	}
 	for _, o := range s.byID {
 		o.linkAnimations()
 	}
 	slices.Sort(s.Missing)
 	return s, nil
+}
+
+// sceneGeneral son los ajustes generales de la escena que se leen con tipo.
+type sceneGeneral struct {
+	ClearColor any `json:"clearcolor"`
+	Zoom       any `json:"zoom"`
+	Ambient    any `json:"ambientcolor"`
+	Skylight   any `json:"skylightcolor"`
+	Parallax   any `json:"cameraparallax"`
+	ParAmount  any `json:"cameraparallaxamount"`
+	ParDelay   any `json:"cameraparallaxdelay"`
+	ParMouse   any `json:"cameraparallaxmouseinfluence"`
+	Ortho      *struct {
+		Width  float64 `json:"width"`
+		Height float64 `json:"height"`
+	} `json:"orthogonalprojection"`
+}
+
+// readCamera lee el tamaño de la escena, el zoom, el paralaje, las luces de ambiente y el color de fondo.
+func (s *Scene) readCamera(g *sceneGeneral) {
+	if o := g.Ortho; o != nil && o.Width > 0 && o.Height > 0 {
+		s.Width, s.Height = o.Width, o.Height
+	} else {
+		s.missing("cámara en perspectiva (se dibuja plana)")
+	}
+	s.zoom = 1
+	if z := floats(g.Zoom); len(z) > 0 && z[0] > 0.05 && z[0] < 20 {
+		s.zoom = z[0]
+	}
+	s.ambient, s.skylight = [3]float64{0.2, 0.2, 0.2}, [3]float64{0.3, 0.3, 0.3}
+	if c := floats(g.Ambient); len(c) >= 3 {
+		s.ambient = [3]float64{c[0], c[1], c[2]}
+	}
+	if c := floats(g.Skylight); len(c) >= 3 {
+		s.skylight = [3]float64{c[0], c[1], c[2]}
+	}
+	if c := floats(g.ClearColor); len(c) >= 3 {
+		s.clear = [3]float64{c[0], c[1], c[2]}
+	}
+	if !truthy(g.Parallax) {
+		return
+	}
+	s.parallax = parallax{on: true, amount: 0.5, delay: 0.1, mouse: 0.5}
+	if v := floats(g.ParAmount); len(v) > 0 {
+		s.parallax.amount = v[0]
+	}
+	if v := floats(g.ParDelay); len(v) > 0 {
+		s.parallax.delay = max(v[0], 0.01)
+	}
+	if v := floats(g.ParMouse); len(v) > 0 {
+		s.parallax.mouse = v[0]
+	}
+}
+
+// bloomScripts apunta los scripts de los ajustes del resplandor (p. ej. que lata con los graves).
+func (s *Scene) bloomScripts() {
+	scene := &object{name: "escena", kind: "general"}
+	for _, k := range []string{"bloomstrength", "bloomthreshold", "bloomtint", "bloomhdrstrength", "bloomhdrthreshold",
+		"bloomhdrscatter", "bloomhdrfeather"} {
+		if src, props, ok := scriptOf(s.general[k]); ok {
+			s.scripts = append(s.scripts, &scriptDef{obj: scene, prop: "const", src: src, props: props,
+				consts: s.general, key: k})
+		}
+	}
+}
+
+// parseObject lee un objeto de la escena según lo que es: imagen, partículas, texto, modelo, luz o forma. sound: si es un
+// sonido (no se dibuja).
+func (s *Scene) parseObject(o map[string]json.RawMessage) (sound *soundLayer, err error) {
+	var obj *object
+	switch {
+	case has(o, "image"):
+		obj, err = s.parseImage(o)
+	case has(o, "particle"):
+		obj, err = s.parseParticle(o)
+	case has(o, "text") || has(o, "font"): // un texto vacío (que rellena un script o una opción) sigue siendo texto
+		obj = s.parseText(o)
+	case has(o, "sound"):
+		return parseSound(o), nil
+	case has(o, "model"):
+		obj = s.parseModel(o)
+	case has(o, "light"):
+		light := s.parseLight(o)
+		s.lights = append(s.lights, light)
+		s.others = append(s.others, light)
+		s.byID[light.id] = light
+		return nil, nil
+	case has(o, "shape"):
+		obj = s.parseShape(o)
+	}
+	if obj != nil {
+		s.objects = append(s.objects, obj)
+		s.byID[obj.id] = obj
+	}
+	return nil, err
+}
+
+// keepUndrawn guarda igual lo que no se dibuja (grupos, anclas, sonidos, capas que no se pudieron leer…): sus hijos
+// dependen de su posición y los scripts pueden buscarlo por su nombre.
+func (s *Scene) keepUndrawn(o map[string]json.RawMessage, sound *soundLayer) {
+	var id int
+	json.Unmarshal(o["id"], &id)
+	if _, ok := s.byID[id]; id == 0 || ok {
+		return
+	}
+	g := &object{id: id, visible: false, kind: "group"}
+	json.Unmarshal(o["name"], &g.name)
+	g.origin, g.scale, g.angles = parseProp(o["origin"], 0, 0, 0), parseProp(o["scale"], 1, 1, 1), parseProp(o["angles"], 0, 0, 0)
+	g.alpha, g.color = parseProp(o["alpha"], 1), parseProp(o["color"], 1, 1, 1)
+	json.Unmarshal(o["parent"], &g.parent)
+	g.sound = sound
+	s.byID[id] = g
+	s.others = append(s.others, g)
+	// sus scripts (los grupos también llevan; a veces son los que preparan a los demás): si era una capa que no se pudo
+	// leer, los que ya se apuntaron pasan a esta
+	s.scripts = slices.DeleteFunc(s.scripts, func(d *scriptDef) bool { return d.obj.id == id })
+	for _, k := range []string{"origin", "scale", "angles", "alpha", "color", "visible"} {
+		s.addScript(g, k, o[k])
+	}
 }
 
 func has(o map[string]json.RawMessage, key string) bool {
@@ -425,40 +430,14 @@ func (s *Scene) parseImage(o map[string]json.RawMessage) (*object, error) {
 		return nil, nil
 	}
 	if model.Puppet != "" {
-		b, err := s.assets.read(model.Puppet, "")
-		if err == nil {
-			obj.puppet, err = readPuppet(b)
-		}
-		if err != nil {
-			s.missing("marionetas animadas (.mdl)")
-			s.problems = append(s.problems, model.Puppet+": "+err.Error())
-		} else {
-			obj.animLayers = parseAnimLayers(o["animationlayers"])
-		}
+		s.loadPuppet(obj, model.Puppet, o["animationlayers"])
 	}
 	var mat struct{ Passes []*material }
 	if err := readJSON(s.assets, model.Material, "", &mat); err != nil || len(mat.Passes) == 0 {
 		s.missing("capas con archivos que faltan")
 		return nil, nil
 	}
-	obj.material = mat.Passes[0]
-	// capas de modelos «instanced» (las sólidas que llevan imagen): la capa cambia las texturas del material
-	if raw, ok := o["instance"]; ok && string(raw) != "null" {
-		var inst material
-		if json.Unmarshal(raw, &inst) == nil && len(inst.Textures) > 0 {
-			m := *obj.material
-			m.Textures = slices.Clone(m.Textures)
-			for i, t := range inst.Textures {
-				for t != nil && len(m.Textures) <= i {
-					m.Textures = append(m.Textures, nil)
-				}
-				if t != nil {
-					m.Textures[i] = t
-				}
-			}
-			obj.material = &m
-		}
-	}
+	obj.material = withInstanceTextures(mat.Passes[0], o["instance"])
 	textured := len(obj.material.Textures) > 0 && obj.material.Textures[0] != nil &&
 		*obj.material.Textures[0] != "" && *obj.material.Textures[0] != "util/white"
 	switch {
@@ -487,21 +466,58 @@ func (s *Scene) parseImage(o map[string]json.RawMessage) (*object, error) {
 	if obj.kind == "image" && obj.material.Shader != "" && !strings.HasPrefix(obj.material.Shader, "genericimage") {
 		// un shader propio en el material (p. ej. el «tint» de las barras de los visualizadores): va como primera
 		// pasada sobre la imagen, con los valores del material
-		def := &effectDef{materials: []*material{obj.material}}
-		def.Passes = make([]effectPass, 1)
-		def.Passes[0].Material = model.Material
-		def.Passes[0].Bind = append(def.Passes[0].Bind, struct {
-			Name  string `json:"name"`
-			Index int    `json:"index"`
-		}{"previous", 0})
-		fx := &effectUse{file: model.Material, name: "", def: def}
-		obj.effects = append([]*effectUse{fx}, obj.effects...)
+		obj.effects = append([]*effectUse{materialPass(obj.material, model.Material)}, obj.effects...)
 	}
 	return obj, nil
 }
 
-// parseLayer lee lo común a imágenes y textos: posición, escala, giro, opacidad, color, visibilidad, tamaño, modo de
-// mezcla y los scripts de esas propiedades.
+// loadPuppet lee la marioneta (.mdl) de una capa y sus capas de animación. Si no se puede, la capa se ve quieta.
+func (s *Scene) loadPuppet(obj *object, file string, animLayers json.RawMessage) {
+	b, err := s.assets.read(file, "")
+	if err == nil {
+		obj.puppet, err = readPuppet(b)
+	}
+	if err != nil {
+		s.missing("marionetas animadas (.mdl)")
+		s.problems = append(s.problems, file+": "+err.Error())
+		return
+	}
+	obj.animLayers = parseAnimLayers(animLayers)
+}
+
+// withInstanceTextures da el material con las texturas que le cambia la capa, si es de un modelo «instanced» (las capas
+// sólidas que llevan imagen); si no, el mismo material.
+func withInstanceTextures(base *material, raw json.RawMessage) *material {
+	var inst material
+	if len(raw) == 0 || string(raw) == "null" || json.Unmarshal(raw, &inst) != nil || len(inst.Textures) == 0 {
+		return base
+	}
+	m := *base
+	m.Textures = slices.Clone(m.Textures)
+	for i, t := range inst.Textures {
+		if t == nil {
+			continue
+		}
+		for len(m.Textures) <= i {
+			m.Textures = append(m.Textures, nil)
+		}
+		m.Textures[i] = t
+	}
+	return &m
+}
+
+// materialPass es la pasada que dibuja una imagen con el shader propio de su material.
+func materialPass(m *material, file string) *effectUse {
+	def := &effectDef{materials: []*material{m}}
+	def.Passes = make([]effectPass, 1)
+	def.Passes[0].Material = file
+	def.Passes[0].Bind = append(def.Passes[0].Bind, struct {
+		Name  string `json:"name"`
+		Index int    `json:"index"`
+	}{"previous", 0})
+	return &effectUse{file: file, name: "", def: def}
+}
+
 // parseShape lee una capa de forma («shape»: "quad"): un cuadrado transparente en el que dibujan sus efectos (los
 // rayos de luz de Wallpaper Engine). El scene.json no trae su tamaño: el de la escena (en las escenas, rayos «de
 // esquina» sin escala en una escena 4K; en los ajustes de fábrica de WE, escenas de 256 con la capa a escala ~2).
@@ -518,6 +534,8 @@ func (s *Scene) parseShape(o map[string]json.RawMessage) *object {
 	return obj
 }
 
+// parseLayer lee lo común a imágenes y textos: posición, escala, giro, opacidad, color, visibilidad, tamaño, modo de
+// mezcla y los scripts de esas propiedades.
 func (s *Scene) parseLayer(o map[string]json.RawMessage, kind string) *object {
 	obj := &object{visible: true, kind: kind}
 	obj.noClicks = string(o["solid"]) == "false"
@@ -563,20 +581,7 @@ func (s *Scene) parseEffects(obj *object, o map[string]json.RawMessage) {
 	}
 	json.Unmarshal(o["effects"], &effects)
 	for _, e := range effects {
-		var shown map[string]any
-		var visDef *scriptDef
-		if strings.Contains(string(e.Visible), `"script"`) { // lo enciende y apaga un script
-			var v any
-			json.Unmarshal(e.Visible, &v)
-			if m, ok := v.(map[string]any); ok {
-				if src, _ := m["script"].(string); strings.TrimSpace(src) != "" {
-					shown = map[string]any{"visible": v}
-					props, _ := json.Marshal(m["scriptproperties"])
-					visDef = &scriptDef{obj: obj, prop: "const", src: src, props: props, consts: shown, key: "visible"}
-					s.scripts = append(s.scripts, visDef)
-				}
-			}
-		}
+		shown, visDef := s.visibilityScript(obj, e.Visible)
 		if shown == nil && len(e.Visible) > 0 && parseProp(e.Visible, 1).at(0)[0] == 0 {
 			continue
 		}
@@ -584,39 +589,70 @@ func (s *Scene) parseEffects(obj *object, o map[string]json.RawMessage) {
 		if visDef != nil {
 			visDef.effect = use
 		}
-		if err := readJSON(s.assets, e.File, use.name, use.def); err != nil || len(use.def.Passes) == 0 {
+		if !s.loadEffect(use) {
 			s.missing("efectos que faltan en la escena")
 			continue
 		}
-		ok := true
-		for _, p := range use.def.Passes {
-			if p.Command == "copy" {
-				use.def.materials = append(use.def.materials, nil)
-				continue
-			}
-			var m struct{ Passes []*material }
-			if err := readJSON(s.assets, p.Material, use.name, &m); err != nil || len(m.Passes) == 0 {
-				ok = false
-				break
-			}
-			use.def.materials = append(use.def.materials, m.Passes[0])
-		}
-		if !ok {
-			s.missing("efectos que faltan en la escena")
-			continue
-		}
-		for _, pv := range e.Passes {
-			for k, v := range pv.Constants {
-				if m, ok := v.(map[string]any); ok {
-					if src, _ := m["script"].(string); strings.TrimSpace(src) != "" {
-						props, _ := json.Marshal(m["scriptproperties"])
-						s.scripts = append(s.scripts, &scriptDef{obj: obj, prop: "const", src: src, props: props,
-							consts: pv.Constants, key: k, effect: use})
-					}
-				}
-			}
-		}
+		s.constantScripts(obj, use, e.Passes)
 		obj.effects = append(obj.effects, use)
+	}
+}
+
+// scriptOf da el código y las propiedades de un valor que maneja un script: {"script": …, "scriptproperties": …}.
+func scriptOf(v any) (src string, props []byte, ok bool) {
+	m, _ := v.(map[string]any)
+	if src, _ = m["script"].(string); strings.TrimSpace(src) == "" {
+		return "", nil, false
+	}
+	props, _ = json.Marshal(m["scriptproperties"])
+	return src, props, true
+}
+
+// visibilityScript apunta el script que enciende y apaga un efecto, si lo hay. shown: la constante que mueve.
+func (s *Scene) visibilityScript(obj *object, visible json.RawMessage) (shown map[string]any, def *scriptDef) {
+	if !strings.Contains(string(visible), `"script"`) {
+		return nil, nil
+	}
+	var v any
+	json.Unmarshal(visible, &v)
+	src, props, ok := scriptOf(v)
+	if !ok {
+		return nil, nil
+	}
+	shown = map[string]any{"visible": v}
+	def = &scriptDef{obj: obj, prop: "const", src: src, props: props, consts: shown, key: "visible"}
+	s.scripts = append(s.scripts, def)
+	return shown, def
+}
+
+// loadEffect lee el effect.json y el material de cada pasada. false: falta algo.
+func (s *Scene) loadEffect(use *effectUse) bool {
+	if err := readJSON(s.assets, use.file, use.name, use.def); err != nil || len(use.def.Passes) == 0 {
+		return false
+	}
+	for _, p := range use.def.Passes {
+		if p.Command == "copy" {
+			use.def.materials = append(use.def.materials, nil)
+			continue
+		}
+		var m struct{ Passes []*material }
+		if err := readJSON(s.assets, p.Material, use.name, &m); err != nil || len(m.Passes) == 0 {
+			return false
+		}
+		use.def.materials = append(use.def.materials, m.Passes[0])
+	}
+	return true
+}
+
+// constantScripts apunta los scripts que mueven las constantes de las pasadas de un efecto.
+func (s *Scene) constantScripts(obj *object, use *effectUse, passes []passValues) {
+	for _, pv := range passes {
+		for k, v := range pv.Constants {
+			if src, props, ok := scriptOf(v); ok {
+				s.scripts = append(s.scripts, &scriptDef{obj: obj, prop: "const", src: src, props: props,
+					consts: pv.Constants, key: k, effect: use})
+			}
+		}
 	}
 }
 

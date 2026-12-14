@@ -276,6 +276,18 @@ func dbFile() string {
 	return filepath.Join(sys.DataDir(), "library.db")
 }
 
+// routeEvent avisa de un cambio vigilado: en la base de datos de la biblioteca (o su -journal) o en las carpetas de
+// fondos. Los demás archivos de la carpeta de la base de datos no importan.
+func routeEvent(e fsnotify.Event, db string, libraryChanged, foldersChanged func()) {
+	switch {
+	case e.Op == fsnotify.Chmod:
+	case filepath.Dir(e.Name) != filepath.Dir(db):
+		foldersChanged()
+	case strings.HasPrefix(e.Name, db):
+		libraryChanged()
+	}
+}
+
 // watch empieza a vigilar. Las carpetas de fondos las añade syncFolders.
 func (b *bridge) watch() {
 	b.sync.missing = -1
@@ -292,17 +304,10 @@ func (b *bridge) watch() {
 		for {
 			select {
 			case e, ok := <-w.Events:
-				switch {
-				case !ok:
+				if !ok {
 					return
-				case e.Op == fsnotify.Chmod:
-				case filepath.Dir(e.Name) == filepath.Dir(db):
-					if strings.HasPrefix(e.Name, db) {
-						libraryChanged()
-					}
-				default:
-					foldersChanged()
 				}
+				routeEvent(e, db, libraryChanged, foldersChanged)
 			case _, ok := <-w.Errors:
 				if !ok {
 					return

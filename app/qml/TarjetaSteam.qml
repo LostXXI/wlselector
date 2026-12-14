@@ -1,0 +1,161 @@
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
+// Los dos pasos para usar el Workshop de Wallpaper Engine, en una tarjeta: 1) iniciar sesión en Steam; 2) instalar
+// Wallpaper Engine con SteamCMD (para las escenas), con su barra de progreso. Solo se ve lo que falta: con todo listo,
+// desaparece (salvo «always», que deja una línea con el estado).
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+
+Rectangle {
+    id: card
+    property bool always: false                       // mostrar también cuando ya está todo listo
+    property bool closable: false                     // con «✕» para ocultarla («No uso Wallpaper Engine»)
+    readonly property var st: Bridge.steam
+    readonly property var job: Bridge.engineJob
+    readonly property bool loggedIn: st.loggedIn === true
+    readonly property bool working: job.running === true
+    readonly property bool ready: loggedIn && st.engine === true && !st.engineFull && !working
+    // login | install | working | failed | trim | ready
+    readonly property string step: !loggedIn ? "login"
+                                  : working ? "working"
+                                  : job.phase === "failed" ? "failed"
+                                  : st.engine !== true ? "install"
+                                  : st.engineFull ? "trim" : "ready"
+
+    visible: always || step !== "ready"
+    Layout.fillWidth: true
+    implicitHeight: body.implicitHeight + 28
+    radius: 14
+    color: "#1b2838"                                  // el azul de Steam
+    border.width: 1
+    border.color: Qt.rgba(1, 1, 1, 0.08)
+
+    function phaseText() {
+        switch (job.phase) {
+        case "downloading":
+            return "Descargando Wallpaper Engine… " + job.pct + " %"
+                   + (job.totalMB > 0 ? "  ·  " + job.doneMB + " de " + job.totalMB + " MB" : "")
+        case "verifying": return "Comprobando los archivos… " + job.pct + " %"
+        case "trimming": return "Quedándose solo con lo que usan las escenas…"
+        }
+        return "Preparando la instalación (SteamCMD se conecta a Steam)…"
+    }
+
+    RowLayout {
+        id: body
+        anchors { fill: parent; leftMargin: 18; rightMargin: 18; topMargin: 14; bottomMargin: 14 }
+        spacing: 16
+
+        Rectangle {                                    // número del paso o ✓
+            Layout.alignment: Qt.AlignTop
+            width: win.em * 2.2
+            height: width
+            radius: width / 2
+            color: card.step === "ready" ? "#2e7d32" : card.step === "failed" ? "#b3412f" : "#66c0f4"
+            Label {
+                anchors.centerIn: parent
+                text: card.step === "ready" ? "✓" : card.step === "failed" ? "!" : card.step === "login" ? "1" : "2"
+                font.bold: true
+                font.pixelSize: parent.height * 0.5
+                color: "#0b1a26"
+            }
+        }
+
+        ColumnLayout {
+            Layout.fillWidth: true
+            spacing: 6
+            Texto {
+                color: "white"
+                font.weight: Font.DemiBold
+                size: 1.1
+                text: ({
+                    login: "Paso 1 de 2 · Inicia sesión en Steam",
+                    install: "Paso 2 de 2 · Instala Wallpaper Engine para las escenas",
+                    working: "Instalando Wallpaper Engine",
+                    failed: "No se pudo instalar Wallpaper Engine",
+                    trim: "Wallpaper Engine ocupa más de lo necesario",
+                    ready: "Steam y Wallpaper Engine listos"
+                })[card.step]
+            }
+            Texto {
+                color: "#c7d5e0"
+                size: 0.92
+                text: {
+                    switch (card.step) {
+                    case "login":
+                        return Bridge.steam.has32bit === false
+                               ? "Antes faltan las librerías de 32 bits de SteamCMD: el botón te dice cuáles instalar."
+                               : "Hace falta una cuenta de Steam <b>con Wallpaper Engine comprado</b> (Steam solo deja descargar "
+                                 + "su Workshop a quien lo tiene). No hay que instalar Steam ni abrir Wallpaper Engine. Para mirar "
+                                 + "no hace falta. Ten el <b>teléfono a mano</b>: Steam Guard puede pedirte aprobar el inicio de sesión."
+                    case "install":
+                        return "Las escenas usan los efectos de Wallpaper Engine. WLSelector lo instala con SteamCMD y tu cuenta "
+                               + "(unos 780 MB de descarga) y se queda solo con lo que necesitan: unos 90 MB. Los vídeos no lo necesitan."
+                    case "working":
+                        return card.phaseText()
+                    case "failed":
+                        return card.job.error
+                    case "trim":
+                        return "Está instalado entero (" + Bridge.steam.engineMB + " MB), pero las escenas solo usan su carpeta de "
+                               + "efectos (unos 90 MB). Puedes liberar el resto sin perder nada."
+                    }
+                    return "Sesión iniciada como «" + Bridge.steam.account + "». Las escenas usan Wallpaper Engine ("
+                           + Bridge.steam.engineMB + " MB)."
+                }
+            }
+            ProgressBar {
+                Layout.fillWidth: true
+                Layout.topMargin: 4
+                visible: card.step === "working"
+                from: 0
+                to: 100
+                value: card.job.pct
+                indeterminate: card.job.phase === "preparing" || card.job.phase === "trimming"
+                palette.highlight: "#66c0f4"
+            }
+        }
+
+        ColumnLayout {
+            Layout.alignment: Qt.AlignVCenter
+            spacing: 6
+            Button {
+                Layout.fillWidth: true
+                Layout.minimumWidth: implicitWidth
+                visible: card.step !== "ready" || card.always
+                highlighted: card.step !== "ready"
+                palette.highlight: "#66c0f4"
+                palette.highlightedText: "#0b1a26"
+                icon.source: card.step === "login" ? win.iconUrl("steam") : card.step === "working" ? "" : win.iconUrl("descargar")
+                text: ({
+                    login: "Iniciar sesión en Steam",
+                    install: "Instalar Wallpaper Engine",
+                    working: "Cancelar",
+                    failed: "Volver a intentar",
+                    trim: "Liberar espacio",
+                    ready: "Cerrar sesión"
+                })[card.step]
+                onClicked: {
+                    switch (card.step) {
+                    case "login": steamLoginDialog.begin(); break
+                    case "install": case "failed": Bridge.installEngine(); break
+                    case "working": Bridge.cancelEngine(); break
+                    case "trim": Bridge.trimEngine(); break
+                    case "ready": Bridge.steamLogout(); break
+                    }
+                }
+            }
+        }
+
+        ToolButton {
+            visible: card.closable && card.step !== "working"
+            Layout.alignment: Qt.AlignTop
+            text: "✕"
+            palette.buttonText: "#c7d5e0"
+            onClicked: Bridge.setSteamHidden(true)
+            ToolTip.visible: hovered
+            ToolTip.text: "Ocultar este aviso (no uso Wallpaper Engine). Sigue en Workshop → Steam y en Ajustes."
+            Accessible.name: "Ocultar el aviso de Steam"
+        }
+    }
+}

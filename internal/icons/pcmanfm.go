@@ -600,10 +600,6 @@ func stdHash(s string) uint64 {
 // iconos en la misma celda, p. ej. tras cambiar de resolución) en el orden en que lo recorre. Ese orden es siempre el mismo en
 // libstdc++: hash de std::string y número de cubetas primo. Se reproduce aquí para colocar los iconos exactamente igual.
 func unorderedMapOrder(inserted []string) []string {
-	fast := []uint64{2, 2, 2, 3, 5, 5, 7, 7, 11, 11, 11, 11, 13, 13}
-	primes := []uint64{13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73, 79, 83, 89, 97, 103, 109, 113, 127, 137, 139, 149,
-		157, 167, 179, 193, 199, 211, 227, 241, 257, 277, 293, 313, 337, 359, 383, 409, 439, 467, 503, 541, 577, 619, 661, 709, 761, 823,
-		887, 953, 1031, 1109, 1193, 1289, 1381, 1493, 1613, 1741, 1879, 2029, 2179, 2357, 2549, 2753, 2971}
 	type node struct {
 		name string
 		hash uint64
@@ -615,6 +611,13 @@ func unorderedMapOrder(inserted []string) []string {
 		i := slices.IndexFunc(l, func(x node) bool { return x.hash%buckets == n.hash%buckets })
 		return slices.Insert(l, max(i, 0), n)
 	}
+	rehash := func() {
+		old := list
+		list = nil
+		for _, x := range old {
+			list = insert(list, x)
+		}
+	}
 	for _, name := range inserted {
 		if n := uint64(len(list)) + 1; n > resizeAt {
 			least := n
@@ -622,18 +625,8 @@ func unorderedMapOrder(inserted []string) []string {
 				least = max(n, 11)
 			}
 			if least >= buckets {
-				want := max(least+1, buckets*2)
-				buckets = want
-				if want < uint64(len(fast)) {
-					buckets = fast[want]
-				} else if i := slices.IndexFunc(primes, func(p uint64) bool { return p >= want }); i >= 0 {
-					buckets = primes[i]
-				}
-				old := list
-				list = nil
-				for _, x := range old {
-					list = insert(list, x)
-				}
+				buckets = bucketCount(max(least+1, buckets*2))
+				rehash()
 			}
 			resizeAt = buckets
 		}
@@ -644,4 +637,23 @@ func unorderedMapOrder(inserted []string) []string {
 		out = append(out, n.name)
 	}
 	return out
+}
+
+// Las tablas de libstdc++ para el número de cubetas: los primeros directamente y, después, el primer primo que llegue.
+var (
+	fastBuckets  = []uint64{2, 2, 2, 3, 5, 5, 7, 7, 11, 11, 11, 11, 13, 13}
+	primeBuckets = []uint64{13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73, 79, 83, 89, 97, 103, 109, 113, 127, 137,
+		139, 149, 157, 167, 179, 193, 199, 211, 227, 241, 257, 277, 293, 313, 337, 359, 383, 409, 439, 467, 503, 541, 577, 619, 661,
+		709, 761, 823, 887, 953, 1031, 1109, 1193, 1289, 1381, 1493, 1613, 1741, 1879, 2029, 2179, 2357, 2549, 2753, 2971}
+)
+
+// bucketCount es el número de cubetas que libstdc++ elige cuando pide al menos want.
+func bucketCount(want uint64) uint64 {
+	if want < uint64(len(fastBuckets)) {
+		return fastBuckets[want]
+	}
+	if i := slices.IndexFunc(primeBuckets, func(p uint64) bool { return p >= want }); i >= 0 {
+		return primeBuckets[i]
+	}
+	return want
 }

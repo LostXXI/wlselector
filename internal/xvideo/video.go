@@ -601,14 +601,8 @@ func (h *Host) Run(legacy string) error {
 		return errors.New("ya hay un fondo de vídeo en marcha")
 	}
 	w := &watcher{Host: h, window: h.Window(), screens: Monitors(), players: map[string]*player{}, failed: map[string]failure{}, settings: h.Conf.Settings()}
-	if legacy != "" && len(w.Conf.Assignments()) == 0 {
-		a := Assignments{}
-		for _, m := range w.screens {
-			a[m.Name] = legacy
-		}
-		if err := w.Conf.SaveAssignments(a); err != nil {
-			return err
-		}
+	if err := w.adoptLegacy(legacy); err != nil {
+		return err
 	}
 	if err := os.WriteFile(h.pidFile(), []byte(strconv.Itoa(os.Getpid())), 0o644); err != nil {
 		return err
@@ -616,9 +610,7 @@ func (h *Host) Run(legacy string) error {
 	os.Remove(peekFile())
 	restacked, stopSpy := spyStacking()
 	defer func() {
-		for _, p := range w.players {
-			p.stop()
-		}
+		w.stopPlayers()
 		stopSpy()
 		os.Remove(peekFile())
 		os.Remove(h.pidFile())
@@ -628,21 +620,7 @@ func (h *Host) Run(legacy string) error {
 	for tick := 0; ; tick++ { // una vuelta cada 200 ms
 		every5s := tick%25 == 0 && tick > 0
 		// 1) Pantallas o asignaciones cambiadas.
-		changed := false
-		if every5s {
-			changed = len(w.failed) > w.hopeless() // reintentar los que se cerraron
-			if now := Monitors(); !slices.Equal(now, w.screens) {
-				w.screens, changed = now, true
-				w.Render(now) // la imagen depende de la disposición de las pantallas
-			}
-			if now := h.Window(); !slices.Equal(now, w.window) { // ha aparecido o se ha ido el escritorio
-				w.window, changed = now, true
-				for m, p := range w.players {
-					delete(w.players, m)
-					p.stop()
-				}
-			}
-		}
+		changed := every5s && w.screensChanged()
 		if t := modTime(w.Conf.Path); changed || tick == 0 || !t.Equal(seen) {
 			seen = t
 			if !w.sync() {
@@ -650,12 +628,7 @@ func (h *Host) Run(legacy string) error {
 			}
 		}
 		// 2) Reproductores que terminaron solos (archivo inválido…).
-		for m, p := range w.players {
-			if p.dead() {
-				delete(w.players, m)
-				w.fail(m, p.video)
-			}
-		}
+		w.reapDead()
 		if len(w.players) == 0 && w.hopeless() >= len(w.Conf.Videos()) {
 			return nil
 		}
@@ -665,32 +638,92 @@ func (h *Host) Run(legacy string) error {
 			tick = 0 // reaplica ya el estado de pausa
 		}
 		// 4) Pausa: cada segundo. Cada 5 s se reenvía aunque no haya cambiado: si el vídeo quedó en pausa (o en marcha)
-		// por otra causa, se corrige solo.
+		// por otra causa, se corrige solo. Cada 10 s se recogen los cambios hechos desde la interfaz.
+		if !w.peeking && tick%50 == 0 {
+			w.reloadSettings()
+		}
 		if !w.peeking && tick%5 == 0 {
-			if tick%50 == 0 {
-				was := w.settings
-				w.settings = h.Conf.Settings() // recoge cambios hechos desde la interfaz
-				if was.Sound != w.settings.Sound || was.Volume != w.settings.Volume {
-					for _, p := range w.players {
-						pause.SetSound(mpvSocket(p.geom.Name), w.settings)
-					}
-				}
-			}
 			w.updatePause(tick%25 == 0)
 		}
 		if !w.peeking && every5s {
 			w.settle()
 		}
-		// Espera 200 ms, o menos si cambió el orden de las ventanas.
-		select {
-		case _, ok := <-restacked:
-			if !ok { // se cerró la pantalla: la sesión siguiente arranca su propio vigilante
-				return nil
-			}
-			if !w.peeking {
-				w.Restacked(w.own())
-			}
-		case <-time.After(200 * time.Millisecond):
+		if !w.wait(restacked) {
+			return nil
 		}
 	}
+}
+
+// adoptLegacy pasa la ruta de las versiones de una sola pantalla (autostart antiguo) a todas las pantallas, si no hay
+// asignaciones.
+func (w *watcher) adoptLegacy(legacy string) error {
+	if legacy == "" || len(w.Conf.Assignments()) > 0 {
+		return nil
+	}
+	a := Assignments{}
+	for _, m := range w.screens {
+		a[m.Name] = legacy
+	}
+	return w.Conf.SaveAssignments(a)
+}
+
+// screensChanged mira si cambiaron las pantallas o la ventana del escritorio, o si hay reproductores que se cerraron y
+// toca reintentar.
+func (w *watcher) screensChanged() bool {
+	changed := len(w.failed) > w.hopeless()
+	if now := Monitors(); !slices.Equal(now, w.screens) {
+		w.screens, changed = now, true
+		w.Render(now) // la imagen depende de la disposición de las pantallas
+	}
+	if now := w.Window(); !slices.Equal(now, w.window) { // ha aparecido o se ha ido el escritorio
+		w.window, changed = now, true
+		w.stopPlayers()
+	}
+	return changed
+}
+
+// stopPlayers cierra todos los reproductores.
+func (w *watcher) stopPlayers() {
+	for m, p := range w.players {
+		delete(w.players, m)
+		p.stop()
+	}
+}
+
+// reapDead quita los reproductores que terminaron solos y los apunta como fallidos.
+func (w *watcher) reapDead() {
+	for m, p := range w.players {
+		if p.dead() {
+			delete(w.players, m)
+			w.fail(m, p.video)
+		}
+	}
+}
+
+// reloadSettings recoge los ajustes guardados desde la interfaz y, si cambió el sonido, se lo pasa a los reproductores.
+func (w *watcher) reloadSettings() {
+	was := w.settings
+	w.settings = w.Conf.Settings()
+	if was.Sound == w.settings.Sound && was.Volume == w.settings.Volume {
+		return
+	}
+	for _, p := range w.players {
+		pause.SetSound(mpvSocket(p.geom.Name), w.settings)
+	}
+}
+
+// wait espera 200 ms, o menos si cambió el orden de las ventanas. false: se cerró la pantalla (la sesión siguiente arranca
+// su propio vigilante).
+func (w *watcher) wait(restacked <-chan struct{}) bool {
+	select {
+	case _, ok := <-restacked:
+		if !ok {
+			return false
+		}
+		if !w.peeking {
+			w.Restacked(w.own())
+		}
+	case <-time.After(200 * time.Millisecond):
+	}
+	return true
 }
