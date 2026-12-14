@@ -615,23 +615,38 @@ necesitaría tu sesión web de Steam, y nunca la pide.
   Debian o `lib32-gcc-libs` en Arch (repositorio multilib). `install.sh` lo ofrece (opcional) y, al final, también
   descargar SteamCMD e iniciar sesión en Steam desde la terminal (las dos preguntas son opcionales y por defecto «no»).
 - **La contraseña no se guarda:** se escribe con el botón **Iniciar sesión en Steam** (en la pestaña Steam de Workshop, en
-  *Ajustes → Cuenta de Steam* y en «Descargar con enlace») o en `wlselector steam login`,
+  *Ajustes → Steam y Wallpaper Engine* y en «Descargar con enlace») o en `wlselector steam login`,
   se le pasa a SteamCMD por su entrada (nunca en la línea de órdenes) y se olvida. SteamCMD guarda solo un permiso de
   sesión, como la app de Steam, y con él descarga sin volver a preguntar. Si Steam lo pide, se escribe el código de
-  Steam Guard (del correo o de la app del móvil). «Cerrar sesión» revoca ese permiso y borra la configuración.
+  Steam Guard (del correo o de la app del móvil). Si la cuenta usa el autenticador del móvil, SteamCMD espera a que se
+  **apruebe el inicio de sesión en la app de Steam**: la ventana lo avisa antes de empezar («ten el teléfono a mano») y,
+  mientras SteamCMD espera, abre otra ventana que lo explica y se cierra sola al aprobarlo. «Cerrar sesión» revoca ese
+  permiso y borra la configuración.
+- **Instalar Wallpaper Engine (para las escenas):** con la sesión iniciada aparece el botón **Instalar Wallpaper Engine**
+  (al terminar de iniciar sesión, en la pestaña Steam de Workshop, en *Ajustes → Steam y Wallpaper Engine* y en «Descargar
+  con enlace» al elegir una escena), con su barra de progreso (lo que dice SteamCMD: «descargando 45 % · 351 de 780 MB»;
+  si no lo dice, por lo que ocupa lo descargado) y un botón para cancelar (lo descargado se aprovecha al volver a
+  intentarlo). SteamCMD lo instala entero (`app_update 431960` forzando la plataforma Windows, unos 780 MB) y WLSelector
+  se queda solo con su carpeta `assets` (shaders, efectos, partículas, fuentes: unos 90 MB), que mueve a
+  `~/.local/share/wlselector/wallpaper-engine/assets`; el resto (el programa de Windows, sus fondos de ejemplo, la
+  interfaz…) se borra junto con su manifiesto, así que SteamCMD lo da por desinstalado (la licencia sigue en tu cuenta y
+  el Workshop se descarga igual). Una instalación entera de antes se recorta con **Liberar espacio** (o
+  `wlselector steam engine trim`); *Ajustes* también permite borrarlo. Desde la terminal:
+  `wlselector steam engine install|trim|remove`.
 - **Solo queda el vídeo:** tras descargar, el vídeo se mueve a la carpeta propia (y se convierte si elegiste otro tamaño o
   formato) y la carpeta que dejó SteamCMD se borra. El fondo funciona sin conexión. Una suscripción que ya estaba en el
   equipo no se toca: se copia su vídeo.
 - **Contenido para adultos:** los fondos clasificados como *Questionable* o *Mature* están bloqueados al principio, como
-  en Steam: no se descargan y su miniatura no se enseña. Se activa en *Ajustes → Cuenta de Steam* confirmando que eres
+  en Steam: no se descargan y su miniatura no se enseña. Se activa en *Ajustes → Steam y Wallpaper Engine* confirmando que eres
   mayor de edad (o con `wlselector steam adult on`). Solo afecta a Steam: el Workshop de Wallhaven sigue siendo solo apto.
 - **Escenas:** son imágenes por capas con efectos (olas, pulso, viento en el pelo, rayos de luz…) que Wallpaper Engine
   dibuja en tiempo real. WLSelector las dibuja con su propio motor (`internal/scene`) y las graba en un **vídeo en bucle de
   30 s** a la altura elegida (o la de la escena, hasta 2160p), con un fundido de 2 s entre el final y el principio para
   que no se note el salto, en el formato que mejor decodifica tu gráfica. En un portátil con Intel UHD 620, 30 s en
   1080p tardan unos 20 s.
-  - **Hace falta Wallpaper Engine instalado con SteamCMD** (unos 770 MB, en la carpeta de SteamCMD): las escenas usan
-    sus shaders base y sus efectos, que WLSelector no distribuye. No se abre ni se ejecuta: solo se leen sus archivos.
+  - **Hace falta Wallpaper Engine instalado con SteamCMD** (ver «Instalar Wallpaper Engine» arriba; quedan unos 90 MB):
+    las escenas usan sus shaders base y sus efectos, que WLSelector no distribuye. No se abre ni se ejecuta: solo se
+    leen sus archivos.
   - **Cómo dibuja:** lee el `scene.pkg` (formato documentado por RePKG, licencia MIT; el lector es propio) y sus
     texturas `.tex` (RGBA, DXT1/3/5, máscaras de 1 y 2 canales, PNG/JPG incrustados, LZ4, hojas de sprites de GIF). Los
     shaders de Wallpaper Engine (GLSL con funciones de HLSL) se compilan con OpenGL 3.0 tras añadirles unas
@@ -838,6 +853,16 @@ Todo es Go, salvo el QML y un puente pequeño con Qt en C++, `internal/qml/puent
   (reiniciar `plasma-kglobalaccel.service` no recarga nada). Plasma 6.8 encuentra el atajo en `applications/`; Plasma 6.3 no
   (ni siquiera en la entrada principal), solo en `kglobalaccel/`, que es donde lo ponen las aplicaciones de KDE. Por eso
   `install.sh` (y el paquete de Void, en `/usr/share/kglobalaccel`) deja ahí un enlace al `.desktop`.
+
+### Estilo de la ventana (WLEstilo)
+
+La ventana principal y sus diálogos usan un estilo propio de Qt Quick Controls, `app/qml/WLEstilo` (un módulo de QML con
+su `qmldir`, sobre Fusion para lo que no redibuja), igual en todos los escritorios: botones en forma de píldora (la acción
+principal, del color de acento), campos y listas redondeados con el borde del color de acento al escribir, casillas e
+interruptores que se llenan del color de acento, menús y diálogos como tarjetas y barras finas. Toma los colores de la
+paleta del sistema (claro u oscuro). La barra lateral lleva iconos propios (`app/qml/iconos`, SVG de un color que los
+controles pintan del color del texto), así que se ven también fuera de KDE. Ajustes tiene arriba un índice de sus
+secciones. `WLSELECTOR_STYLE=nativo` vuelve al estilo de antes (Breeze en KDE, Fusion en el resto).
 
 ### Estilo del selector (Dark Aero)
 Ventana transparente con desenfoque de KWin (`KWindowEffects::enableBlurBehind`, opcional vía

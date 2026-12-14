@@ -6,15 +6,16 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import QtQuick.Controls.impl
 
 Dialogo {
     id: dlg
-    property string step: "account"     // account | working | emailCode | appCode | done | failed
+    property string step: "account"     // account | working | emailCode | appCode | phone | done | failed
     property string message: ""
     readonly property bool asking: step === "account" || step === "emailCode" || step === "appCode"
     wanted: 500
     title: "Iniciar sesión en Steam"
-    closePolicy: step === "working" ? Popup.NoAutoClose : Popup.CloseOnEscape
+    closePolicy: step === "working" || step === "phone" ? Popup.NoAutoClose : Popup.CloseOnEscape
 
     function begin() {
         step = "account"; message = ""
@@ -43,22 +44,32 @@ Dialogo {
             dlg.step = s
             dlg.message = msg
             if (s === "emailCode" || s === "appCode") code.forceActiveFocus()
+            if (s === "phone") phonePopup.open(); else phonePopup.close()
         }
     }
     onRejected: if (step !== "done") Bridge.steamCancelLogin()
 
         Texto {
             visible: dlg.step === "account"
-            text: "Hace falta una cuenta de Steam que tenga <b>Wallpaper Engine</b>. WLSelector descarga los fondos con "
-                  + "SteamCMD, el descargador oficial de Valve: Wallpaper Engine no se abre ni hace falta instalarlo."
+            text: "Hace falta una cuenta de Steam que tenga <b>Wallpaper Engine</b> comprado. WLSelector descarga los fondos con "
+                  + "SteamCMD, el descargador oficial de Valve: no hay que instalar Steam ni abrir Wallpaper Engine."
+        }
+        Aviso {                                       // Steam Guard: casi todas las cuentas lo tienen
+            visible: dlg.step === "account"
+            icon: "telefono"
+            tint: "#66c0f4"
+            text: "<b>Ten tu teléfono a mano.</b> Si tu cuenta usa Steam Guard, después de la contraseña Steam te pedirá "
+                  + "<b>aprobar el inicio de sesión en la app de Steam</b> del móvil (o escribir un código). Hazlo en menos de "
+                  + "un par de minutos o habrá que empezar de nuevo."
         }
         Texto {
             visible: dlg.step === "account" && !Bridge.steam.installed
             opacity: 0.75
             text: "La primera vez se descarga SteamCMD (unos 200 MB) en tu carpeta personal; no necesita permisos de administrador."
         }
-        Warning {
+        Aviso {
             visible: dlg.step === "account" && Bridge.steam.has32bit === false
+            icon: "aviso"
             text: "SteamCMD es un programa de 32 bits y faltan sus librerías. En Void: <b>sudo xbps-install -S void-repo-multilib</b> y luego <b>sudo xbps-install -S glibc-32bit libgcc-32bit</b>; "
                   + "en Debian: <b>sudo apt install lib32gcc-s1</b>; en Arch: <b>sudo pacman -S lib32-gcc-libs</b>."
         }
@@ -85,7 +96,7 @@ Dialogo {
             opacity: 0.75
             size: 0.9
             text: "WLSelector no guarda tu contraseña: se la pasa a SteamCMD, que guarda solo un permiso de sesión "
-                  + "(como la app de Steam). Puedes cerrarla cuando quieras en Ajustes → Cuenta de Steam."
+                  + "(como la app de Steam). Puedes cerrarla cuando quieras en Ajustes → Steam y Wallpaper Engine."
         }
 
         Texto {
@@ -111,7 +122,10 @@ Dialogo {
         }
         Texto {
             visible: dlg.step === "done"
-            text: "✓ Sesión iniciada como <b>" + dlg.message + "</b>. Ya puedes descargar fondos del Workshop con «Descargar con enlace»."
+            text: "✓ Sesión iniciada como <b>" + dlg.message + "</b>. Ya puedes descargar vídeos del Workshop."
+        }
+        TarjetaSteam {                                // el paso 2: instalar Wallpaper Engine (para las escenas)
+            visible: dlg.step === "done" && step !== "ready"
         }
         Texto {
             visible: dlg.step === "failed"
@@ -134,13 +148,71 @@ Dialogo {
         }
     }
 
-    component Warning: Rectangle {
-        property alias text: warnText.text
+    // Aviso con icono: naranja (problema) o del color que se dé.
+    component Aviso: Rectangle {
+        id: aviso
+        property alias text: avisoText.text
+        property string icon: "aviso"
+        property color tint: "#f2a628"
         Layout.fillWidth: true
-        implicitHeight: warnText.implicitHeight + 20
-        radius: 8
-        color: Qt.rgba(0.95, 0.65, 0.15, 0.12)
-        border.color: Qt.rgba(0.95, 0.65, 0.15, 0.7)
-        Texto { id: warnText; anchors { fill: parent; margins: 10 } }
+        implicitHeight: Math.max(avisoText.implicitHeight, avisoIcon.height) + 24
+        radius: 12
+        color: Qt.rgba(tint.r, tint.g, tint.b, 0.12)
+        border.color: Qt.rgba(tint.r, tint.g, tint.b, 0.6)
+        IconImage {
+            id: avisoIcon
+            x: 12
+            y: 12
+            width: 24
+            height: 24
+            sourceSize: Qt.size(24, 24)
+            source: win.iconUrl(aviso.icon)
+            color: aviso.tint
+        }
+        Texto { id: avisoText; anchors { fill: parent; margins: 12; leftMargin: 46 } }
+    }
+
+    // Mientras SteamCMD espera que se apruebe el inicio de sesión en la app de Steam del móvil.
+    Popup {
+        id: phonePopup
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        modal: true
+        closePolicy: Popup.NoAutoClose
+        width: Math.min(440, parent ? parent.width - 32 : 440)
+        padding: 24
+        ColumnLayout {
+            width: phonePopup.availableWidth
+            spacing: 14
+            IconImage {
+                Layout.alignment: Qt.AlignHCenter
+                sourceSize: Qt.size(56, 56)
+                source: win.iconUrl("telefono")
+                color: "#66c0f4"
+            }
+            Texto {
+                text: "Confirma el inicio de sesión en tu teléfono"
+                size: 1.3
+                font.weight: Font.Bold
+                horizontalAlignment: Text.AlignHCenter
+            }
+            Texto {
+                text: "Abre la <b>app de Steam</b> en tu móvil. Te aparecerá un aviso de <b>Steam Guard</b> con este inicio "
+                      + "de sesión: pulsa <b>«Aprobar»</b>. Esta ventana se cerrará sola en cuanto Steam lo confirme."
+                horizontalAlignment: Text.AlignHCenter
+                opacity: 0.85
+            }
+            RowLayout {
+                Layout.alignment: Qt.AlignHCenter
+                spacing: 10
+                BusyIndicator { running: phonePopup.visible; Layout.preferredHeight: 28; Layout.preferredWidth: 28 }
+                Texto { text: "Esperando a Steam…"; opacity: 0.7; Layout.fillWidth: false; wrapMode: Text.NoWrap }
+            }
+            Button {
+                Layout.alignment: Qt.AlignHCenter
+                text: "Cancelar el inicio de sesión"
+                onClicked: { phonePopup.close(); dlg.reject() }
+            }
+        }
     }
 }

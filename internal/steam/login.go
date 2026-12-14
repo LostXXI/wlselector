@@ -21,6 +21,7 @@ const (
 	NeedAppCode               // código de la app de Steam del móvil
 	LoggedInOK                // sesión iniciada y guardada
 	LoginFailed               // Err dice por qué
+	NeedPhoneOK               // aprobar el inicio de sesión en la app de Steam del móvil (Steam Guard): no se escribe nada
 )
 
 // Event es un paso del inicio de sesión.
@@ -38,7 +39,9 @@ type Login struct {
 	once   sync.Once
 }
 
-// prompts son los textos con los que SteamCMD pide algo (sin salto de línea detrás).
+// prompts son los textos con los que SteamCMD pide algo (sin salto de línea detrás). El último no pide escribir: SteamCMD
+// espera a que se apruebe el inicio de sesión en el móvil («Please confirm the login in the Steam Mobile app on your
+// phone.»).
 var prompts = []struct {
 	text string
 	step Step
@@ -46,6 +49,7 @@ var prompts = []struct {
 	{"password:", NeedPassword},
 	{"Steam Guard code:", NeedEmailCode},
 	{"Two-factor code:", NeedAppCode},
+	{"confirm the login in the Steam Mobile app", NeedPhoneOK},
 }
 
 // StartLogin empieza a iniciar sesión con esa cuenta. Al terminar (bien o mal) llega LoggedInOK o LoginFailed y Events se
@@ -106,10 +110,10 @@ func watchLogin(r io.Reader, ask func(Step)) (ok bool, reason string) {
 		pending.WriteString(clean(string(buf[:n])))
 		text := pending.String()
 		for {
-			at, step := -1, Step(0)
+			at, step, size := -1, Step(0), 0
 			for _, p := range prompts {
 				if i := strings.Index(text, p.text); i >= 0 && (at < 0 || i < at) {
-					at, step = i, p.step
+					at, step, size = i, p.step, len(p.text)
 				}
 			}
 			if at < 0 {
@@ -123,7 +127,7 @@ func watchLogin(r io.Reader, ask func(Step)) (ok bool, reason string) {
 				return false, m[1]
 			}
 			ask(step)
-			text = text[at+len(prompts[step].text):]
+			text = text[at+size:]
 		}
 		pending.Reset()
 		pending.WriteString(text)

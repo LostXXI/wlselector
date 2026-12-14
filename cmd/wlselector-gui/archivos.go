@@ -25,7 +25,13 @@ import (
 // uiDir deja los archivos QML (que van dentro del programa) en ~/.cache/wlselector/qml-<versión>. Como archivos normales, Qt
 // guarda su versión ya compilada y las siguientes veces abre más rápido. Cada versión de WLSelector usa su carpeta.
 func uiDir() (string, error) {
-	names, err := fs.Glob(ui.Files, "*.qml")
+	var names []string // también las subcarpetas (el estilo WLEstilo)
+	err := fs.WalkDir(ui.Files, ".", func(p string, d fs.DirEntry, err error) error {
+		if err == nil && !d.IsDir() && !strings.HasSuffix(p, ".go") {
+			names = append(names, p)
+		}
+		return err
+	})
 	if err != nil {
 		return "", err
 	}
@@ -52,6 +58,9 @@ func uiDir() (string, error) {
 	}
 	defer os.RemoveAll(tmp)
 	for i, n := range names {
+		if err := os.MkdirAll(filepath.Join(tmp, filepath.Dir(n)), 0o755); err != nil {
+			return "", err
+		}
 		if err := os.WriteFile(filepath.Join(tmp, n), texts[i], 0o644); err != nil {
 			return "", err
 		}

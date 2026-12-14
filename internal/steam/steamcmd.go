@@ -42,14 +42,16 @@ func configVDF() string { return filepath.Join(steamDir(), "config", "config.vdf
 func ContentDir() string { return filepath.Join(steamDir(), "steamapps", "workshop", "content", AppID) }
 
 // EngineAssets es la carpeta assets de Wallpaper Engine instalado con SteamCMD ("" si no está). Las escenas la
-// necesitan: sus shaders base y los efectos que trae Wallpaper Engine están ahí (WLSelector no los distribuye).
+// necesitan: sus shaders base y los efectos que trae Wallpaper Engine están ahí (WLSelector no los distribuye). Primero
+// la que guarda WLSelector (ver InstallEngine); después, una instalación entera de antes.
 func EngineAssets() string {
 	for _, d := range []string{
+		OwnAssets(),
 		filepath.Join(steamDir(), "steamapps", "common", "wallpaper_engine", "assets"),
 		filepath.Join(Dir(), "linux32", "steamapps", "content", "app_"+AppID, "depot_431961", "assets"), // download_depot
 		filepath.Join(steamDir(), "steamapps", "content", "app_"+AppID, "depot_431961", "assets"),
 	} {
-		if sys.IsFile(filepath.Join(d, "shaders", "genericimage2.frag")) {
+		if hasAssets(d) {
 			return d
 		}
 	}
@@ -166,7 +168,7 @@ func Remove() error {
 }
 
 // ErrNeedLogin: no hay sesión guardada (o caducó).
-var ErrNeedLogin = errors.New("hay que iniciar sesión en Steam (Ajustes → Cuenta de Steam)")
+var ErrNeedLogin = errors.New("hay que iniciar sesión en Steam (Ajustes → Steam y Wallpaper Engine)")
 
 var (
 	successRe = regexp.MustCompile(`Success\. Downloaded item (\d+) to "([^"]+)"`)
@@ -178,7 +180,7 @@ var (
 // progress recibe el porcentaje. No pregunta nada: sin sesión guardada devuelve ErrNeedLogin.
 func Download(id string, size int64, progress func(pct int)) (string, error) {
 	if !Installed() {
-		return "", errors.New("falta SteamCMD: inicia sesión en Steam desde Ajustes → Cuenta de Steam")
+		return "", errors.New("falta SteamCMD: inicia sesión en Steam desde Ajustes → Steam y Wallpaper Engine")
 	}
 	user := Account()
 	if user == "" {

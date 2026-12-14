@@ -359,6 +359,9 @@ func nkImage(id *C.char, width, height *C.int) *C.uchar {
 // Style elige el estilo de los controles. Antes de abrir ninguna ventana.
 func Style(name string) { with(func(c ...*C.char) { C.nk_style(c[0]) }, name) }
 
+// ImportPath añade una carpeta donde buscar módulos de QML (p. ej. un estilo propio). Antes de abrir ninguna ventana.
+func ImportPath(dir string) { with(func(c ...*C.char) { C.nk_import_path(c[0]) }, dir) }
+
 // Color es un color de la paleta: grupo y papel según los números de QPalette.
 type Color struct {
 	Group, Role int

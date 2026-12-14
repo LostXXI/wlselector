@@ -7,6 +7,19 @@ compositor wlroots.
 Trae un buscador de fondos (**Workshop**) y un **instalador de fondos con enlaces**: pegas un enlace (YouTube,
 Reddit…) y lo descarga en la calidad que elijas.
 
+> [!IMPORTANT]
+> ## ⚠️ Para los fondos de Wallpaper Engine necesitas tener Wallpaper Engine
+>
+> Los fondos del **Workshop de Steam** (escenas, vídeos y demás de Wallpaper Engine) solo funcionan si tienes
+> **una cuenta de Steam con [Wallpaper Engine](https://store.steampowered.com/app/431960/Wallpaper_Engine/) comprado**.
+> Steam solo deja descargar ese Workshop a quien tiene Wallpaper Engine, y las escenas necesitan sus efectos y shaders,
+> que WLSelector **no puede repartir** (son de Wallpaper Engine).
+>
+> - **No hace falta Windows ni abrir Wallpaper Engine:** WLSelector inicia sesión en Steam, instala Wallpaper Engine con
+>   SteamCMD (el descargador oficial de Valve) y se queda solo con lo que necesitan las escenas (unos 90 MB).
+> - **Sin Wallpaper Engine** puedes usar todo lo demás: tus imágenes y vídeos, el buscador de Wallhaven y los enlaces
+>   (YouTube, Reddit…).
+
 > **Antes se llamaba NekoWall.** Si lo tenías instalado, al instalar WLSelector se muda solo: tus ajustes, tu
 > biblioteca, tus favoritos, SteamCMD y tu sesión de Steam pasan al nombre nuevo, y tu fondo sigue puesto (ver
 > [Actualizar desde NekoWall](#actualizar-desde-nekowall)).
@@ -205,11 +218,12 @@ fondos en dos carruseles: vídeos en horizontal e imágenes en vertical.
   Workshop (por popularidad, género, resolución…) y ves tus suscripciones; también puedes pegar el enlace de un fondo en
   «Descargar con enlace». Solo se usa el Workshop de Wallpaper Engine: el de otros juegos no. Hace falta una cuenta de Steam con Wallpaper Engine, pero **no hay que abrirlo** ni instalar Steam: WLSelector
   usa SteamCMD, el descargador oficial de Valve, y se queda solo con el vídeo, que funciona sin conexión. El contenido
-  para adultos está bloqueado hasta que lo actives en *Ajustes → Cuenta de Steam*. Las **escenas** (imágenes con
+  para adultos está bloqueado hasta que lo actives en *Ajustes → Steam y Wallpaper Engine*. Las **escenas** (imágenes con
   efectos animados, partículas, textos y relojes, scripts, modelos 3D y marionetas) WLSelector las dibuja él mismo, en
   vivo: reaccionan al ratón (el paralaje de su autor y, si quieres, una **cámara que sigue al ratón**: *Ajustes →
   Escenas* o las opciones de cada escena), a la música y a lo que suena en los reproductores. Con una gráfica antigua
-  se ven como un vídeo en bucle. Necesitan Wallpaper Engine instalado con SteamCMD (usa sus shaders, sin abrirlo).
+  se ven como un vídeo en bucle. Necesitan Wallpaper Engine: el botón **Instalar Wallpaper Engine** lo instala con
+  SteamCMD y se queda solo con lo que usan (unos 90 MB), sin abrirlo nunca.
 - **Varias pantallas**: cada una puede tener su propio fondo (imagen o vídeo). El fondo se aplica en la
   pantalla donde está el ratón, o eliges otra (o todas) con el botón del selector o de la biblioteca.
 - **Colores según el fondo** (opcional, desactivado al principio): *Ajustes → Colores del sistema*. Al cambiar de fondo,

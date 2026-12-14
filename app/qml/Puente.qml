@@ -166,8 +166,17 @@ Conexion {
 
     // ── Steam (Workshop de Wallpaper Engine) ──
     // installed: SteamCMD descargado; account: cuenta; loggedIn: sesión guardada; adult: contenido para adultos permitido
-    property var steam: ({ installed: false, account: "", loggedIn: false, adult: false, has32bit: true })
-    signal steamLoginStep(string step, string message)   // password | emailCode | appCode | working | done | failed
+    // engine: Wallpaper Engine listo para las escenas; engineFull: instalado entero (se puede recortar); engineMB: lo que ocupa
+    property var steam: ({ installed: false, account: "", loggedIn: false, adult: false, has32bit: true,
+                           engine: false, engineFull: false, engineMB: 0 })
+    signal steamLoginStep(string step, string message)   // password | emailCode | appCode | phone | working | done | failed
+    // Instalación de Wallpaper Engine: running; phase (preparing | downloading | verifying | trimming | done | failed |
+    // cancelled); pct (0–100); doneMB y totalMB (0 si no se sabe); error
+    property var engineJob: ({ running: false, phase: "", pct: 0, doneMB: 0, totalMB: 0, error: "" })
+    function installEngine() { call("installEngine") }
+    function cancelEngine() { call("cancelEngine") }
+    function trimEngine() { call("trimEngine") }
+    function removeEngine() { call("removeEngine") }
     signal steamLoginNeeded()
     function loadSteam() { call("loadSteam") }
     function steamLogin(user, password) { call("steamLogin", user, password) }

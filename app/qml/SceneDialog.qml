@@ -200,7 +200,7 @@ Popup {
                         horizontalAlignment: Text.AlignHCenter
                         visible: !dlg.engine || (dlg.failure !== "" && dlg.frameFile === "")
                         color: "white"
-                        text: !dlg.engine ? "Para dibujar escenas hace falta Wallpaper Engine instalado con SteamCMD (Ajustes → Cuenta de Steam)."
+                        text: !dlg.engine ? "Para dibujar escenas hace falta instalar Wallpaper Engine (Ajustes → Steam y Wallpaper Engine → «Instalar Wallpaper Engine»)."
                                           : "No se pudo dibujar la vista previa: " + dlg.failure
                     }
                 }

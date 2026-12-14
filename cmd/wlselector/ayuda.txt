@@ -96,6 +96,9 @@ USO:
                  [--genre Anime,…] [--resolution "1920 x 1080"] [--page N] [--json]
                                        Busca en el Workshop de Wallpaper Engine (solo ese)
   wlselector steam subscribed [--json]   Tus suscripciones que SteamCMD ya tiene en el equipo
+  wlselector steam engine install|trim|remove
+                                       Wallpaper Engine para las escenas: install lo instala con tu sesión y se queda solo
+                                       con lo que usan (unos 90 MB); trim recorta una instalación entera; remove lo borra
   wlselector peek                      MATE, XFCE, LXQt: muestra u oculta los iconos del escritorio con un vídeo de fondo
   wlselector help
 

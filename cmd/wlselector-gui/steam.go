@@ -4,7 +4,9 @@
 package main
 
 import (
+	"context"
 	"errors"
+	"strings"
 
 	"github.com/LostXXI/wlselector/internal/qml"
 	"github.com/LostXXI/wlselector/internal/steam"
@@ -24,6 +26,32 @@ func (b *bridge) connectSteam() {
 	b.Do("steamLogin", func(a qml.Args) { b.steamLogin(a.Str(0), a.Str(1)) })
 	b.Do("steamAnswer", func(a qml.Args) { b.steamAnswer(a.Str(0)) })
 	b.Do("steamCancelLogin", func(qml.Args) { b.steamCancel() })
+	b.Do("installEngine", func(qml.Args) { b.installEngine() })
+	b.Do("cancelEngine", func(qml.Args) {
+		if b.engineCancel != nil {
+			b.engineCancel()
+		}
+	})
+	b.Do("trimEngine", func(qml.Args) {
+		b.run(func(r result) {
+			if r.err != nil {
+				b.problem("No se pudo liberar espacio: %v", r.err)
+			} else {
+				b.notice("%s", strings.TrimSpace(r.out))
+			}
+			b.loadSteam()
+		}, "steam", "engine", "trim")
+	})
+	b.Do("removeEngine", func(qml.Args) {
+		b.run(func(r result) {
+			if r.err != nil {
+				b.problem("No se pudo borrar Wallpaper Engine: %v", r.err)
+			} else {
+				b.notice("Wallpaper Engine borrado")
+			}
+			b.loadSteam()
+		}, "steam", "engine", "remove")
+	})
 	b.Do("steamLogout", func(qml.Args) {
 		b.run(func(r result) {
 			if r.err != nil {
@@ -89,6 +117,8 @@ func (b *bridge) steamLogin(user, password string) {
 				qml.Post(func() { b.steamStep("emailCode", "") })
 			case steam.NeedAppCode:
 				qml.Post(func() { b.steamStep("appCode", "") })
+			case steam.NeedPhoneOK:
+				qml.Post(func() { b.steamStep("phone", "") })
 			case steam.LoggedInOK:
 				qml.Post(func() {
 					b.login = nil
@@ -126,4 +156,39 @@ func (b *bridge) steamCancel() {
 		b.login.Cancel()
 		b.login = nil
 	}
+}
+
+// installEngine instala Wallpaper Engine con la sesión guardada (solo se queda lo que usan las escenas). El avance va a
+// Bridge.engineJob.
+func (b *bridge) installEngine() {
+	if b.engineCancel != nil {
+		return
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	b.engineCancel = cancel
+	job := func(phase string, st steam.EngineState, err string) {
+		b.Set(map[string]any{"engineJob": map[string]any{"running": phase != "done" && phase != "failed" && phase != "cancelled",
+			"phase": phase, "pct": st.Pct, "doneMB": st.Done >> 20, "totalMB": st.Total >> 20, "error": err}})
+	}
+	job("preparing", steam.EngineState{}, "")
+	go func() {
+		err := steam.InstallEngine(ctx, func(st steam.EngineState) { qml.Post(func() { job(st.Phase, st, "") }) })
+		qml.Post(func() {
+			b.engineCancel = nil
+			cancel()
+			switch {
+			case errors.Is(err, context.Canceled):
+				job("cancelled", steam.EngineState{}, "")
+			case err != nil:
+				job("failed", steam.EngineState{}, err.Error())
+				if errors.Is(err, steam.ErrNeedLogin) {
+					b.Emit("steamLoginNeeded")
+				}
+			default:
+				job("done", steam.EngineState{Pct: 100}, "")
+				b.notice("Wallpaper Engine listo: ya se pueden usar las escenas")
+			}
+			b.loadSteam()
+		})
+	}()
 }

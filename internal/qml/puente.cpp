@@ -51,6 +51,7 @@ extern "C" unsigned char *nkImage(char *id, int *width, int *height);   // ARGB3
 
 static QGuiApplication *app;
 static QQmlApplicationEngine *engine;
+static QString importPath; // carpeta con módulos de QML propios (el estilo WLEstilo)
 
 static char *copy(const QByteArray &b) { return strdup(b.constData()); }
 static char *copy(const QJsonArray &a) { return copy(QJsonDocument(a).toJson(QJsonDocument::Compact)); }
@@ -359,6 +360,13 @@ public:
 
 extern "C" void nk_style(const char *name) { QQuickStyle::setStyle(text(name)); }
 
+extern "C" void nk_import_path(const char *dir)
+{
+    importPath = text(dir);
+    if (engine)
+        engine->addImportPath(importPath);
+}
+
 extern "C" void nk_palette(const char *json)
 {
     QPalette p;
@@ -409,6 +417,8 @@ static QQmlApplicationEngine *qml()
 {
     if (!engine) {
         engine = new QQmlApplicationEngine;
+        if (!importPath.isEmpty())
+            engine->addImportPath(importPath);
         auto *native = new Native(engine);
         engine->rootContext()->setContextProperty(QStringLiteral("Native"), native);
         engine->rootContext()->setContextProperty(QStringLiteral("NativeAnswer"), QVariant::fromValue(native->answer));

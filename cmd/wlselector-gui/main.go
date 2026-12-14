@@ -173,20 +173,27 @@ func importArgs(args []string) []string {
 	return rest
 }
 
-// chooseStyle elige el aspecto de los controles: Breeze en KDE si su módulo de QML está instalado (qqc2-desktop-style); si
-// no, Fusion, que viene con Qt. Sin comprobarlo, fuera de KDE la ventana no abriría. Devuelve si se ponen los colores
-// oscuros propios: fuera de KDE, salvo que el sistema pida claro o ya dé una paleta oscura. (En niri, por ejemplo, Qt no
-// sabe el modo del sistema y caía en la paleta clara.)
+// chooseStyle elige el aspecto de los controles: WLEstilo, el propio (app/qml/WLEstilo, sobre Fusion, que viene con Qt),
+// igual en todos los escritorios y con los colores del sistema. Con WLSELECTOR_STYLE=nativo, el de antes: Breeze en KDE si
+// su módulo de QML está instalado (qqc2-desktop-style) y si no, Fusion. Devuelve si se ponen los colores oscuros propios:
+// fuera de KDE, salvo que el sistema pida claro o ya dé una paleta oscura. (En niri, por ejemplo, Qt no sabe el modo del
+// sistema y caía en la paleta clara.)
 func chooseStyle() (dark bool) {
 	if os.Getenv("QT_QUICK_CONTROLS_STYLE") != "" {
 		return false
 	}
-	if sys.CurrentDesktopIs("KDE") && qml.HasModule("org/kde/desktop") {
+	kde := sys.CurrentDesktopIs("KDE")
+	switch {
+	case os.Getenv("WLSELECTOR_STYLE") != "nativo":
+		qml.ImportPath(qml.Dir)
+		qml.Style("WLEstilo")
+	case kde && qml.HasModule("org/kde/desktop"):
 		qml.Style("org.kde.desktop")
 		return false
+	default:
+		qml.Style("Fusion")
 	}
-	qml.Style("Fusion")
-	if i := qml.GetInfo(); os.Getenv("WLSELECTOR_LIGHT") != "" || i.LightAsked || i.DarkPalette {
+	if i := qml.GetInfo(); kde || os.Getenv("WLSELECTOR_LIGHT") != "" || i.LightAsked || i.DarkPalette {
 		return false
 	}
 	qml.Palette(darkColors())

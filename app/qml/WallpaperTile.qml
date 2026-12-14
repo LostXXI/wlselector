@@ -23,14 +23,13 @@ Item {
     readonly property string thumbUrl: modelData.thumb
         ? "file://" + modelData.thumb + "?v=" + Bridge.thumbVersion : ""
 
-    Rectangle {                              // fondo de selección / hover
+    Rectangle {                              // la tarjeta: se ilumina al pasar el ratón y al elegirla
         anchors.fill: parent
         anchors.margins: 4
-        radius: 10
+        radius: 14
         color: tile.picked ? Qt.rgba(palette.highlight.r, palette.highlight.g, palette.highlight.b, 0.28)
-             : tile.selected ? Qt.rgba(palette.highlight.r, palette.highlight.g, palette.highlight.b, 0.18)
-             : hover.hovered ? Qt.rgba(palette.text.r, palette.text.g, palette.text.b, 0.06)
-             : "transparent"
+             : tile.selected ? Qt.rgba(palette.highlight.r, palette.highlight.g, palette.highlight.b, 0.16)
+             : Qt.rgba(palette.text.r, palette.text.g, palette.text.b, hover.hovered ? 0.08 : 0.035)
         border.width: tile.selected || tile.picked ? 2 : 0
         border.color: palette.highlight
     }
@@ -82,13 +81,13 @@ Item {
                 spacing: 6
                 Rectangle {
                     visible: tile.modelData.kind === "video" || tile.modelData.kind === "scene"
-                    radius: 4; height: vlabel.implicitHeight + 6; width: vlabel.implicitWidth + 12
+                    radius: height / 2; height: vlabel.implicitHeight + 6; width: vlabel.implicitWidth + 14
                     color: Qt.rgba(0, 0, 0, 0.7)
                     Texto { id: vlabel; anchors.centerIn: parent; text: tile.modelData.kind === "scene" ? "✦ Escena" : "▶ Vídeo"; color: "white"; size: 0.9 }
                 }
                 Rectangle {
                     visible: tile.isCurrentWallpaper
-                    radius: 4; height: alabel.implicitHeight + 6; width: alabel.implicitWidth + 12
+                    radius: height / 2; height: alabel.implicitHeight + 6; width: alabel.implicitWidth + 14
                     color: Qt.darker(palette.highlight, 1.8)
                     Texto { id: alabel; anchors.centerIn: parent; text: "✓ Actual"; color: "white"; size: 0.9 }
                 }

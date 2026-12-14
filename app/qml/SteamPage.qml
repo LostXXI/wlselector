@@ -48,50 +48,12 @@ Item {
         anchors.fill: parent
         spacing: 12
 
-        // Sin sesión de Steam: un aviso bien visible con el botón para iniciarla (mirar no la necesita, descargar sí).
-        Rectangle {
-            Layout.fillWidth: true
-            visible: Bridge.steam.loggedIn !== true
-            implicitHeight: loginRow.implicitHeight + 24
-            radius: 8
-            color: "#1b2838"                   // el azul de Steam
-            GridLayout {
-                id: loginRow
-                anchors { fill: parent; leftMargin: 14; rightMargin: 14; topMargin: 12; bottomMargin: 12 }
-                columns: win.narrow ? 1 : 2
-                columnSpacing: 14
-                rowSpacing: 10
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    spacing: 4
-                    Texto {
-                        color: "white"
-                        font.weight: Font.DemiBold
-                        text: "Inicia sesión en Steam para descargar fondos de Wallpaper Engine"
-                    }
-                    Texto {
-                        color: "#c7d5e0"
-                        size: 0.9
-                        text: Bridge.steam.has32bit === false
-                              ? "Antes faltan las librerías de 32 bits de SteamCMD: el botón te dice cuáles instalar."
-                              : "Hace falta una cuenta de Steam que tenga Wallpaper Engine, pero no hay que abrirlo ni instalar "
-                                + "Steam. Para mirar no hace falta. WLSelector no guarda tu contraseña"
-                                + (Bridge.steam.installed ? "." : "; la primera vez descarga SteamCMD, el descargador oficial de Valve (unos 200 MB).")
-                    }
-                }
-                Button {
-                    text: "Iniciar sesión en Steam"
-                    icon.name: "im-user"
-                    highlighted: true
-                    Layout.alignment: Qt.AlignVCenter
-                    onClicked: steamLoginDialog.begin()
-                }
-            }
-        }
+        // Lo que falta para descargar (sesión de Steam) y para las escenas (Wallpaper Engine), con su progreso.
+        TarjetaSteam { }
 
         RowLayout {
             Layout.fillWidth: true
-            spacing: 10
+            spacing: 8
             visible: !page.mine
             TextField {
                 id: search
@@ -103,74 +65,60 @@ Item {
             }
             Button {
                 text: "Buscar"
-                icon.name: "search"
                 highlighted: true
                 onClicked: page.doSearch()
             }
         }
 
+        // Filtros en una sola fila (salta de línea si no cabe): qué ver, tipo y, en listas, orden, género y resolución.
         Flow {
             Layout.fillWidth: true
             spacing: 8
-            Flow {
-                width: page.width < win.em * 30 ? parent.width : undefined
-                spacing: 8
-                rightPadding: 14
-                Label { text: "Ver"; height: Math.max(32, implicitHeight + 12); verticalAlignment: Text.AlignVCenter; opacity: 0.7; rightPadding: 2 }
-                FilterChip { text: "Explorar"; checked: !page.mine; onClicked: { page.mine = false; page.doSearch() } }
-                FilterChip {
+            TabBar {
+                currentIndex: page.mine ? 1 : 0
+                TabButton { text: "Explorar"; width: implicitWidth; onClicked: { page.mine = false; page.doSearch() } }
+                TabButton {
                     text: "Mis suscripciones"
-                    checked: page.mine
+                    width: implicitWidth
                     onClicked: { page.mine = true; page.doSearch() }
                     ToolTip.visible: hovered
                     ToolTip.text: "Los fondos a los que estás suscrito en Steam que SteamCMD ya bajó a tu equipo: se usan sin volver a descargarlos"
                 }
             }
-            Flow {
+            TabBar {
                 visible: !page.mine
-                width: page.width < win.em * 30 ? parent.width : undefined
-                spacing: 8
-                rightPadding: 14
-                Label { text: "Orden"; height: Math.max(32, implicitHeight + 12); verticalAlignment: Text.AlignVCenter; opacity: 0.7; rightPadding: 2 }
-                FilterChip { text: "Populares"; checked: page.sorting === "trend"; onClicked: { page.sorting = "trend"; page.doSearch() } }
-                FilterChip { text: "Recientes"; checked: page.sorting === "mostrecent"; onClicked: { page.sorting = "mostrecent"; page.doSearch() } }
-                FilterChip { text: "Más suscritos"; checked: page.sorting === "totaluniquesubscribers"; onClicked: { page.sorting = "totaluniquesubscribers"; page.doSearch() } }
-                FilterChip { text: "Mejor valorados"; checked: page.sorting === "toprated"; onClicked: { page.sorting = "toprated"; page.doSearch() } }
-            }
-            Flow {
-                visible: !page.mine
-                width: page.width < win.em * 30 ? parent.width : undefined
-                spacing: 8
-                rightPadding: 14
-                Label { text: "Tipo"; height: Math.max(32, implicitHeight + 12); verticalAlignment: Text.AlignVCenter; opacity: 0.7; rightPadding: 2 }
-                FilterChip { text: "Vídeos"; checked: page.type === "video"; onClicked: { page.type = "video"; page.doSearch() } }
-                FilterChip {
+                currentIndex: page.type === "scene" ? 1 : 0
+                TabButton { text: "Vídeos"; width: implicitWidth; onClicked: { page.type = "video"; page.doSearch() } }
+                TabButton {
                     text: "Escenas"
-                    checked: page.type === "scene"
+                    width: implicitWidth
                     onClicked: { page.type = "scene"; page.doSearch() }
                     ToolTip.visible: hovered
-                    ToolTip.text: "WLSelector las dibuja y las graba en un vídeo en bucle (algunos efectos todavía no se ven)"
+                    ToolTip.text: "Fondos animados por capas: WLSelector los dibuja con su propio motor (necesitan Wallpaper Engine instalado)"
                 }
             }
-            Flow {
+            ComboBox {
+                id: sortBox
                 visible: !page.mine
-                width: page.width < win.em * 30 ? parent.width : undefined
-                spacing: 8
-                rightPadding: 14
-                Label { text: "Género"; height: Math.max(32, implicitHeight + 12); verticalAlignment: Text.AlignVCenter; opacity: 0.7; rightPadding: 2 }
-                ComboBox {
-                    id: genreBox
-                    model: page.genres.map(g => g[1])
-                    onActivated: page.doSearch()
-                    Accessible.name: "Género"
-                }
-                Label { text: "Resolución"; height: Math.max(32, implicitHeight + 12); verticalAlignment: Text.AlignVCenter; opacity: 0.7; leftPadding: 6; rightPadding: 2 }
-                ComboBox {
-                    id: resBox
-                    model: page.resolutions.map(r => r[1])
-                    onActivated: page.doSearch()
-                    Accessible.name: "Resolución"
-                }
+                readonly property var ids: ["trend", "mostrecent", "totaluniquesubscribers", "toprated"]
+                model: ["Populares", "Recientes", "Más suscritos", "Mejor valorados"]
+                currentIndex: Math.max(0, ids.indexOf(page.sorting))
+                onActivated: { page.sorting = ids[currentIndex]; page.doSearch() }
+                Accessible.name: "Orden"
+            }
+            ComboBox {
+                id: genreBox
+                visible: !page.mine
+                model: page.genres.map((g, i) => i === 0 ? "Todos los géneros" : g[1])
+                onActivated: page.doSearch()
+                Accessible.name: "Género"
+            }
+            ComboBox {
+                id: resBox
+                visible: !page.mine
+                model: page.resolutions.map((r, i) => i === 0 ? "Cualquier resolución" : r[1])
+                onActivated: page.doSearch()
+                Accessible.name: "Resolución"
             }
         }
 
@@ -197,7 +145,6 @@ Item {
             ToolButton {
                 visible: Bridge.steam.loggedIn === true
                 text: "Cerrar sesión"
-                icon.name: "system-log-out"
                 onClicked: Bridge.steamLogout()
             }
         }
@@ -246,8 +193,8 @@ Item {
                 Rectangle {
                     anchors.fill: parent
                     anchors.margins: 4
-                    radius: 10
-                    color: tileHover.hovered ? Qt.rgba(palette.text.r, palette.text.g, palette.text.b, 0.06) : "transparent"
+                    radius: 14
+                    color: Qt.rgba(palette.text.r, palette.text.g, palette.text.b, tileHover.hovered ? 0.08 : 0.035)
                 }
                 HoverHandler { id: tileHover }
                 MouseArea {
@@ -373,9 +320,9 @@ Item {
 
     component Badge: Rectangle {
         property alias text: badgeText.text
-        radius: 4
+        radius: height / 2
         height: badgeText.implicitHeight + 6
         width: badgeText.implicitWidth + 12
-        Texto { id: badgeText; anchors.centerIn: parent; color: "white"; size: 0.85; wrapMode: Text.NoWrap }
+        Texto { id: badgeText; anchors.centerIn: parent; color: "white"; size: 0.85; wrapMode: Text.NoWrap; font.weight: Font.DemiBold }
     }
 }

@@ -180,7 +180,7 @@ func (it *Item) check(adultAllowed bool) {
 	switch {
 	case it.Reason != "":
 	case it.Adult && !adultAllowed:
-		it.Reason = "Contenido para adultos (" + it.Rating + "). Para descargarlo, actívalo en Ajustes → Cuenta de Steam."
+		it.Reason = "Contenido para adultos (" + it.Rating + "). Para descargarlo, actívalo en Ajustes → Steam y Wallpaper Engine."
 	case it.Type == "web":
 		it.Reason = "Es un fondo web (una página): WLSelector no puede usarlo."
 	case it.Type == "application":

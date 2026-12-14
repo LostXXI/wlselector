@@ -34,7 +34,9 @@ Popup {
     // Se puede descargar: hay formatos y, si es de Steam, hay sesión iniciada.
     readonly property bool canDownload: choice >= 0 && formats.length > 0 && !Bridge.taskActive
                                         && (!steam || steam.local || Bridge.steam.loggedIn === true)
-                                        && !(steam && steam.needsEngine)
+                                        && !needsEngine
+    // Es una escena y Wallpaper Engine todavía no está instalado (se mira el estado de ahora: se puede instalar desde aquí).
+    readonly property bool needsEngine: !!(steam && steam.needsEngine && Bridge.steam.engine !== true)
     readonly property int screenH: Math.max(1, Bridge.fitHeight())
 
     function openWith(text) {
@@ -340,20 +342,9 @@ Popup {
                                       : "Se verá completa.")
                                    : "Si usa textos, relojes o scripts, por ahora no se verán.")
                     }
-                    Rectangle {
-                        Layout.fillWidth: true
-                        visible: !!(dlg.steam && dlg.steam.needsEngine && dlg.steam.compatible)
-                        implicitHeight: engineText.implicitHeight + 20
-                        radius: 8
-                        color: Qt.rgba(0.95, 0.65, 0.15, 0.12)
-                        border.color: Qt.rgba(0.95, 0.65, 0.15, 0.7)
-                        Texto {
-                            id: engineText
-                            anchors { fill: parent; margins: 10 }
-                            wrapMode: Text.Wrap
-                            text: "Para las escenas hace falta Wallpaper Engine instalado con SteamCMD (unos 770 MB): WLSelector "
-                                  + "usa sus shaders, pero no lo abre. Todavía no se puede instalar desde aquí."
-                        }
+                    // Escena sin Wallpaper Engine: se instala desde aquí mismo, con su progreso.
+                    TarjetaSteam {
+                        visible: dlg.needsEngine && dlg.steam.compatible && Bridge.steam.loggedIn === true
                     }
                     Rectangle {
                         Layout.fillWidth: true

@@ -379,84 +379,13 @@ ApplicationWindow {
         }
     }
 
-    header: ToolBar {
-        RowLayout {
-            anchors.fill: parent
-            anchors.leftMargin: 16
-            anchors.rightMargin: 12
-            spacing: 8
-            Texto { text: "WLSelector" + (Bridge.portable ? " (portable)" : ""); size: 1.65; font.weight: Font.DemiBold; wrapMode: Text.NoWrap; Layout.fillWidth: false; visible: win.width > win.em * 25 || win.pageIndex !== 0 }
-            Label {
-                visible: !win.narrow
-                text: Bridge.loaded ? "(" + Bridge.wallpapers.length + " fondos)" : ""
-                opacity: 0.7
-                Layout.alignment: Qt.AlignBaseline
-            }
-            Item { Layout.fillWidth: true }
-            Button {
-                text: "Añadir"
-                icon.name: "list-add"
-                visible: win.pageIndex === 0         // solo en la Biblioteca
-                onClicked: addMenu.popup(this, 0, height)
-                ToolTip.visible: hovered && !addMenu.visible
-                ToolTip.text: "Añadir fondos a la biblioteca"
-                Menu {
-                    id: addMenu
-                    MenuItem { text: "Archivos…   (Ctrl+O)"; icon.name: "document-open"; onTriggered: filesDialog.open() }
-                    MenuItem { text: "Carpeta…   (Ctrl+Mayús+O)"; icon.name: "folder-add"; onTriggered: folderDialog.open() }
-                    MenuSeparator { visible: Bridge.defaultFolder !== "" }
-                    MenuItem {
-                        text: "Abrir «Mis fondos» (" + Bridge.folderName + ")"
-                        icon.name: "folder-pictures"
-                        visible: Bridge.defaultFolder !== ""
-                        height: visible ? implicitHeight : 0
-                        onTriggered: Bridge.openDefaultFolder()
-                    }
-                }
-            }
-            Button {
-                // Descargar un fondo desde un enlace (YouTube, Reddit, un vídeo directo…): botón azul.
-                id: linkButton
-                text: win.narrow ? "Enlace" : "Descargar con enlace"
-                visible: win.pageIndex === 0         // solo en la Biblioteca, junto a «Añadir»
-                onClicked: linkDialog.openWith("")
-                ToolTip.visible: hovered
-                ToolTip.text: "Descarga un fondo (también animado) desde un enlace: YouTube, Reddit, una página con vídeo o un archivo directo. Eliges el formato."
-                contentItem: Label {
-                    text: linkButton.text
-                    color: "white"
-                    font.weight: Font.DemiBold
-                    horizontalAlignment: Text.AlignHCenter
-                    verticalAlignment: Text.AlignVCenter
-                }
-                background: Rectangle {
-                    implicitHeight: 32
-                    radius: 5
-                    color: linkButton.down ? "#1565c0" : linkButton.hovered ? "#3d9bff" : "#1e88ff"
-                    border.width: linkButton.visualFocus ? 2 : 0
-                    border.color: "white"
-                }
-                leftPadding: 14
-                rightPadding: 14
-            }
-            Button {
-                text: win.narrow ? "Selector" : "Selector rápido"
-                icon.name: "view-preview"
-                visible: win.pageIndex === 0         // solo en la Biblioteca
-                highlighted: true                    // la acción principal
-                onClicked: Bridge.openHud()
-                ToolTip.visible: hovered
-                ToolTip.text: "Abrir el HUD (" + Bridge.shortcut + " desde cualquier lugar)"
-            }
-        }
-    }
-
     readonly property var pages: [
-        { text: "Biblioteca", icon: "folder-pictures" },
-        { text: "Workshop", icon: "download" },
-        { text: "Ajustes", icon: "configure" },
-        { text: "Acerca de", icon: "help-about" }
+        { text: "Biblioteca", icon: "biblioteca", hint: "Tus fondos" },
+        { text: "Workshop", icon: "workshop", hint: "Buscar y descargar fondos" },
+        { text: "Ajustes", icon: "ajustes", hint: "" },
+        { text: "Acerca de", icon: "acerca", hint: "" }
     ]
+    function iconUrl(name) { return Qt.resolvedUrl("iconos/" + name + ".svg") }
 
     GridLayout {
         anchors.fill: parent
@@ -471,31 +400,77 @@ ApplicationWindow {
             currentIndex: win.pageIndex
             Repeater {
                 model: win.pages
-                TabButton { text: modelData.text; onClicked: win.pageIndex = index }
+                TabButton { text: modelData.text; icon.source: win.iconUrl(modelData.icon); onClicked: win.pageIndex = index }
             }
         }
 
-        // Barra lateral
+        // Barra lateral: el nombre arriba y las secciones con su icono.
         Pane {
             visible: !win.narrow
             Layout.fillHeight: true
-            Layout.preferredWidth: win.em * 12
-            padding: 8
-            background: Rectangle { color: Qt.darker(win.palette.window, 1.12) }
+            Layout.preferredWidth: Math.max(win.em * 13, quickButton.implicitWidth + 24)
+            padding: 12
+            topPadding: 18
+            background: Rectangle {
+                color: Qt.darker(win.palette.window, 1.12)
+                Rectangle {                              // borde derecho
+                    anchors { top: parent.top; bottom: parent.bottom; right: parent.right }
+                    width: 1
+                    color: Qt.rgba(win.palette.windowText.r, win.palette.windowText.g, win.palette.windowText.b, 0.07)
+                }
+            }
             ColumnLayout {
                 anchors.fill: parent
-                spacing: 2
+                spacing: 4
+                RowLayout {
+                    Layout.leftMargin: 6
+                    Layout.bottomMargin: 18
+                    spacing: 10
+                    Rectangle {                          // marca: un cuadrado del color de acento con una «W»
+                        width: win.em * 1.9
+                        height: width
+                        radius: width * 0.3
+                        color: win.palette.highlight
+                        Label {
+                            anchors.centerIn: parent
+                            text: "W"
+                            font.weight: Font.Black
+                            font.pixelSize: parent.height * 0.56
+                            color: win.palette.highlightedText
+                        }
+                    }
+                    ColumnLayout {
+                        spacing: 0
+                        Texto { text: "WLSelector"; size: 1.2; font.weight: Font.Bold; wrapMode: Text.NoWrap }
+                        Texto {
+                            text: Bridge.portable ? "portable" : (Bridge.loaded ? Bridge.wallpapers.length + " fondos" : "")
+                            size: 0.85
+                            opacity: 0.6
+                            wrapMode: Text.NoWrap
+                        }
+                    }
+                }
                 Repeater {
                     model: win.pages
                     ItemDelegate {
                         Layout.fillWidth: true
                         text: modelData.text
-                        icon.name: modelData.icon
+                        icon.source: win.iconUrl(modelData.icon)
                         highlighted: win.pageIndex === index
                         onClicked: win.pageIndex = index
                     }
                 }
                 Item { Layout.fillHeight: true }
+                Button {                                 // la acción más usada, siempre a mano
+                    id: quickButton
+                    Layout.fillWidth: true
+                    text: "Selector rápido"
+                    icon.source: win.iconUrl("selector")
+                    highlighted: true
+                    onClicked: Bridge.openHud()
+                    ToolTip.visible: hovered
+                    ToolTip.text: "Cambiar de fondo con el carrusel a pantalla completa (" + Bridge.shortcut + " desde cualquier lugar)"
+                }
             }
         }
 
@@ -503,6 +478,77 @@ ApplicationWindow {
             Layout.fillWidth: true
             Layout.fillHeight: true
             spacing: 0
+
+            // Cabecera de la página: su título y sus acciones.
+            RowLayout {
+                Layout.fillWidth: true
+                Layout.leftMargin: win.narrow ? 10 : 24
+                Layout.rightMargin: win.narrow ? 10 : 20
+                Layout.topMargin: win.narrow ? 8 : 16
+                spacing: 8
+                ColumnLayout {
+                    spacing: 0
+                    Layout.fillWidth: true
+                    Texto {
+                        text: win.pages[win.pageIndex].text
+                        size: 1.7
+                        font.weight: Font.Bold
+                        wrapMode: Text.NoWrap
+                        elide: Text.ElideRight
+                    }
+                    Texto {
+                        visible: text !== "" && !win.narrow
+                        text: win.pageIndex === 0 && Bridge.loaded
+                              ? Bridge.wallpapers.length + " fondos · doble clic o «Aplicar» para ponerlo de fondo"
+                              : win.pages[win.pageIndex].hint
+                        opacity: 0.6
+                        size: 0.9
+                        wrapMode: Text.NoWrap
+                        elide: Text.ElideRight
+                    }
+                }
+                Button {
+                    text: "Añadir"
+                    icon.source: win.iconUrl("anadir")
+                    visible: win.pageIndex === 0         // solo en la Biblioteca
+                    onClicked: addMenu.popup(this, 0, height + 4)
+                    ToolTip.visible: hovered && !addMenu.visible
+                    ToolTip.text: "Añadir imágenes y vídeos de tu equipo a la biblioteca"
+                    Menu {
+                        id: addMenu
+                        MenuItem { text: "Archivos…   (Ctrl+O)"; icon.name: "document-open"; onTriggered: filesDialog.open() }
+                        MenuItem { text: "Carpeta…   (Ctrl+Mayús+O)"; icon.name: "folder-add"; onTriggered: folderDialog.open() }
+                        MenuSeparator { visible: Bridge.defaultFolder !== "" }
+                        MenuItem {
+                            text: "Abrir «Mis fondos» (" + Bridge.folderName + ")"
+                            icon.name: "folder-pictures"
+                            visible: Bridge.defaultFolder !== ""
+                            height: visible ? implicitHeight : 0
+                            onTriggered: Bridge.openDefaultFolder()
+                        }
+                    }
+                }
+                Button {
+                    // Descargar un fondo desde un enlace (YouTube, Reddit, un vídeo directo…).
+                    id: linkButton
+                    text: win.narrow ? "Enlace" : "Descargar con enlace"
+                    icon.source: win.iconUrl("enlace")
+                    visible: win.pageIndex === 0         // solo en la Biblioteca, junto a «Añadir»
+                    highlighted: true
+                    palette.highlight: "#2f8cff"          // azul: se distingue del selector (color de acento)
+                    palette.highlightedText: "white"
+                    onClicked: linkDialog.openWith("")
+                    ToolTip.visible: hovered
+                    ToolTip.text: "Descarga un fondo (también animado) desde un enlace: YouTube, Reddit, una página con vídeo o un archivo directo. Eliges el formato."
+                }
+                Button {
+                    text: "Selector"
+                    icon.source: win.iconUrl("selector")
+                    visible: win.narrow && win.pageIndex === 0  // con barra lateral, está abajo en ella
+                    highlighted: true
+                    onClicked: Bridge.openHud()
+                }
+            }
 
             // Versión portable: modo prueba y otros programas de fondos (no se desactivan: se avisa).
             Rectangle {
@@ -548,6 +594,8 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 Layout.margins: win.narrow ? 10 : 16
+                Layout.leftMargin: win.narrow ? 10 : 24
+                Layout.rightMargin: win.narrow ? 10 : 20
                 currentIndex: win.pageIndex
 
                 LibraryPage {
@@ -559,12 +607,10 @@ ApplicationWindow {
                     id: shops
                     property int source: 0
                     spacing: 12
-                    Flow {
-                        Layout.fillWidth: true
-                        spacing: 8
-                        Label { text: "Fuente"; height: Math.max(32, implicitHeight + 12); verticalAlignment: Text.AlignVCenter; opacity: 0.7; rightPadding: 2 }
-                        FilterChip { text: "Wallhaven"; checked: shops.source === 0; onClicked: shops.source = 0 }
-                        FilterChip { text: "Steam · Wallpaper Engine"; checked: shops.source === 1; onClicked: shops.source = 1 }
+                    TabBar {                         // de dónde: Wallhaven (imágenes) o Steam (Wallpaper Engine)
+                        currentIndex: shops.source
+                        TabButton { text: "Wallhaven"; width: implicitWidth; onClicked: shops.source = 0 }
+                        TabButton { text: "Steam · Wallpaper Engine"; icon.source: win.iconUrl("steam"); width: implicitWidth; onClicked: shops.source = 1 }
                     }
                     StackLayout {
                         Layout.fillWidth: true

@@ -4,6 +4,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -48,7 +49,8 @@ type bridge struct {
 	tasks       taskQueue
 	preview     scenePreview // vista previa de «Ajustar escena»
 
-	login *steam.Login // inicio de sesión en Steam en curso
+	login        *steam.Login       // inicio de sesión en Steam en curso
+	engineCancel context.CancelFunc // instalación de Wallpaper Engine en curso
 
 	firstList chan result
 }
