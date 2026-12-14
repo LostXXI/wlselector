@@ -2,6 +2,8 @@
 // Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
 // Imagen con las esquinas redondeadas. Con una gráfica antigua (wlSimple) va sin redondear: la máscara es un efecto que
 // esas gráficas no soportan bien.
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Effects
 

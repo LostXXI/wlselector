@@ -56,14 +56,14 @@ func take(c *C.char) string {
 
 // ── Programa ────────────────────────────────────────────────────────────────
 
-// Init arranca Qt. Antes de esto no se puede usar nada más del paquete, salvo Post y On. widgets: si la ventana usa controles
-// (Qt Quick Controls) y su estilo; sin ellos arranca antes.
 // SettingsHome cambia la carpeta donde Qt guarda los ajustes de las ventanas (<dir>/wlselector/wlselector.conf). Antes de
 // Init.
 func SettingsHome(dir string) {
 	with(func(c ...*C.char) { C.nk_settings_home(c[0]) }, dir)
 }
 
+// Init arranca Qt. Antes de esto no se puede usar nada más del paquete, salvo Post y On. widgets: si la ventana usa controles
+// (Qt Quick Controls) y su estilo; sin ellos arranca antes.
 func Init(widgets bool) {
 	argv := C.malloc(C.size_t(len(os.Args)+1) * C.size_t(unsafe.Sizeof(uintptr(0)))) // Qt la usa hasta el final
 	list := unsafe.Slice((**C.char)(argv), len(os.Args)+1)

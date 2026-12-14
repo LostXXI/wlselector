@@ -10,6 +10,7 @@ import QtQuick.Layouts
 Rectangle {
     id: card
     property bool always: false                       // mostrar también cuando ya está todo listo
+    property bool closable: false                     // con «✕» para ocultarla («No uso Wallpaper Engine»)
     readonly property var st: Bridge.steam
     readonly property var job: Bridge.engineJob
     readonly property bool loggedIn: st.loggedIn === true
@@ -144,6 +145,17 @@ Rectangle {
                     }
                 }
             }
+        }
+
+        ToolButton {
+            visible: card.closable && card.step !== "working"
+            Layout.alignment: Qt.AlignTop
+            text: "✕"
+            palette.buttonText: "#c7d5e0"
+            onClicked: Bridge.setSteamHidden(true)
+            ToolTip.visible: hovered
+            ToolTip.text: "Ocultar este aviso (no uso Wallpaper Engine). Sigue en Workshop → Steam y en Ajustes."
+            Accessible.name: "Ocultar el aviso de Steam"
         }
     }
 }

@@ -2,6 +2,8 @@
 // Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
 // Tarjeta del carrusel: paralelogramo con esquinas redondeadas.
 // La escala, la profundidad y la opacidad las da la posición en el PathView.
+pragma ComponentBehavior: Bound
+
 import QtQuick
 
 Item {

@@ -38,8 +38,6 @@ const (
 	msgReturn = 2
 	msgError  = 3
 	msgSignal = 4
-
-	flagNoReply = 1
 )
 
 type message struct {
@@ -90,7 +88,7 @@ func dial(address string) (*conn, error) {
 	if address == "" {
 		return nil, errors.New("no hay bus de sesión de D-Bus")
 	}
-	var last error = errors.New("dirección de D-Bus sin transporte unix")
+	last := errors.New("dirección de D-Bus sin transporte unix")
 	for _, a := range strings.Split(address, ";") {
 		rest, ok := strings.CutPrefix(a, "unix:")
 		if !ok {
@@ -255,17 +253,8 @@ func (c *conn) call(dest, path, iface, member, sig string, args ...any) (*messag
 	}
 	c.waits[m.serial] = ch
 	c.mu.Unlock()
-	b, err := m.encode()
-	if err == nil {
-		c.wmu.Lock()
-		c.c.SetWriteDeadline(time.Now().Add(2 * time.Second))
-		_, err = c.c.Write(b)
-		c.wmu.Unlock()
-	}
-	if err != nil {
-		c.mu.Lock()
-		delete(c.waits, m.serial)
-		c.mu.Unlock()
+	if err := c.write(m); err != nil {
+		c.forget(m.serial)
 		return nil, err
 	}
 	select {
@@ -274,21 +263,44 @@ func (c *conn) call(dest, path, iface, member, sig string, args ...any) (*messag
 			return nil, errors.New("se cerró la conexión con D-Bus")
 		}
 		if r.typ == msgError {
-			text := r.errName
-			if len(r.body) > 0 {
-				if s, ok := r.body[0].(string); ok {
-					text += ": " + s
-				}
-			}
-			return nil, errors.New(text)
+			return nil, replyError(r)
 		}
 		return r, nil
 	case <-time.After(2 * time.Second):
-		c.mu.Lock()
-		delete(c.waits, m.serial)
-		c.mu.Unlock()
+		c.forget(m.serial)
 		return nil, fmt.Errorf("%s.%s no respondió", iface, member)
 	}
+}
+
+// write manda un mensaje (con 2 s como mucho para escribirlo).
+func (c *conn) write(m *message) error {
+	b, err := m.encode()
+	if err != nil {
+		return err
+	}
+	c.wmu.Lock()
+	defer c.wmu.Unlock()
+	c.c.SetWriteDeadline(time.Now().Add(2 * time.Second))
+	_, err = c.c.Write(b)
+	return err
+}
+
+// forget deja de esperar la respuesta a ese mensaje.
+func (c *conn) forget(serial uint32) {
+	c.mu.Lock()
+	delete(c.waits, serial)
+	c.mu.Unlock()
+}
+
+// replyError es el error que devolvió una llamada: su nombre y, si lo trae, su mensaje.
+func replyError(r *message) error {
+	text := r.errName
+	if len(r.body) > 0 {
+		if s, ok := r.body[0].(string); ok {
+			text += ": " + s
+		}
+	}
+	return errors.New(text)
 }
 
 // ── Mensajes ────────────────────────────────────────────────────────────────
@@ -432,28 +444,33 @@ func nextType(sig string) (string, string, error) {
 		inner, rest, err := nextType(sig[1:])
 		return "a" + inner, rest, err
 	case '(', '{':
-		closer := map[byte]byte{'(': ')', '{': '}'}[sig[0]]
-		depth := 0
-		for i := 0; i < len(sig); i++ {
-			switch sig[i] {
-			case '(', '{':
-				depth++
-			case ')', '}':
-				depth--
-				if depth == 0 {
-					if sig[i] != closer {
-						return "", "", errors.New("firma mal cerrada: " + sig)
-					}
-					return sig[:i+1], sig[i+1:], nil
-				}
-			}
-		}
-		return "", "", errors.New("firma sin cerrar: " + sig)
+		return nextGroup(sig)
 	}
 	if !strings.ContainsRune("ybnqiuxtdsoghv", rune(sig[0])) {
 		return "", "", fmt.Errorf("tipo de D-Bus desconocido %q", sig[0])
 	}
 	return sig[:1], sig[1:], nil
+}
+
+// nextGroup separa el primer tipo de una firma que empieza por una estructura «(…)» o un par de diccionario «{…}».
+func nextGroup(sig string) (string, string, error) {
+	closer := map[byte]byte{'(': ')', '{': '}'}[sig[0]]
+	depth := 0
+	for i := 0; i < len(sig); i++ {
+		switch sig[i] {
+		case '(', '{':
+			depth++
+		case ')', '}':
+			if depth--; depth > 0 {
+				continue
+			}
+			if sig[i] != closer {
+				return "", "", errors.New("firma mal cerrada: " + sig)
+			}
+			return sig[:i+1], sig[i+1:], nil
+		}
+	}
+	return "", "", errors.New("firma sin cerrar: " + sig)
 }
 
 // splitTypes separa una lista de tipos completos («sv» → s, v).
@@ -527,155 +544,201 @@ func sigOf(v any) (string, error) {
 }
 
 func (e *encoder) encode(sig string, v any) error {
-	bad := func() error { return fmt.Errorf("valor %T para el tipo %s de D-Bus", v, sig) }
 	switch sig[0] {
-	case 'y':
-		b, ok := v.(byte)
+	case 'y', 'b', 'i', 'u', 'h', 'x', 't', 'd':
+		n, ok := numberBits(sig[0], v)
 		if !ok {
-			return bad()
+			return badValue(sig, v)
 		}
-		e.b = append(e.b, b)
-	case 'b':
-		b, ok := v.(bool)
+		e.putNumber(sig[0], n)
+	case 's', 'o', 'g':
+		s, ok := textOf(sig[0], v)
 		if !ok {
-			return bad()
+			return badValue(sig, v)
 		}
-		e.align(4)
-		e.b = binary.LittleEndian.AppendUint32(e.b, map[bool]uint32{false: 0, true: 1}[b])
-	case 'i', 'u', 'h':
-		var n uint32
-		switch x := v.(type) {
-		case int32:
-			n = uint32(x)
-		case uint32:
-			n = x
-		default:
-			return bad()
-		}
-		e.align(4)
-		e.b = binary.LittleEndian.AppendUint32(e.b, n)
-	case 'x', 't':
-		var n uint64
-		switch x := v.(type) {
-		case int64:
-			n = uint64(x)
-		case int:
-			n = uint64(x)
-		case uint64:
-			n = x
-		default:
-			return bad()
-		}
-		e.align(8)
-		e.b = binary.LittleEndian.AppendUint64(e.b, n)
-	case 'd':
-		f, ok := v.(float64)
-		if !ok {
-			return bad()
-		}
-		e.align(8)
-		e.b = binary.LittleEndian.AppendUint64(e.b, math.Float64bits(f))
-	case 's', 'o':
-		var s string
-		switch x := v.(type) {
-		case string:
-			s = x
-		case objectPath:
-			s = string(x)
-		default:
-			return bad()
-		}
-		e.align(4)
-		e.b = binary.LittleEndian.AppendUint32(e.b, uint32(len(s)))
-		e.b = append(append(e.b, s...), 0)
-	case 'g':
-		var s string
-		switch x := v.(type) {
-		case string:
-			s = x
-		case signature:
-			s = string(x)
-		default:
-			return bad()
-		}
-		e.b = append(append(append(e.b, byte(len(s))), s...), 0)
+		e.putText(sig[0], s)
 	case 'v':
 		s, err := sigOf(v)
 		if err != nil {
 			return err
 		}
-		e.b = append(append(append(e.b, byte(len(s))), s...), 0)
+		e.putText('g', s)
 		return e.encode(s, v)
 	case '(':
-		fields, ok := v.([]any)
-		if !ok {
-			return bad()
-		}
-		types, err := splitTypes(sig[1 : len(sig)-1])
-		if err != nil {
-			return err
-		}
-		if len(types) != len(fields) {
-			return bad()
-		}
-		e.align(8)
-		for i, t := range types {
-			if err := e.encode(t, fields[i]); err != nil {
-				return err
-			}
-		}
+		return e.structure(sig, v)
 	case 'a':
-		elem := sig[1:]
-		e.align(4)
-		at := len(e.b)
-		e.b = append(e.b, 0, 0, 0, 0)
-		e.align(alignOf(elem[0]))
-		begin := len(e.b)
-		if elem[0] == '{' {
-			kv, err := splitTypes(elem[1 : len(elem)-1])
-			if err != nil || len(kv) != 2 {
-				return fmt.Errorf("diccionario de D-Bus mal escrito: %s", sig)
-			}
-			m, ok := v.(map[string]any)
-			if !ok {
-				return bad()
-			}
-			for _, k := range slices.Sorted(maps.Keys(m)) {
-				e.align(8)
-				if err := e.encode(kv[0], k); err != nil {
-					return err
-				}
-				if err := e.encode(kv[1], m[k]); err != nil {
-					return err
-				}
-			}
-		} else {
-			var items []any
-			switch x := v.(type) {
-			case []any:
-				items = x
-			case []string:
-				for _, s := range x {
-					items = append(items, s)
-				}
-			case []byte:
-				for _, b := range x {
-					items = append(items, b)
-				}
-			default:
-				return bad()
-			}
-			for _, it := range items {
-				if err := e.encode(elem, it); err != nil {
-					return err
-				}
-			}
-		}
-		binary.LittleEndian.PutUint32(e.b[at:], uint32(len(e.b)-begin))
+		return e.array(sig, v)
 	default:
 		return fmt.Errorf("tipo de D-Bus desconocido %q", sig[0])
 	}
 	return nil
+}
+
+// numberSize es lo que ocupa (y a lo que se alinea) cada tipo de número de D-Bus.
+var numberSize = map[byte]int{'y': 1, 'n': 2, 'q': 2, 'b': 4, 'i': 4, 'u': 4, 'h': 4, 'x': 8, 't': 8, 'd': 8}
+
+// badValue es el error de un valor de Go que no vale para ese tipo de D-Bus.
+func badValue(sig string, v any) error {
+	return fmt.Errorf("valor %T para el tipo %s de D-Bus", v, sig)
+}
+
+// numberBits da los bits de un número o booleano, si su tipo de Go vale para el tipo t de D-Bus.
+func numberBits(t byte, v any) (uint64, bool) {
+	switch x := v.(type) {
+	case byte:
+		return uint64(x), t == 'y'
+	case bool:
+		if x {
+			return 1, t == 'b'
+		}
+		return 0, t == 'b'
+	case int32:
+		return uint64(uint32(x)), t == 'i' || t == 'u' || t == 'h'
+	case uint32:
+		return uint64(x), t == 'i' || t == 'u' || t == 'h'
+	case int64:
+		return uint64(x), t == 'x' || t == 't'
+	case int:
+		return uint64(x), t == 'x' || t == 't'
+	case uint64:
+		return x, t == 'x' || t == 't'
+	case float64:
+		return math.Float64bits(x), t == 'd'
+	}
+	return 0, false
+}
+
+// putNumber escribe un número de 1, 4 u 8 bytes, alineado a su tamaño.
+func (e *encoder) putNumber(t byte, n uint64) {
+	size := numberSize[t]
+	e.align(size)
+	switch size {
+	case 1:
+		e.b = append(e.b, byte(n))
+	case 4:
+		e.b = binary.LittleEndian.AppendUint32(e.b, uint32(n))
+	default:
+		e.b = binary.LittleEndian.AppendUint64(e.b, n)
+	}
+}
+
+// textOf da el texto de una cadena, una ruta de objeto o una firma, si su tipo de Go vale para el tipo t de D-Bus.
+func textOf(t byte, v any) (string, bool) {
+	switch x := v.(type) {
+	case string:
+		return x, true
+	case objectPath:
+		return string(x), t != 'g'
+	case signature:
+		return string(x), t == 'g'
+	}
+	return "", false
+}
+
+// putText escribe un texto con su largo delante (un byte en las firmas, cuatro en lo demás) y un 0 al final.
+func (e *encoder) putText(t byte, s string) {
+	if t == 'g' {
+		e.b = append(e.b, byte(len(s)))
+	} else {
+		e.align(4)
+		e.b = binary.LittleEndian.AppendUint32(e.b, uint32(len(s)))
+	}
+	e.b = append(append(e.b, s...), 0)
+}
+
+// structure escribe una estructura «(…)» a partir de sus campos ([]any).
+func (e *encoder) structure(sig string, v any) error {
+	fields, ok := v.([]any)
+	if !ok {
+		return badValue(sig, v)
+	}
+	types, err := splitTypes(sig[1 : len(sig)-1])
+	if err != nil {
+		return err
+	}
+	if len(types) != len(fields) {
+		return badValue(sig, v)
+	}
+	e.align(8)
+	for i, t := range types {
+		if err := e.encode(t, fields[i]); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// array escribe un arreglo «a…»: su largo en bytes y, alineados, sus elementos.
+func (e *encoder) array(sig string, v any) error {
+	elem := sig[1:]
+	e.align(4)
+	at := len(e.b)
+	e.b = append(e.b, 0, 0, 0, 0)
+	e.align(alignOf(elem[0]))
+	begin := len(e.b)
+	var err error
+	if elem[0] == '{' {
+		err = e.dict(sig, elem, v)
+	} else {
+		err = e.list(sig, elem, v)
+	}
+	if err != nil {
+		return err
+	}
+	binary.LittleEndian.PutUint32(e.b[at:], uint32(len(e.b)-begin))
+	return nil
+}
+
+// dict escribe los pares de un diccionario «{kv}», con las claves en orden.
+func (e *encoder) dict(sig, elem string, v any) error {
+	kv, err := splitTypes(elem[1 : len(elem)-1])
+	if err != nil || len(kv) != 2 {
+		return fmt.Errorf("diccionario de D-Bus mal escrito: %s", sig)
+	}
+	m, ok := v.(map[string]any)
+	if !ok {
+		return badValue(sig, v)
+	}
+	for _, k := range slices.Sorted(maps.Keys(m)) {
+		e.align(8)
+		if err := e.encode(kv[0], k); err != nil {
+			return err
+		}
+		if err := e.encode(kv[1], m[k]); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// list escribe los elementos de un arreglo que no es un diccionario: []any, []string o []byte.
+func (e *encoder) list(sig, elem string, v any) error {
+	var items []any
+	switch x := v.(type) {
+	case []any:
+		items = x
+	case []string:
+		items = toAny(x)
+	case []byte:
+		items = toAny(x)
+	default:
+		return badValue(sig, v)
+	}
+	for _, it := range items {
+		if err := e.encode(elem, it); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// toAny pasa una lista de cualquier tipo a []any.
+func toAny[T any](s []T) []any {
+	out := make([]any, len(s))
+	for i, x := range s {
+		out[i] = x
+	}
+	return out
 }
 
 // ── Leer ────────────────────────────────────────────────────────────────────
@@ -718,166 +781,167 @@ func (d *decoder) decode(sig string) (any, error) {
 		return nil, errors.New("mensaje de D-Bus demasiado anidado")
 	}
 	switch sig[0] {
-	case 'y':
-		b, err := d.take(1)
-		if err != nil {
-			return nil, err
-		}
-		return b[0], nil
-	case 'n', 'q':
-		if err := d.align(2); err != nil {
-			return nil, err
-		}
-		b, err := d.take(2)
-		if err != nil {
-			return nil, err
-		}
-		if sig[0] == 'n' {
-			return int32(int16(d.order.Uint16(b))), nil
-		}
-		return uint32(d.order.Uint16(b)), nil
-	case 'b', 'i', 'u', 'h':
-		if err := d.align(4); err != nil {
-			return nil, err
-		}
-		b, err := d.take(4)
-		if err != nil {
-			return nil, err
-		}
-		n := d.order.Uint32(b)
-		switch sig[0] {
-		case 'b':
-			return n != 0, nil
-		case 'i':
-			return int32(n), nil
-		}
-		return n, nil
-	case 'x', 't', 'd':
-		if err := d.align(8); err != nil {
-			return nil, err
-		}
-		b, err := d.take(8)
-		if err != nil {
-			return nil, err
-		}
-		n := d.order.Uint64(b)
-		switch sig[0] {
-		case 'x':
-			return int64(n), nil
-		case 'd':
-			return math.Float64frombits(n), nil
-		}
-		return n, nil
-	case 's', 'o':
-		if err := d.align(4); err != nil {
-			return nil, err
-		}
-		b, err := d.take(4)
-		if err != nil {
-			return nil, err
-		}
-		s, err := d.take(int(d.order.Uint32(b)) + 1)
-		if err != nil {
-			return nil, err
-		}
-		return string(s[:len(s)-1]), nil
-	case 'g':
-		b, err := d.take(1)
-		if err != nil {
-			return nil, err
-		}
-		s, err := d.take(int(b[0]) + 1)
-		if err != nil {
-			return nil, err
-		}
-		return string(s[:len(s)-1]), nil
+	case 'y', 'n', 'q', 'b', 'i', 'u', 'h', 'x', 't', 'd':
+		return d.number(sig[0])
+	case 's', 'o', 'g':
+		return d.text(sig[0])
 	case 'v':
-		s, err := d.decode("g")
-		if err != nil {
-			return nil, err
-		}
-		inner := s.(string)
-		one, rest, err := nextType(inner)
-		if err != nil || rest != "" {
-			return nil, fmt.Errorf("variante de D-Bus con firma %q", inner)
-		}
-		return d.decode(one)
+		return d.variant()
 	case '(':
-		types, err := splitTypes(sig[1 : len(sig)-1])
-		if err != nil {
-			return nil, err
-		}
-		if err := d.align(8); err != nil {
-			return nil, err
-		}
-		out := make([]any, 0, len(types))
-		for _, t := range types {
-			v, err := d.decode(t)
-			if err != nil {
-				return nil, err
-			}
-			out = append(out, v)
-		}
-		return out, nil
+		return d.structure(sig)
 	case 'a':
-		if err := d.align(4); err != nil {
-			return nil, err
-		}
-		b, err := d.take(4)
-		if err != nil {
-			return nil, err
-		}
-		n := int(d.order.Uint32(b))
-		elem := sig[1:]
-		if err := d.align(alignOf(elem[0])); err != nil {
-			return nil, err
-		}
-		end := d.off + n
-		if n > maxMessage || end > len(d.b) {
-			return nil, errShort
-		}
-		if elem[0] == '{' {
-			kv, err := splitTypes(elem[1 : len(elem)-1])
-			if err != nil || len(kv) != 2 {
-				return nil, fmt.Errorf("diccionario de D-Bus con firma %q", elem)
-			}
-			m := map[string]any{}
-			for d.off < end {
-				if err := d.align(8); err != nil {
-					return nil, err
-				}
-				k, err := d.decode(kv[0])
-				if err != nil {
-					return nil, err
-				}
-				v, err := d.decode(kv[1])
-				if err != nil {
-					return nil, err
-				}
-				m[fmt.Sprint(k)] = v
-			}
-			return m, nil
-		}
-		if elem == "s" || elem == "o" {
-			var out []string
-			for d.off < end {
-				v, err := d.decode(elem)
-				if err != nil {
-					return nil, err
-				}
-				out = append(out, v.(string))
-			}
-			return out, nil
-		}
-		var out []any
-		for d.off < end {
-			v, err := d.decode(elem)
-			if err != nil {
-				return nil, err
-			}
-			out = append(out, v)
-		}
-		return out, nil
+		return d.array(sig[1:])
 	}
 	return nil, fmt.Errorf("tipo de D-Bus desconocido %q", sig[0])
+}
+
+// fixed lee n bytes alineados a n (como van los números).
+func (d *decoder) fixed(n int) ([]byte, error) {
+	if err := d.align(n); err != nil {
+		return nil, err
+	}
+	return d.take(n)
+}
+
+// number lee un número o un booleano: byte, int32 («n» e «i»), uint32 («q», «u» y «h»), int64, uint64, float64 o bool.
+func (d *decoder) number(t byte) (any, error) {
+	b, err := d.fixed(numberSize[t])
+	if err != nil {
+		return nil, err
+	}
+	switch t {
+	case 'y':
+		return b[0], nil
+	case 'n':
+		return int32(int16(d.order.Uint16(b))), nil
+	case 'q':
+		return uint32(d.order.Uint16(b)), nil
+	case 'b':
+		return d.order.Uint32(b) != 0, nil
+	case 'i':
+		return int32(d.order.Uint32(b)), nil
+	case 'u', 'h':
+		return d.order.Uint32(b), nil
+	case 'x':
+		return int64(d.order.Uint64(b)), nil
+	case 'd':
+		return math.Float64frombits(d.order.Uint64(b)), nil
+	}
+	return d.order.Uint64(b), nil // «t»
+}
+
+// text lee una cadena, una ruta de objeto o una firma (esta, con el largo en un byte).
+func (d *decoder) text(t byte) (any, error) {
+	size := 4
+	if t == 'g' {
+		size = 1
+	}
+	b, err := d.fixed(size)
+	if err != nil {
+		return nil, err
+	}
+	n := int(b[0])
+	if size == 4 {
+		n = int(d.order.Uint32(b))
+	}
+	s, err := d.take(n + 1) // con el 0 del final
+	if err != nil {
+		return nil, err
+	}
+	return string(s[:len(s)-1]), nil
+}
+
+// variant lee una variante: su firma y su valor.
+func (d *decoder) variant() (any, error) {
+	s, err := d.text('g')
+	if err != nil {
+		return nil, err
+	}
+	inner := s.(string)
+	one, rest, err := nextType(inner)
+	if err != nil || rest != "" {
+		return nil, fmt.Errorf("variante de D-Bus con firma %q", inner)
+	}
+	return d.decode(one)
+}
+
+// structure lee una estructura «(…)» como []any.
+func (d *decoder) structure(sig string) (any, error) {
+	types, err := splitTypes(sig[1 : len(sig)-1])
+	if err != nil {
+		return nil, err
+	}
+	if err := d.align(8); err != nil {
+		return nil, err
+	}
+	out := make([]any, 0, len(types))
+	for _, t := range types {
+		v, err := d.decode(t)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, v)
+	}
+	return out, nil
+}
+
+// array lee un arreglo de elem: los diccionarios como map[string]any, las cadenas y rutas como []string y lo demás
+// como []any.
+func (d *decoder) array(elem string) (any, error) {
+	b, err := d.fixed(4)
+	if err != nil {
+		return nil, err
+	}
+	n := int(d.order.Uint32(b))
+	if err := d.align(alignOf(elem[0])); err != nil {
+		return nil, err
+	}
+	end := d.off + n
+	if n > maxMessage || end > len(d.b) {
+		return nil, errShort
+	}
+	switch {
+	case elem[0] == '{':
+		return d.dict(elem, end)
+	case elem == "s" || elem == "o":
+		return decodeUntil[string](d, elem, end)
+	}
+	return decodeUntil[any](d, elem, end)
+}
+
+// dict lee los pares «{kv}» de un diccionario hasta end. Las claves que no son cadenas se guardan en texto.
+func (d *decoder) dict(elem string, end int) (map[string]any, error) {
+	kv, err := splitTypes(elem[1 : len(elem)-1])
+	if err != nil || len(kv) != 2 {
+		return nil, fmt.Errorf("diccionario de D-Bus con firma %q", elem)
+	}
+	m := map[string]any{}
+	for d.off < end {
+		if err := d.align(8); err != nil {
+			return nil, err
+		}
+		k, err := d.decode(kv[0])
+		if err != nil {
+			return nil, err
+		}
+		v, err := d.decode(kv[1])
+		if err != nil {
+			return nil, err
+		}
+		m[fmt.Sprint(k)] = v
+	}
+	return m, nil
+}
+
+// decodeUntil lee elementos de un tipo hasta end.
+func decodeUntil[T any](d *decoder, elem string, end int) ([]T, error) {
+	var out []T
+	for d.off < end {
+		v, err := d.decode(elem)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, v.(T))
+	}
+	return out, nil
 }

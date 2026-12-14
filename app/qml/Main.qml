@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
 // Ventana principal: cabecera con acciones, barra lateral, páginas y barra de estado.
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -256,10 +258,12 @@ ApplicationWindow {
                 Repeater {
                     model: videoDialog.videos.slice(0, 5)
                     Texto {
-                        text: "• " + modelData.name + "  —  " + modelData.width + "×" + modelData.height
-                              + " · " + Math.round(modelData.fps) + " fps · " + (modelData.codecName || modelData.codec)
-                              + (modelData.bits > 8 ? " " + modelData.bits + " bits" : "")
-                              + (modelData.suits === false ? "  ✗ tu gráfica no lo decodifica" : "")
+                        id: videoLine
+                        required property var modelData
+                        text: "• " + videoLine.modelData.name + "  —  " + videoLine.modelData.width + "×" + videoLine.modelData.height
+                              + " · " + Math.round(videoLine.modelData.fps) + " fps · " + (videoLine.modelData.codecName || videoLine.modelData.codec)
+                              + (videoLine.modelData.bits > 8 ? " " + videoLine.modelData.bits + " bits" : "")
+                              + (videoLine.modelData.suits === false ? "  ✗ tu gráfica no lo decodifica" : "")
                     }
                 }
                 Label {
@@ -308,10 +312,12 @@ ApplicationWindow {
                 Repeater {
                     model: videoDialog.formats
                     Opcion {
-                        checked: videoDialog.codec === modelData.id
-                        onToggled: if (checked) videoDialog.codec = modelData.id
-                        text: "<b>" + modelData.name + "</b>" + (modelData.recommended ? " (recomendado)" : "")
-                              + " — " + modelData.detail + (modelData.hw ? "; tu gráfica lo decodifica" : "")
+                        id: codecOption
+                        required property var modelData
+                        checked: videoDialog.codec === codecOption.modelData.id
+                        onToggled: if (checked) videoDialog.codec = codecOption.modelData.id
+                        text: "<b>" + codecOption.modelData.name + "</b>" + (codecOption.modelData.recommended ? " (recomendado)" : "")
+                              + " — " + codecOption.modelData.detail + (codecOption.modelData.hw ? "; tu gráfica lo decodifica" : "")
                     }
                 }
             }
@@ -400,7 +406,7 @@ ApplicationWindow {
             currentIndex: win.pageIndex
             Repeater {
                 model: win.pages
-                TabButton { text: modelData.text; icon.source: win.iconUrl(modelData.icon); onClicked: win.pageIndex = index }
+                TabButton { id: pageTab; required property var modelData; required property int index; text: modelData.text; icon.source: win.iconUrl(modelData.icon); onClicked: win.pageIndex = index }
             }
         }
 
@@ -444,8 +450,8 @@ ApplicationWindow {
                         Texto { text: "WLSelector"; size: 1.2; font.weight: Font.Bold; wrapMode: Text.NoWrap }
                         Texto {
                             text: Bridge.portable ? "portable" : (Bridge.loaded ? Bridge.wallpapers.length + " fondos" : "")
-                            size: 0.85
-                            opacity: 0.6
+                            size: 0.9
+                            opacity: 0.72
                             wrapMode: Text.NoWrap
                         }
                     }
@@ -453,11 +459,14 @@ ApplicationWindow {
                 Repeater {
                     model: win.pages
                     ItemDelegate {
+                        id: pageItem
+                        required property var modelData
+                        required property int index
                         Layout.fillWidth: true
-                        text: modelData.text
-                        icon.source: win.iconUrl(modelData.icon)
-                        highlighted: win.pageIndex === index
-                        onClicked: win.pageIndex = index
+                        text: pageItem.modelData.text
+                        icon.source: win.iconUrl(pageItem.modelData.icon)
+                        highlighted: win.pageIndex === pageItem.index
+                        onClicked: win.pageIndex = pageItem.index
                     }
                 }
                 Item { Layout.fillHeight: true }
@@ -478,6 +487,17 @@ ApplicationWindow {
             Layout.fillWidth: true
             Layout.fillHeight: true
             spacing: 0
+
+            // Lo primero que se ve: los pasos para usar Wallpaper Engine (iniciar sesión en Steam e instalarlo), hasta
+            // que estén hechos o el usuario lo oculte («No uso Wallpaper Engine»).
+            TarjetaSteam {
+                id: steamBanner
+                closable: true
+                visible: !Bridge.steamHidden && step !== "ready" && win.pageIndex !== 2   // Ajustes ya la tiene en su sección
+                Layout.leftMargin: win.narrow ? 10 : 24
+                Layout.rightMargin: win.narrow ? 10 : 20
+                Layout.topMargin: win.narrow ? 8 : 14
+            }
 
             // Cabecera de la página: su título y sus acciones.
             RowLayout {
@@ -501,7 +521,7 @@ ApplicationWindow {
                         text: win.pageIndex === 0 && Bridge.loaded
                               ? Bridge.wallpapers.length + " fondos · doble clic o «Aplicar» para ponerlo de fondo"
                               : win.pages[win.pageIndex].hint
-                        opacity: 0.6
+                        opacity: 0.72
                         size: 0.9
                         wrapMode: Text.NoWrap
                         elide: Text.ElideRight
@@ -691,7 +711,7 @@ ApplicationWindow {
             }
             Texto {                                  // los mensajes largos (errores) ocupan hasta tres líneas
                 visible: text !== ""
-                text: win.statusText
+                text: (win.statusIsError && win.statusText !== "" ? "⚠ " : "") + win.statusText   // no solo el color dice que es un error
                 Layout.horizontalStretchFactor: 3
                 color: win.statusIsError ? "#e0575e" : win.palette.windowText
                 horizontalAlignment: win.narrow ? Text.AlignLeft : Text.AlignRight

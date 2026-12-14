@@ -10,6 +10,7 @@ import (
 
 	"github.com/LostXXI/wlselector/internal/sys"
 	"github.com/LostXXI/wlselector/internal/wlr"
+	"github.com/LostXXI/wlselector/internal/xvideo"
 	"github.com/LostXXI/wlselector/internal/xwin"
 )
 
@@ -38,39 +39,12 @@ func ourIcons() (out []int) {
 // SetDesktopIcons activa o desactiva los iconos de WLSelector (ahora y al iniciar sesión).
 func SetDesktopIcons(on bool, gui string) (string, error) {
 	b, c := New(""), conf()
-	if on {
-		if b.name == "x11" && sys.FirstRunning("i3", "bspwm", "herbstluftwm", "dwm", "awesome", "xmonad", "qtile", "spectrwm") != "" {
-			return "", errors.New(tilingText)
-		}
-		if !xwin.Composited() {
-			return "", errors.New("para ver los iconos encima del vídeo hace falta un compositor. En XFCE se activa en «Ajustes del gestor de ventanas " +
-				"(retoques)» → Compositor; en los demás, instala y arranca picom")
-		}
-		if err := c.Set("gui", gui); err != nil {
-			return "", err
-		}
-		if err := c.Set(iconsOn, "true"); err != nil {
-			return "", err
-		}
-	} else if err := c.Remove(iconsOn); err != nil {
+	if err := saveIconsSetting(b, c, on, gui); err != nil {
 		return "", err
 	}
-
 	switch {
 	case b.name == "xfce":
-		if on {
-			if _, ok := c.Get(iconsPrev); !ok {
-				prev := xfconf("-c", xfceChannel, "-p", xfceStyle)
-				if len(prev) != 1 {
-					prev = "2" // archivos y lanzadores, lo normal
-				}
-				c.Set(iconsPrev, prev)
-			}
-			sys.OK("xfconf-query", "-c", xfceChannel, "-p", xfceStyle, "-n", "-t", "int", "-s", "0")
-		} else if prev, ok := c.Get(iconsPrev); ok {
-			sys.OK("xfconf-query", "-c", xfceChannel, "-p", xfceStyle, "-n", "-t", "int", "-s", prev)
-			c.Remove(iconsPrev)
-		}
+		xfceIcons(c, on)
 	case b.name == "lxqt" || wlr.PcmanfmDesktop() || wlr.DesktopIconsEnabled():
 		// Como en Wayland: se sustituye el escritorio de pcmanfm-qt, también en el inicio de sesión.
 		msg, err := wlr.SetDesktopIcons(on, gui)
@@ -93,4 +67,42 @@ func SetDesktopIcons(on bool, gui string) (string, error) {
 		}
 	}
 	return "Iconos del escritorio de WLSelector activados (encima del fondo animado)", nil
+}
+
+// saveIconsSetting guarda si los iconos de WLSelector están activados. Al activarlos comprueba antes que se puedan ver:
+// hace falta un compositor y no valen los gestores de ventanas en mosaico.
+func saveIconsSetting(b Backend, c xvideo.Conf, on bool, gui string) error {
+	if !on {
+		return c.Remove(iconsOn)
+	}
+	if b.name == "x11" && sys.FirstRunning("i3", "bspwm", "herbstluftwm", "dwm", "awesome", "xmonad", "qtile", "spectrwm") != "" {
+		return errors.New(tilingText)
+	}
+	if !xwin.Composited() {
+		return errors.New("para ver los iconos encima del vídeo hace falta un compositor. En XFCE se activa en «Ajustes del gestor de ventanas " +
+			"(retoques)» → Compositor; en los demás, instala y arranca picom")
+	}
+	if err := c.Set("gui", gui); err != nil {
+		return err
+	}
+	return c.Set(iconsOn, "true")
+}
+
+// xfceIcons quita los iconos de xfdesktop mientras se usan los de WLSelector, y devuelve los que había al desactivarlos.
+func xfceIcons(c xvideo.Conf, on bool) {
+	if !on {
+		if prev, ok := c.Get(iconsPrev); ok {
+			sys.OK("xfconf-query", "-c", xfceChannel, "-p", xfceStyle, "-n", "-t", "int", "-s", prev)
+			c.Remove(iconsPrev)
+		}
+		return
+	}
+	if _, ok := c.Get(iconsPrev); !ok {
+		prev := xfconf("-c", xfceChannel, "-p", xfceStyle)
+		if len(prev) != 1 {
+			prev = "2" // archivos y lanzadores, lo normal
+		}
+		c.Set(iconsPrev, prev)
+	}
+	sys.OK("xfconf-query", "-c", xfceChannel, "-p", xfceStyle, "-n", "-t", "int", "-s", "0")
 }

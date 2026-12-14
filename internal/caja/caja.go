@@ -96,7 +96,7 @@ func breakable(s string) string {
 	for i := 0; i < len(s); i++ {
 		b.WriteByte(s[i])
 		if s[i] == '_' || s[i] == '-' || s[i] == '.' && (!digit(i+1) || digit(i+2) && digit(i+3)) {
-			b.WriteString("​")
+			b.WriteString("\u200b") // espacio de ancho cero: deja cortar ahí
 		}
 	}
 	return b.String()
@@ -229,6 +229,21 @@ func setting(name, key, def string) string {
 	return take(gVariantPrint(v, 0))
 }
 
+// placeLimit es cuántas líneas de nombre usa Caja al colocar los iconos: ["3"] o ["2", "small:1", …], y al colocar usa
+// el del zoom estándar (get_text_ellipsis_limit_for_zoom). Si no dice nada, 3.
+func placeLimit(limits []string) int {
+	n := 3
+	for _, prefix := range []string{"", "standard:"} {
+		for _, l := range limits {
+			v, ok := strings.CutPrefix(l, prefix)
+			if k, err := strconv.Atoi(v); ok && err == nil {
+				n = k
+			}
+		}
+	}
+	return n
+}
+
 // Load lee los ajustes; si falta alguno, vale el predeterminado de MATE.
 func Load() Settings {
 	on := func(schema, key string, def bool) bool {
@@ -254,23 +269,11 @@ func Load() Settings {
 	if s.Limit, _ = strconv.Atoi(setting(desktop, "text-ellipsis-limit", "3")); s.Limit < 0 {
 		s.Limit = 0
 	}
-	for zoom, size := range map[string]int{"smallest": 16, "smaller": 24, "small": 32, "large": 72, "larger": 96, "largest": 192} {
-		if setting(view, "default-zoom-level", "standard") == zoom {
-			s.IconSize = size
-		}
+	zoom := setting(view, "default-zoom-level", "standard")
+	if size, ok := map[string]int{"smallest": 16, "smaller": 24, "small": 32, "large": 72, "larger": 96, "largest": 192}[zoom]; ok {
+		s.IconSize = size
 	}
-	// ["3"] o ["2", "small:1", …]: al colocar usa el del zoom estándar (get_text_ellipsis_limit_for_zoom).
-	s.PlaceLimit = 3
-	limits := strings.Split(setting(view, "text-ellipsis-limit", "3"), "\n")
-	for _, prefix := range []string{"", "standard:"} {
-		for _, l := range limits {
-			if v, ok := strings.CutPrefix(l, prefix); ok {
-				if n, err := strconv.Atoi(v); err == nil {
-					s.PlaceLimit = n
-				}
-			}
-		}
-	}
+	s.PlaceLimit = placeLimit(strings.Split(setting(view, "text-ellipsis-limit", "3"), "\n"))
 	if s.Dpi = xsettingsDpi(); s.Dpi <= 0 {
 		s.Dpi, _ = strconv.ParseFloat(setting(font, "dpi", "0"), 64)
 	}

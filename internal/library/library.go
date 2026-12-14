@@ -548,77 +548,93 @@ func (l *Library) adoptOldFolders() error {
 	if _, done, err := l.State(key); done || err != nil {
 		return err
 	}
-	type row struct {
-		path    string
-		addedAt int64
-	}
-	var rows []row
-	r, err := l.db.Query("SELECT path, added_at FROM wallpapers")
+	rows, err := l.importedAt()
 	if err != nil {
-		return dbErr(err)
-	}
-	for r.Next() {
-		var x row
-		if err := r.Scan(&x.path, &x.addedAt); err != nil {
-			r.Close()
-			return dbErr(err)
-		}
-		rows = append(rows, x)
-	}
-	if err := r.Err(); err != nil {
-		return dbErr(err)
+		return err
 	}
 	ignored, err := column(l.db, "SELECT path FROM ignored")
 	if err != nil {
 		return dbErr(err)
 	}
 	known := set(ignored)
-	for _, x := range rows {
-		known[x.path] = true
+	for path := range rows {
+		known[path] = true
 	}
-	ignore := func(p string) error {
-		known[p] = true
-		_, err := l.changed("INSERT OR IGNORE INTO ignored (path) VALUES (?1)", p)
+	if err := l.ignoreOptimizedSources(rows, known); err != nil {
 		return err
-	}
-	// Originales de copias optimizadas que están en la biblioteca → ignorados.
-	for _, x := range rows {
-		stem := optimizedSourceStem(x.path)
-		if stem == "" {
-			continue
-		}
-		dir := filepath.Dir(x.path)
-		ents, _ := os.ReadDir(dir)
-		for _, e := range ents {
-			q := filepath.Join(dir, e.Name())
-			if backend.Stem(q) == stem && backend.KindOf(q) == backend.Video && !known[q] {
-				if err := ignore(q); err != nil {
-					return err
-				}
-			}
-		}
 	}
 	// Carpeta → momento de la última importación de algo de ella.
 	parents := map[string]int64{}
-	for _, x := range rows {
-		d := filepath.Dir(x.path)
-		parents[d] = max(parents[d], x.addedAt)
+	for path, at := range rows {
+		d := filepath.Dir(path)
+		parents[d] = max(parents[d], at)
 	}
 	for dir, importedAt := range parents {
-		adopt := true
-		for _, f := range collectFiles(dir, &ImportReport{}) {
-			if kindOf(f) != "" && !known[f] && changedAt(f) <= importedAt {
-				adopt = false
-				break
-			}
+		if !fullyImported(dir, importedAt, known) {
+			continue
 		}
-		if adopt {
-			if _, err := l.changed("INSERT OR IGNORE INTO folders (path) VALUES (?1)", dir); err != nil {
+		if _, err := l.changed("INSERT OR IGNORE INTO folders (path) VALUES (?1)", dir); err != nil {
+			return err
+		}
+	}
+	return l.SetState(key, "1")
+}
+
+// importedAt da cada fondo de la biblioteca con el momento en que se añadió.
+func (l *Library) importedAt() (map[string]int64, error) {
+	r, err := l.db.Query("SELECT path, added_at FROM wallpapers")
+	if err != nil {
+		return nil, dbErr(err)
+	}
+	defer r.Close()
+	rows := map[string]int64{}
+	for r.Next() {
+		var path string
+		var at int64
+		if err := r.Scan(&path, &at); err != nil {
+			return nil, dbErr(err)
+		}
+		rows[path] = at
+	}
+	if err := r.Err(); err != nil {
+		return nil, dbErr(err)
+	}
+	return rows, nil
+}
+
+// ignoreOptimizedSources marca como ignorados los originales de las copias optimizadas que están en la biblioteca, para
+// que no aparezcan dos veces al adoptar su carpeta.
+func (l *Library) ignoreOptimizedSources(rows map[string]int64, known map[string]bool) error {
+	for path := range rows {
+		stem := optimizedSourceStem(path)
+		if stem == "" {
+			continue
+		}
+		dir := filepath.Dir(path)
+		ents, _ := os.ReadDir(dir)
+		for _, e := range ents {
+			q := filepath.Join(dir, e.Name())
+			if backend.Stem(q) != stem || backend.KindOf(q) != backend.Video || known[q] {
+				continue
+			}
+			known[q] = true
+			if _, err := l.changed("INSERT OR IGNORE INTO ignored (path) VALUES (?1)", q); err != nil {
 				return err
 			}
 		}
 	}
-	return l.SetState(key, "1")
+	return nil
+}
+
+// fullyImported dice si todo lo que hay en una carpeta, salvo lo que cambió después de importarla, está ya en la
+// biblioteca (o ignorado): entonces el usuario la importó entera y se puede vigilar.
+func fullyImported(dir string, importedAt int64, known map[string]bool) bool {
+	for _, f := range collectFiles(dir, &ImportReport{}) {
+		if kindOf(f) != "" && !known[f] && changedAt(f) <= importedAt {
+			return false
+		}
+	}
+	return true
 }
 
 // changedAt es el momento (ctime) en que el archivo llegó a su sitio; al copiar o mover se conserva la fecha de

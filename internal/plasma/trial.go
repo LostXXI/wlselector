@@ -69,60 +69,61 @@ func (b *Backend) snapshot() ([]desktopSnapshot, error) {
 	// cambie la prueba (el sonido, por ejemplo) también vuelve a como estaba.
 	for i := range snap {
 		for plugin, cfg := range snap[i].Groups {
-			if cfg == nil {
-				cfg = map[string]string{}
-				snap[i].Groups[plugin] = cfg
-			}
-			for k, v := range pluginDefaults(plugin) {
-				if _, ok := cfg[k]; !ok {
-					cfg[k] = v
-				}
-			}
+			snap[i].Groups[plugin] = withDefaults(cfg, pluginDefaults(plugin))
 		}
 	}
 	return snap, nil
 }
 
+// withDefaults añade a cfg (que puede ser nil) los valores de defaults que no tiene.
+func withDefaults(cfg, defaults map[string]string) map[string]string {
+	if cfg == nil {
+		cfg = map[string]string{}
+	}
+	for k, v := range defaults {
+		if _, ok := cfg[k]; !ok {
+			cfg[k] = v
+		}
+	}
+	return cfg
+}
+
 // pluginDefaults son los valores predeterminados de la configuración de un plugin de fondo (su contents/config/main.xml),
 // sin los que se calculan con código.
 func pluginDefaults(plugin string) map[string]string {
-	dirs := []string{sys.DataHome()}
-	for _, d := range strings.Split(os.Getenv("XDG_DATA_DIRS"), ":") {
-		if d != "" {
-			dirs = append(dirs, d)
+	for _, d := range dataDirs() {
+		if data, err := os.ReadFile(filepath.Join(d, "plasma/wallpapers", plugin, "contents/config/main.xml")); err == nil {
+			return kcfgDefaults(data)
 		}
-	}
-	dirs = append(dirs, systemDataDirs...)
-	for _, d := range dirs {
-		data, err := os.ReadFile(filepath.Join(d, "plasma/wallpapers", plugin, "contents/config/main.xml"))
-		if err != nil {
-			continue
-		}
-		var kcfg struct {
-			Groups []struct {
-				Entries []struct {
-					Name    string `xml:"name,attr"`
-					Default *struct {
-						Code  string `xml:"code,attr"`
-						Value string `xml:",chardata"`
-					} `xml:"default"`
-				} `xml:"entry"`
-			} `xml:"group"`
-		}
-		if xml.Unmarshal(data, &kcfg) != nil {
-			return nil
-		}
-		out := map[string]string{}
-		for _, g := range kcfg.Groups {
-			for _, e := range g.Entries {
-				if e.Default != nil && e.Default.Code != "true" && e.Name != "" {
-					out[e.Name] = strings.TrimSpace(e.Default.Value)
-				}
-			}
-		}
-		return out
 	}
 	return nil
+}
+
+// kcfgDefaults lee los valores predeterminados de un main.xml de KConfig (sin los que son código), o nil si está roto.
+func kcfgDefaults(data []byte) map[string]string {
+	var kcfg struct {
+		Groups []struct {
+			Entries []struct {
+				Name    string `xml:"name,attr"`
+				Default *struct {
+					Code  string `xml:"code,attr"`
+					Value string `xml:",chardata"`
+				} `xml:"default"`
+			} `xml:"entry"`
+		} `xml:"group"`
+	}
+	if xml.Unmarshal(data, &kcfg) != nil {
+		return nil
+	}
+	out := map[string]string{}
+	for _, g := range kcfg.Groups {
+		for _, e := range g.Entries {
+			if e.Default != nil && e.Default.Code != "true" && e.Name != "" {
+				out[e.Name] = strings.TrimSpace(e.Default.Value)
+			}
+		}
+	}
+	return out
 }
 
 // restoreJS vuelve a poner en cada escritorio (por su id) la configuración de esos plugins y, al final, su plugin. Dice

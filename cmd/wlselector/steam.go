@@ -231,32 +231,8 @@ func steamLinkInfo(id string) (map[string]any, error) {
 	if it.Adult && !steam.AdultAllowed() {
 		thumbnail = "" // la vista previa de un fondo para adultos tampoco se enseña si no se aceptó
 	}
-	formats := []format{}
 	local := steam.LocalDir(it.ID)
-	var missing []string
-	if it.Compatible {
-		size := it.Size
-		f := format{ID: "steam", Width: it.Width, Height: it.Height, Ext: "mp4", Codec: "Steam Workshop", Size: &size}
-		if it.Type == "scene" {
-			// la escena se dibuja a la resolución que se elija; sin la etiqueta de resolución, 1080p
-			if f.Height <= 0 || f.Width <= 0 {
-				f.Width, f.Height = 1920, 1080
-			}
-			f.Codec, f.Ext, f.Scene = "Escena", "", true
-			if local != "" {
-				if sc, err := scene.Load(local, steam.EngineAssets()); err == nil {
-					missing = sc.Missing
-					sc.Close()
-				}
-			}
-			formats = []format{f} // se guarda la escena: se dibuja al ponerla, al tamaño de la pantalla
-		} else {
-			formats = addConversions([]format{f})
-		}
-	}
-	if missing == nil {
-		missing = []string{}
-	}
+	formats, missing := steamFormats(&it, local)
 	return map[string]any{
 		"title": it.Title, "thumbnail": thumbnail, "webpage_url": "https://steamcommunity.com/sharedfiles/filedetails/?id=" + it.ID,
 		"preview": "", "preview_codec": "", "image": false, "formats": roundFps(formats),
@@ -267,6 +243,34 @@ func steamLinkInfo(id string) (map[string]any, error) {
 			// escenas: si falta Wallpaper Engine (sus shaders) y qué piezas no se verán (solo si ya está en el equipo)
 			"needsEngine": it.Type == "scene" && steam.EngineAssets() == "", "missing": missing},
 	}, nil
+}
+
+// steamFormats son los formatos en que se puede guardar un fondo del Workshop (ninguno si no es compatible) y, si es una
+// escena que ya está en el equipo, las piezas que no se verán. local: su carpeta descargada, o "".
+func steamFormats(it *steam.Item, local string) (formats []format, missing []string) {
+	missing = []string{}
+	if !it.Compatible {
+		return []format{}, missing
+	}
+	size := it.Size
+	f := format{ID: "steam", Width: it.Width, Height: it.Height, Ext: "mp4", Codec: "Steam Workshop", Size: &size}
+	if it.Type != "scene" {
+		return addConversions([]format{f}), missing
+	}
+	// La escena se guarda tal cual y se dibuja al ponerla, a la resolución que se elija; sin la etiqueta de resolución,
+	// 1080p.
+	if f.Height <= 0 || f.Width <= 0 {
+		f.Width, f.Height = 1920, 1080
+	}
+	f.Codec, f.Ext, f.Scene = "Escena", "", true
+	if local == "" {
+		return []format{f}, missing
+	}
+	if sc, err := scene.Load(local, steam.EngineAssets()); err == nil {
+		missing = append(missing, sc.Missing...)
+		sc.Close()
+	}
+	return []format{f}, missing
 }
 
 // withSteam baja el fondo con SteamCMD y deja su vídeo en tmpDir; si es una escena, la dibuja y graba en un vídeo en

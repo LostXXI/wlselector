@@ -31,9 +31,9 @@ T.CheckBox {
             anchors.fill: parent
             visible: parent.on
             property color ink: control.palette.highlightedText
-            property int state: control.checkState
+            property int drawn: control.checkState     // el estado que hay dibujado
             onInkChanged: requestPaint()
-            onStateChanged: requestPaint()
+            onDrawnChanged: requestPaint()
             onPaint: {
                 const g = getContext("2d")
                 g.reset()
@@ -42,7 +42,7 @@ T.CheckBox {
                 g.lineCap = "round"
                 g.lineJoin = "round"
                 g.beginPath()
-                if (state === Qt.PartiallyChecked) {
+                if (drawn === Qt.PartiallyChecked) {
                     g.moveTo(width * 0.28, height / 2); g.lineTo(width * 0.72, height / 2)
                 } else {
                     g.moveTo(width * 0.27, height * 0.52); g.lineTo(width * 0.44, height * 0.69); g.lineTo(width * 0.74, height * 0.33)

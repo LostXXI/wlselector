@@ -13,6 +13,7 @@ import (
 	"image"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -219,6 +220,22 @@ func (m *Model) valid(row int) bool { return row >= 0 && row < len(m.items) }
 
 func trashDir() string { return filepath.Join(sys.DataHome(), "Trash") }
 
+// route avisa de un cambio vigilado: en la papelera, en la carpeta del escritorio o en un archivo de ajustes.
+func (m *Model) route(e fsnotify.Event, trash string, settingsFiles []string, settings, trashed func()) {
+	switch dir := filepath.Dir(e.Name); {
+	case dir == trash:
+		trashed()
+	case dir == m.folder:
+		// Escribir dentro de un archivo no cambia el escritorio (y una descarga larga no pararía de avisar), salvo en un
+		// lanzador, que puede cambiar de nombre o de icono.
+		if e.Op != fsnotify.Write || strings.HasSuffix(e.Name, ".desktop") {
+			m.reload()
+		}
+	case e.Op != fsnotify.Chmod && slices.Contains(settingsFiles, e.Name):
+		settings()
+	}
+}
+
 func (m *Model) watch() {
 	w, err := fsnotify.NewWatcher()
 	if err != nil {
@@ -237,22 +254,7 @@ func (m *Model) watch() {
 	trashed := debounce(100*time.Millisecond, m.f.trashChanged)
 	go func() {
 		for e := range w.Events {
-			switch dir := filepath.Dir(e.Name); {
-			case dir == trash:
-				trashed()
-			case dir == m.folder:
-				// Escribir dentro de un archivo no cambia el escritorio (y una descarga larga no pararía de avisar), salvo en un
-				// lanzador, que puede cambiar de nombre o de icono.
-				if e.Op != fsnotify.Write || strings.HasSuffix(e.Name, ".desktop") {
-					m.reload()
-				}
-			default:
-				for _, f := range extra {
-					if e.Name == f && e.Op != fsnotify.Chmod {
-						settings()
-					}
-				}
-			}
+			m.route(e, trash, extra, settings, trashed)
 		}
 	}()
 	go func() {

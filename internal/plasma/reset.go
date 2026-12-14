@@ -79,31 +79,8 @@ func defaultImage() string {
 			theme = v
 		}
 	}
-	dirs := []string{sys.DataHome()}
-	for _, d := range strings.Split(os.Getenv("XDG_DATA_DIRS"), ":") {
-		if d != "" {
-			dirs = append(dirs, d)
-		}
-	}
-	dirs = append(dirs, systemDataDirs...)
-	name := "Next"
-	// El primer tema que se encuentra es el que usa Plasma (el del usuario antes que el del sistema).
-	for _, d := range dirs {
-		text, err := os.ReadFile(filepath.Join(d, "plasma/look-and-feel", theme, "contents/defaults"))
-		if err != nil {
-			continue
-		}
-		inGroup := false
-		for _, l := range sys.Lines(string(text)) {
-			l = strings.TrimSpace(l)
-			if strings.HasPrefix(l, "[") {
-				inGroup = l == "[Wallpaper]"
-			} else if v, ok := strings.CutPrefix(l, "Image="); ok && inGroup && v != "" {
-				name = v
-			}
-		}
-		break
-	}
+	dirs := dataDirs()
+	name := themeWallpaper(dirs, theme)
 	if filepath.IsAbs(name) && sys.Exists(name) {
 		return name
 	}
@@ -113,4 +90,39 @@ func defaultImage() string {
 		}
 	}
 	return ""
+}
+
+// dataDirs son las carpetas de datos donde Plasma busca, de la del usuario a las del sistema.
+func dataDirs() []string {
+	dirs := []string{sys.DataHome()}
+	for _, d := range strings.Split(os.Getenv("XDG_DATA_DIRS"), ":") {
+		if d != "" {
+			dirs = append(dirs, d)
+		}
+	}
+	return append(dirs, systemDataDirs...)
+}
+
+// themeWallpaper es el fondo que trae un tema global de Plasma (su Image= del grupo [Wallpaper]), o «Next». El primer tema
+// que se encuentra es el que usa Plasma (el del usuario antes que el del sistema).
+func themeWallpaper(dirs []string, theme string) string {
+	for _, d := range dirs {
+		text, err := os.ReadFile(filepath.Join(d, "plasma/look-and-feel", theme, "contents/defaults"))
+		if err != nil {
+			continue
+		}
+		name, inGroup := "Next", false
+		for _, l := range sys.Lines(string(text)) {
+			l = strings.TrimSpace(l)
+			if strings.HasPrefix(l, "[") {
+				inGroup = l == "[Wallpaper]"
+				continue
+			}
+			if v, ok := strings.CutPrefix(l, "Image="); ok && inGroup && v != "" {
+				name = v
+			}
+		}
+		return name
+	}
+	return "Next"
 }

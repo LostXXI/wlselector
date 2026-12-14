@@ -134,82 +134,96 @@ func tokenizeGLSL(src string) []glTok {
 	lineStart := true
 	for i := 0; i < len(src); {
 		c := src[i]
+		var end int
+		var kind byte
 		switch {
-		case lineStart && (c == ' ' || c == '\t') && strings.HasPrefix(strings.TrimLeft(src[i:], " \t"), "#"):
-			fallthrough
-		case lineStart && c == '#':
-			j := i
-			for j < len(src) && src[j] != '\n' {
-				if src[j] == '\\' && j+1 < len(src) && src[j+1] == '\n' {
-					j += 2
-					continue
-				}
-				j++
-			}
-			toks = append(toks, glTok{src[i:j], '#'})
-			i = j
-			continue
+		case lineStart && strings.HasPrefix(strings.TrimLeft(src[i:], " \t"), "#"):
+			end, kind = directiveEnd(src, i), '#'
 		case c == '\n':
-			toks = append(toks, glTok{"\n", ' '})
-			i++
-			lineStart = true
-			continue
+			end, kind = i+1, ' '
 		case c == ' ' || c == '\t' || c == '\r':
-			j := i
-			for j < len(src) && (src[j] == ' ' || src[j] == '\t' || src[j] == '\r') {
-				j++
-			}
-			toks = append(toks, glTok{src[i:j], ' '})
-			i = j
-			continue
+			end, kind = spanEnd(src, i, func(b byte) bool { return b == ' ' || b == '\t' || b == '\r' }), ' '
 		case strings.HasPrefix(src[i:], "//"):
-			j := strings.IndexByte(src[i:], '\n')
-			if j < 0 {
-				j = len(src) - i
-			}
-			toks = append(toks, glTok{src[i : i+j], ' '})
-			i += j
-			continue
+			end, kind = lineEnd(src, i), ' '
 		case strings.HasPrefix(src[i:], "/*"):
-			j := strings.Index(src[i+2:], "*/")
-			if j < 0 {
-				j = len(src) - i - 2
-			}
-			toks = append(toks, glTok{src[i : i+j+4], ' '})
-			i += j + 4
-			if i > len(src) {
-				i = len(src)
-			}
-			continue
+			end, kind = blockCommentEnd(src, i), ' '
 		case isIdentStart(c):
-			j := i
-			for j < len(src) && (isIdentStart(src[j]) || src[j] >= '0' && src[j] <= '9') {
-				j++
-			}
-			toks = append(toks, glTok{src[i:j], 'i'})
-			i = j
-		case c >= '0' && c <= '9' || c == '.' && i+1 < len(src) && src[i+1] >= '0' && src[i+1] <= '9':
-			j := i
-			for j < len(src) && (src[j] >= '0' && src[j] <= '9' || src[j] == '.' || isIdentStart(src[j]) ||
-				(src[j] == '-' || src[j] == '+') && (src[j-1] == 'e' || src[j-1] == 'E')) {
-				j++
-			}
-			toks = append(toks, glTok{src[i:j], 'n'})
-			i = j
+			end, kind = spanEnd(src, i, func(b byte) bool { return isIdentStart(b) || isDigit(b) }), 'i'
+		case isDigit(c) || c == '.' && i+1 < len(src) && isDigit(src[i+1]):
+			end, kind = numberEnd(src, i), 'n'
 		default:
-			n := 1
-			for _, op := range []string{"<<=", ">>=", "==", "!=", "<=", ">=", "&&", "||", "^^", "++", "--", "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", "<<", ">>"} {
-				if strings.HasPrefix(src[i:], op) {
-					n = len(op)
-					break
-				}
-			}
-			toks = append(toks, glTok{src[i : i+n], 'p'})
-			i += n
+			end, kind = i+operatorLen(src[i:]), 'p'
 		}
-		lineStart = false
+		toks = append(toks, glTok{src[i:end], kind})
+		// Una línea empieza tras un salto. Los espacios, los comentarios y las directivas no cuentan como su comienzo.
+		switch {
+		case c == '\n':
+			lineStart = true
+		case kind != ' ' && kind != '#':
+			lineStart = false
+		}
+		i = end
 	}
 	return toks
+}
+
+func isDigit(c byte) bool { return c >= '0' && c <= '9' }
+
+// spanEnd da dónde acaba la racha de caracteres que cumplen in, empezando en src[i].
+func spanEnd(src string, i int, in func(byte) bool) int {
+	for i < len(src) && in(src[i]) {
+		i++
+	}
+	return i
+}
+
+// lineEnd da dónde acaba la línea que empieza en src[i] (sin el salto).
+func lineEnd(src string, i int) int {
+	if j := strings.IndexByte(src[i:], '\n'); j >= 0 {
+		return i + j
+	}
+	return len(src)
+}
+
+// directiveEnd da dónde acaba una directiva del preprocesador: al final de la línea, salvo que siga con «\».
+func directiveEnd(src string, i int) int {
+	for i < len(src) && src[i] != '\n' {
+		if src[i] == '\\' && i+1 < len(src) && src[i+1] == '\n' {
+			i += 2
+			continue
+		}
+		i++
+	}
+	return i
+}
+
+// blockCommentEnd da dónde acaba un comentario «/* … */» (o el shader, si no se cierra).
+func blockCommentEnd(src string, i int) int {
+	if j := strings.Index(src[i+2:], "*/"); j >= 0 {
+		return i + 2 + j + 2
+	}
+	return len(src)
+}
+
+// numberEnd da dónde acaba un número: dígitos, punto, sufijos («f», «u») y exponente («1e-3»).
+func numberEnd(src string, i int) int {
+	j := i
+	for j < len(src) && (isDigit(src[j]) || src[j] == '.' || isIdentStart(src[j]) ||
+		(src[j] == '-' || src[j] == '+') && (src[j-1] == 'e' || src[j-1] == 'E')) {
+		j++
+	}
+	return j
+}
+
+// operatorLen es lo que ocupa el signo que empieza src: los operadores de dos o tres caracteres van juntos.
+func operatorLen(src string) int {
+	for _, op := range []string{"<<=", ">>=", "==", "!=", "<=", ">=", "&&", "||", "^^", "++", "--", "+=", "-=", "*=", "/=",
+		"%=", "&=", "|=", "^=", "<<", ">>"} {
+		if strings.HasPrefix(src, op) {
+			return len(op)
+		}
+	}
+	return 1
 }
 
 func isIdentStart(c byte) bool { return c == '_' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' }
@@ -275,13 +289,7 @@ func wrap(toks []glTok, sig []int, a, b int, typ string) {
 // quita «const» de las variables locales que dependen de otras (HLSL las admite).
 func relaxDecls(toks []glTok) []glTok {
 	sig := significant(toks)
-	types := map[string]string{}
-	uniforms := map[string]bool{}
-	for k := 0; k+2 < len(sig); k++ {
-		if toks[sig[k]].text == "uniform" {
-			uniforms[toks[sig[k+2]].text] = true
-		}
-	}
+	uniforms := uniformNames(toks, sig)
 	depth := 0
 	for k := 0; k < len(sig); k++ {
 		t := toks[sig[k]].text
@@ -293,75 +301,81 @@ func relaxDecls(toks []glTok) []glTok {
 			depth--
 			continue
 		}
-		typ, ok := valueTypes[t]
-		_ = typ
-		if !ok || k+1 >= len(sig) || toks[sig[k+1]].kind != 'i' {
+		if _, ok := valueTypes[t]; !ok || k+1 >= len(sig) || toks[sig[k+1]].kind != 'i' {
 			continue
 		}
-		// ¿una llamada (vec3(…)) o un parámetro de función? Los parámetros solo se apuntan.
+		// ¿una llamada (vec3(…)) o un parámetro de función? Los parámetros no se tocan.
 		prev := ""
 		if k > 0 {
 			prev = toks[sig[k-1]].text
 		}
-		if prev == "uniform" || prev == "varying" || prev == "attribute" {
-			types[toks[sig[k+1]].text] = t
-			continue
-		}
-		isConst := prev == "const"
-		// declaración: TIPO nombre [= expr] {, nombre [= expr]} ;
-		j := k + 1
-		for j < len(sig) && toks[sig[j]].kind == 'i' {
-			name := toks[sig[j]].text
-			types[name] = t
-			if j+1 >= len(sig) {
-				break
-			}
-			next := toks[sig[j+1]].text
-			if next == "[" { // vectores con tamaño: no se tocan
-				break
-			}
-			if next == "=" {
-				a := j + 2
-				b := exprEnd(toks, sig, a)
-				dependent := usesAny(toks, sig, a, b, uniforms)
-				if b > a && !alreadyCast(toks, sig, a, b, t) {
-					wrap(toks, sig, a, b, t)
-				}
-				if isConst && depth > 0 {
-					toks[sig[k-1]].text = "" // const local: puede depender de uniforms
-				}
-				if isConst && depth == 0 && b < len(sig) && toks[sig[b]].text == ";" && dependent {
-					// const global que depende de uniforms: GLSL no la admite; pasa a ser una macro
-					var expr strings.Builder
-					for x := sig[a]; x < sig[b]; x++ {
-						if toks[x].kind == '#' {
-							break
-						}
-						expr.WriteString(strings.ReplaceAll(toks[x].text, "\n", " "))
-						toks[x].text = ""
-					}
-					for x := sig[k-1]; x <= sig[b]; x++ {
-						if toks[x].text == "\n" {
-							toks[x].text = " "
-						} else {
-							toks[x].text = ""
-						}
-					}
-					toks[sig[k-1]].text = "\n#define " + name + " (" + strings.TrimSpace(expr.String()) + ")\n"
-					break
-				}
-				j = b
-			} else {
-				j++
-			}
-			if j < len(sig) && toks[sig[j]].text == "," {
-				j++
-				continue
-			}
-			break
+		if prev != "uniform" && prev != "varying" && prev != "attribute" {
+			relaxDeclarators(toks, sig, k, prev == "const", depth == 0, uniforms)
 		}
 	}
 	return toks
+}
+
+// uniformNames son los nombres de los uniforms del shader.
+func uniformNames(toks []glTok, sig []int) map[string]bool {
+	names := map[string]bool{}
+	for k := 0; k+2 < len(sig); k++ {
+		if toks[sig[k]].text == "uniform" {
+			names[toks[sig[k+2]].text] = true
+		}
+	}
+	return names
+}
+
+// relaxDeclarators recorre la declaración «TIPO nombre [= expr] {, nombre [= expr]} ;» cuyo tipo está en sig[k]: convierte
+// al tipo lo que se guarda y arregla las «const» (en sig[k-1]) que HLSL admite y GLSL no.
+func relaxDeclarators(toks []glTok, sig []int, k int, isConst, global bool, uniforms map[string]bool) {
+	typ := toks[sig[k]].text
+	for j := k + 1; j+1 < len(sig) && toks[sig[j]].kind == 'i'; {
+		switch toks[sig[j+1]].text {
+		case "[": // vectores con tamaño: no se tocan
+			return
+		case "=":
+			a := j + 2
+			b := exprEnd(toks, sig, a)
+			dependent := usesAny(toks, sig, a, b, uniforms)
+			if b > a && !alreadyCast(toks, sig, a, b, typ) {
+				wrap(toks, sig, a, b, typ)
+			}
+			if isConst && !global {
+				toks[sig[k-1]].text = "" // const local: puede depender de uniforms
+			}
+			if isConst && global && dependent && b < len(sig) && toks[sig[b]].text == ";" {
+				constToMacro(toks, sig, k-1, a, b, toks[sig[j]].text)
+				return
+			}
+			j = b
+		default:
+			j++
+		}
+		if j >= len(sig) || toks[sig[j]].text != "," {
+			return
+		}
+		j++
+	}
+}
+
+// constToMacro cambia la «const» global de sig[at] (GLSL no admite que dependa de uniforms) por una macro con el valor
+// que va de sig[a] a sig[b].
+func constToMacro(toks []glTok, sig []int, at, a, b int, name string) {
+	var expr strings.Builder
+	for x := sig[a]; x < sig[b] && toks[x].kind != '#'; x++ {
+		expr.WriteString(strings.ReplaceAll(toks[x].text, "\n", " "))
+		toks[x].text = ""
+	}
+	for x := sig[at]; x <= sig[b]; x++ {
+		if toks[x].text == "\n" {
+			toks[x].text = " " // los saltos de línea se quedan como espacios: no se pegan las palabras
+			continue
+		}
+		toks[x].text = ""
+	}
+	toks[sig[at]].text = "\n#define " + name + " (" + strings.TrimSpace(expr.String()) + ")\n"
 }
 
 // scopes sigue qué variables hay declaradas en cada bloque { } mientras se recorre el shader.
@@ -696,24 +710,13 @@ func operandStart(toks []glTok, sig []int, k int) int {
 		switch {
 		case t.text == ")" || t.text == "]":
 			open := map[string]string{")": "(", "]": "["}[t.text]
-			depth := 0
-			for ; k >= 0; k-- {
-				switch toks[sig[k]].text {
-				case t.text:
-					depth++
-				case open:
-					depth--
-				}
-				if depth == 0 {
-					break
-				}
-			}
-			if k < 0 {
+			if k = matchingOpen(toks, sig, k, open); k < 0 {
 				return -1
 			}
-			if k > 0 && toks[sig[k-1]].kind == 'i' && open == "(" { // llamada: f( … )
+			switch {
+			case open == "(" && k > 0 && toks[sig[k-1]].kind == 'i': // llamada: f( … )
 				k--
-			} else if open == "[" && k > 0 { // índice: a[ … ]
+			case open == "[" && k > 0: // índice: a[ … ]
 				k--
 				continue
 			}
@@ -730,46 +733,53 @@ func operandStart(toks []glTok, sig []int, k int) int {
 	return -1
 }
 
+// matchingOpen da dónde está el «(» o «[» (open) que abre lo que cierra sig[k], o -1.
+func matchingOpen(toks []glTok, sig []int, k int, open string) int {
+	closer := toks[sig[k]].text
+	depth := 0
+	for ; k >= 0; k-- {
+		switch toks[sig[k]].text {
+		case closer:
+			depth++
+		case open:
+			depth--
+		}
+		if depth == 0 {
+			return k
+		}
+	}
+	return -1
+}
+
 // operandEnd da dónde acaba el operando que empieza en sig[k].
 func operandEnd(toks []glTok, sig []int, k int) int {
 	if k < len(sig) && (toks[sig[k]].text == "-" || toks[sig[k]].text == "+") {
 		k++
 	}
-	for k < len(sig) {
-		t := toks[sig[k]]
-		switch {
-		case t.text == "(":
-			k = exprCloser(toks, sig, k)
-			if k < 0 {
-				return -1
-			}
-		case t.kind == 'i' || t.kind == 'n':
-			if k+1 < len(sig) && toks[sig[k+1]].text == "(" {
-				k = exprCloser(toks, sig, k+1)
-				if k < 0 {
-					return -1
-				}
-			}
-		default:
-			return -1
-		}
-		// .x, [i]
-		for k+1 < len(sig) {
-			n := toks[sig[k+1]].text
-			if n == "." && k+2 < len(sig) {
-				k += 2
-			} else if n == "[" {
-				k = exprCloser(toks, sig, k+1)
-				if k < 0 {
-					return -1
-				}
-			} else {
-				break
-			}
-		}
-		return k
+	if k >= len(sig) {
+		return -1
 	}
-	return -1
+	switch t := toks[sig[k]]; {
+	case t.text == "(":
+		k = exprCloser(toks, sig, k)
+	case (t.kind == 'i' || t.kind == 'n') && k+1 < len(sig) && toks[sig[k+1]].text == "(":
+		k = exprCloser(toks, sig, k+1) // llamada a función
+	case t.kind == 'i' || t.kind == 'n':
+	default:
+		return -1
+	}
+	// .x, [i]
+	for k >= 0 && k+1 < len(sig) {
+		switch n := toks[sig[k+1]].text; {
+		case n == "." && k+2 < len(sig):
+			k += 2
+		case n == "[":
+			k = exprCloser(toks, sig, k+1)
+		default:
+			return k
+		}
+	}
+	return k
 }
 
 // swizzleUse da cuántas componentes hacen falta para los «.xyzw» que se leen de una variable (0 si ninguno).

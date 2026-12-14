@@ -276,7 +276,7 @@ Popup {
                                 visible: !row.p.editable && row.p.type !== "group" && row.p.type !== "text"
                                 text: row.p.label + " — aún no se puede cambiar desde WLSelector"
                                 size: 0.9
-                                opacity: 0.6
+                                opacity: 0.72
                             }
 
                             // Casilla

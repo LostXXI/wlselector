@@ -81,6 +81,10 @@ for a in "$@"; do
         *) echo "Opción desconocida: $a (prueba --help)" >&2; exit 1 ;;
     esac
 done
+# Con --yes, los gestores de paquetes tampoco preguntan.
+SIN_PREGUNTAR_PACMAN=""
+SIN_PREGUNTAR_APT=""
+if [ "$SI" = 1 ]; then SIN_PREGUNTAR_PACMAN=--noconfirm; SIN_PREGUNTAR_APT=-y; fi
 
 # Desinstalar es cosa de desinstalar.sh (sirve también para la versión precompilada y la portable).
 if [ "$QUITAR" = 1 ]; then
@@ -93,9 +97,9 @@ fi
 
 # ── Utilidades ──────────────────────────────────────────────────────────────
 if [ -t 1 ]; then V='\033[1;32m'; A='\033[1;33m'; R='\033[1;31m'; N='\033[0m'; else V=''; A=''; R=''; N=''; fi
-paso()  { printf "${V}==>${N} %s\n" "$*"; }
-aviso() { printf "${A}aviso:${N} %s\n" "$*"; }
-error() { printf "${R}error:${N} %s\n" "$*" >&2; exit 1; }
+paso()  { printf '%b==>%b %s\n' "$V" "$N" "$*"; }
+aviso() { printf '%baviso:%b %s\n' "$A" "$N" "$*"; }
+error() { printf '%berror:%b %s\n' "$R" "$N" "$*" >&2; exit 1; }
 
 # Ejecuta un comando, o solo lo muestra con --dry-run.
 hacer() {
@@ -300,7 +304,7 @@ if [ "$GESTOR" = pacman ]; then
         paso "Faltan:$FALTAN"
         preguntar "¿Instalarlas ahora con $ROOT pacman?" || error "sin estas dependencias WLSelector no se puede compilar ni usar."
         # shellcheck disable=SC2086
-        hacer $ROOT pacman -S --needed $( [ "$SI" = 1 ] && echo --noconfirm ) $FALTAN \
+        hacer $ROOT pacman -S --needed $SIN_PREGUNTAR_PACMAN $FALTAN \
             || error "no se pudieron instalar (en Artix, algunos paquetes vienen de los repos de Arch: instala artix-archlinux-support)."
     fi
     FALTAN_AUR=""
@@ -312,7 +316,7 @@ if [ "$GESTOR" = pacman ]; then
         if [ -n "$AUR" ]; then
             if preguntar "Faltan$FALTAN_AUR (de AUR: vídeos de fondo y su pausa). ¿Instalarlos con $AUR?"; then
                 # shellcheck disable=SC2086
-                hacer $AUR -S --needed $( [ "$SI" = 1 ] && echo --noconfirm ) $FALTAN_AUR || aviso "no se pudieron instalar$FALTAN_AUR"
+                hacer $AUR -S --needed $SIN_PREGUNTAR_PACMAN $FALTAN_AUR || aviso "no se pudieron instalar$FALTAN_AUR"
             fi
         else
             aviso "faltan$FALTAN_AUR, que están en AUR (mpvpaper = vídeos de fondo; lswt = pausarlos)."
@@ -325,12 +329,12 @@ fi
 # Tema de iconos: sin ninguno (solo hicolor), los iconos del escritorio de WLSelector saldrían vacíos.
 if [ "$ESCRITORIO" = wlroots ] || [ "$ESCRITORIO" = niri ] || [ "$ESCRITORIO" = x11 ]; then
     TEMAS=$(for d in /usr/share/icons/* "$HOME/.local/share/icons"/* "$HOME/.icons"/*; do
-                [ -f "$d/index.theme" ] && [ -d "$d/scalable" -o -d "$d/48x48" -o -d "$d/32x32" ] && basename "$d"
+                [ -f "$d/index.theme" ] && { [ -d "$d/scalable" ] || [ -d "$d/48x48" ] || [ -d "$d/32x32" ]; } && basename "$d"
             done 2>/dev/null | grep -vx 'hicolor\|default\|locolor' | head -1)
     if [ -z "$TEMAS" ]; then
         aviso "no hay ningún tema de iconos instalado: se instalará Adwaita (para los iconos de archivos y carpetas)."
         if [ "$GESTOR" = pacman ]; then
-            hacer $ROOT pacman -S --needed $( [ "$SI" = 1 ] && echo --noconfirm ) adwaita-icon-theme || aviso "no se pudo instalar adwaita-icon-theme"
+            hacer $ROOT pacman -S --needed $SIN_PREGUNTAR_PACMAN adwaita-icon-theme || aviso "no se pudo instalar adwaita-icon-theme"
         else
             hacer $ROOT xbps-install -Sy adwaita-icon-theme || aviso "no se pudo instalar adwaita-icon-theme"
         fi
@@ -351,7 +355,7 @@ if [ "$GESTOR" = apt ]; then
         # «apt-get update» solo descarga la lista de paquetes al día: no actualiza nada del sistema.
         hacer $ROOT apt-get update || aviso "no se pudo actualizar la lista de paquetes: lo intento con la que hay."
         # shellcheck disable=SC2086
-        hacer $ROOT apt-get install $( [ "$SI" = 1 ] && echo -y ) $FALTAN \
+        hacer $ROOT apt-get install $SIN_PREGUNTAR_APT $FALTAN \
             || error "no se pudieron instalar las dependencias (mira el mensaje de apt arriba)."
     fi
 fi
@@ -438,11 +442,11 @@ if [ "$(uname -m)" = x86_64 ] && ! tiene_32bit \
             { hacer $ROOT xbps-install -Sy void-repo-multilib && hacer $ROOT xbps-install -Sy glibc-32bit libgcc-32bit; } \
                 || aviso "no se pudieron instalar: los fondos de Steam no se podrán descargar (lo demás funciona igual)." ;;
         apt)
-            hacer $ROOT apt-get install $( [ "$SI" = 1 ] && echo -y ) lib32gcc-s1 \
+            hacer $ROOT apt-get install $SIN_PREGUNTAR_APT lib32gcc-s1 \
                 || aviso "no se pudo instalar lib32gcc-s1: los fondos de Steam no se podrán descargar (lo demás funciona igual)." ;;
         pacman)
             if grep -q '^\[multilib\]' /etc/pacman.conf 2>/dev/null; then
-                hacer $ROOT pacman -S --needed $( [ "$SI" = 1 ] && echo --noconfirm ) lib32-gcc-libs \
+                hacer $ROOT pacman -S --needed $SIN_PREGUNTAR_PACMAN lib32-gcc-libs \
                     || aviso "no se pudo instalar lib32-gcc-libs: los fondos de Steam no se podrán descargar."
             else
                 aviso "lib32-gcc-libs está en el repositorio multilib, que no tienes activado. Actívalo en /etc/pacman.conf"
@@ -590,8 +594,10 @@ if [ -x "$BIN/nekowall" ] || [ -d "$CONF/nekowall" ] || [ -d "$DATOS/nekowall" ]
     if grep -qsF "# nekowall (desactivado: otro gestor de fondos): " "$CONF/wayfire.ini"; then
         hacer sed -i "s|^# nekowall (desactivado: otro gestor de fondos): |$MARCA|" "$CONF/wayfire.ini"
     fi
-    for f in $(grep -ls '^X-NekoWall-Otro-Gestor=true$' "$CONF"/autostart/*.desktop 2>/dev/null); do
-        hacer sed -i 's/^X-NekoWall-Otro-Gestor=true$/X-WLSelector-Otro-Gestor=true/' "$f"
+    for f in "$CONF"/autostart/*.desktop; do
+        if grep -qs '^X-NekoWall-Otro-Gestor=true$' "$f"; then
+            hacer sed -i 's/^X-NekoWall-Otro-Gestor=true$/X-WLSelector-Otro-Gestor=true/' "$f"
+        fi
     done
     [ ! -f "$CONF/wayfire.ini.antes-de-nekowall" ] || hacer mv "$CONF/wayfire.ini.antes-de-nekowall" "$CONF/wayfire.ini.antes-de-wlselector"
     # Sus carpetas, con lo de dentro que llevaba el nombre o la ruta de antes.
@@ -687,11 +693,14 @@ fi
 # Waywallen, swww/awww, wpaperd, hyprpaper, mpvpaper… arrancados por el usuario: se ofrece desactivarlos
 # (su línea queda comentada con una marca, así se puede volver atrás) y cerrarlos.
 if [ "$ESCRITORIO" = wlroots ] || [ "$ESCRITORIO" = niri ]; then
-    OTROS="waywallen swww-daemon wpaperd hyprpaper"
+    OTROS="waywallen|swww-daemon|wpaperd|hyprpaper"   # para grep -E
     INI="${XDG_CONFIG_HOME:-$HOME/.config}/wayfire.ini"
     EN_INI=""
-    [ -f "$INI" ] && EN_INI=$(grep -n -i -E "^[^#]*=.*($(echo $OTROS | tr ' ' '|'))" "$INI" | grep -v "_wlr-restore\|wlselector" || true)
-    AUTO_XDG=$(grep -l -i -E "^Exec=.*($(echo $OTROS | tr ' ' '|'))" "${XDG_CONFIG_HOME:-$HOME/.config}"/autostart/*.desktop 2>/dev/null | xargs -r grep -L "^Hidden=true" 2>/dev/null || true)
+    [ -f "$INI" ] && EN_INI=$(grep -n -i -E "^[^#]*=.*($OTROS)" "$INI" | grep -v "_wlr-restore\|wlselector" || true)
+    # Uno por línea (los nombres pueden llevar espacios).
+    AUTO_XDG=$(for f in "${XDG_CONFIG_HOME:-$HOME/.config}"/autostart/*.desktop; do
+                   grep -qs -i -E "^Exec=.*($OTROS)" "$f" && ! grep -qs "^Hidden=true" "$f" && printf '%s\n' "$f"
+               done || true)
     EN_MARCHA=""
     # Waywallen suele ser una AppImage: se busca en la línea de órdenes, sin distinguir mayúsculas.
     pgrep -i -f waywallen >/dev/null 2>&1 && EN_MARCHA=" waywallen"
@@ -699,7 +708,7 @@ if [ "$ESCRITORIO" = wlroots ] || [ "$ESCRITORIO" = niri ]; then
     if [ -n "$EN_INI$AUTO_XDG$EN_MARCHA" ]; then
         aviso "hay otro gestor de fondos que se pelearía con WLSelector:"
         [ -n "$EN_INI" ] && printf '      %s: %s\n' "$INI" "$EN_INI"
-        for f in $AUTO_XDG; do echo "      $f"; done
+        [ -z "$AUTO_XDG" ] || printf '%s\n' "$AUTO_XDG" | sed 's/^/      /'
         [ -n "$EN_MARCHA" ] && echo "      en marcha:$EN_MARCHA"
         if preguntar "¿Desactivarlo? (su línea de arranque queda comentada, se puede volver a activar)"; then
             if [ -n "$EN_INI" ] && [ "$SIMULAR" = 0 ]; then
@@ -708,7 +717,7 @@ if [ "$ESCRITORIO" = wlroots ] || [ "$ESCRITORIO" = niri ]; then
                     sed -i "${n}s|^|$MARCA|" "$INI"
                 done
             fi
-            for f in $AUTO_XDG; do
+            [ -z "$AUTO_XDG" ] || printf '%s\n' "$AUTO_XDG" | while IFS= read -r f; do
                 if [ "$SIMULAR" = 1 ]; then echo "   [simulado] Hidden=true en $f"; else printf 'Hidden=true\nX-WLSelector-Otro-Gestor=true\n' >> "$f"; fi
             done
             for o in $EN_MARCHA; do
@@ -796,7 +805,7 @@ if [ "$SIMULAR" = 1 ]; then paso "Simulación terminada: no se ha instalado ni c
 paso "WLSelector $("$BIN/wlselector" --version 2>/dev/null | sed 's/^WLSelector //') instalado."
 echo "   • Ábrelo desde el menú (WLSelector) o con:  $BIN/wlselector-gui"
 echo "   • $ATAJOS"
-echo "   • Primer paso: «Añadir carpeta…» con tus fondos."
+echo "   • Primer paso: «Añadir → Carpeta…» con tus fondos."
 case ":$PATH:" in
     *":$BIN:"*) ;;
     # (Debian, Ubuntu…: ~/.profile ya lo añade si la carpeta existe, y ahora existe)

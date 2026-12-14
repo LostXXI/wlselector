@@ -173,6 +173,8 @@ Conexion {
     // Instalación de Wallpaper Engine: running; phase (preparing | downloading | verifying | trimming | done | failed |
     // cancelled); pct (0–100); doneMB y totalMB (0 si no se sabe); error
     property var engineJob: ({ running: false, phase: "", pct: 0, doneMB: 0, totalMB: 0, error: "" })
+    property bool steamHidden: false       // el aviso de Steam de arriba de la ventana, oculto («No uso Wallpaper Engine»)
+    function setSteamHidden(on) { call("setSteamHidden", on) }
     function installEngine() { call("installEngine") }
     function cancelEngine() { call("cancelEngine") }
     function trimEngine() { call("trimEngine") }

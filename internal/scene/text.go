@@ -154,11 +154,6 @@ func (r *renderer) mainFace(name string) *face {
 
 // ── Maquetación y dibujo ────────────────────────────────────────────────────
 
-type placed struct {
-	g    *glyph
-	x, y float64 // esquina de la línea base (píxeles)
-}
-
 type runeFace struct {
 	f   *face
 	idx uint32
@@ -263,44 +258,12 @@ func (r *renderer) layout(t *textDef, k float64) *textLayout {
 	if line <= 0 {
 		line = asc + desc
 	}
+	width := func(s string) float64 { return r.textWidth(main, px, s) }
 
 	// líneas (y ajuste a lo ancho)
 	lines := strings.Split(strings.ReplaceAll(t.value, "\r\n", "\n"), "\n")
-	width := func(s string) float64 {
-		x, prev := 0.0, runeFace{}
-		for _, ch := range s {
-			rf := r.pick(main, ch)
-			if prev.f == rf.f {
-				x += rf.f.kerning(prev.idx, rf.idx)
-			}
-			if g := r.glyph(rf, px); g != nil {
-				x += g.advance
-			}
-			prev = rf
-		}
-		return x
-	}
 	if t.maxWidth > 0 {
-		limit := t.maxWidth * k
-		var wrapped []string
-		for _, l := range lines {
-			words := strings.Split(l, " ")
-			cur := ""
-			for _, wd := range words {
-				try := wd
-				if cur != "" {
-					try = cur + " " + wd
-				}
-				if cur != "" && width(try) > limit {
-					wrapped = append(wrapped, cur)
-					cur = wd
-				} else {
-					cur = try
-				}
-			}
-			wrapped = append(wrapped, cur)
-		}
-		lines = wrapped
+		lines = wrapLines(lines, t.maxWidth*k, width)
 	}
 	if t.maxRows > 0 && len(lines) > t.maxRows {
 		lines = lines[:t.maxRows]
@@ -317,6 +280,44 @@ func (r *renderer) layout(t *textDef, k float64) *textLayout {
 		lay.width = math.Max(lay.width, lw)
 	}
 	return lay
+}
+
+// textWidth es lo que ocupa a lo ancho una línea de texto en píxeles, con el interletraje.
+func (r *renderer) textWidth(main *face, px int, s string) float64 {
+	x, prev := 0.0, runeFace{}
+	for _, ch := range s {
+		rf := r.pick(main, ch)
+		if prev.f == rf.f {
+			x += rf.f.kerning(prev.idx, rf.idx)
+		}
+		if g := r.glyph(rf, px); g != nil {
+			x += g.advance
+		}
+		prev = rf
+	}
+	return x
+}
+
+// wrapLines parte las líneas por las palabras para que no pasen de limit de ancho (una palabra sola sí puede pasar).
+func wrapLines(lines []string, limit float64, width func(string) float64) []string {
+	var wrapped []string
+	for _, l := range lines {
+		cur := ""
+		for _, wd := range strings.Split(l, " ") {
+			if cur == "" {
+				cur = wd
+				continue
+			}
+			if try := cur + " " + wd; width(try) <= limit {
+				cur = try
+				continue
+			}
+			wrapped = append(wrapped, cur)
+			cur = wd
+		}
+		wrapped = append(wrapped, cur)
+	}
+	return wrapped
 }
 
 // fitText da a la capa de texto el tamaño de lo que ocupa su texto (más el margen), con el origen en el ancla: un
@@ -377,27 +378,25 @@ func blit(pix []byte, w, h int, g *glyph, x, base float64) {
 		}
 		sy := min(g.h-1, int(float64(dy)/k))
 		for dx := range dw {
-			px := ox + dx
-			if px < 0 || px >= w {
-				continue
-			}
-			sx := min(g.w-1, int(float64(dx)/k))
-			d := pix[(py*w+px)*4:]
-			if g.bgra != nil {
-				s := g.bgra[(sy*g.w+sx)*4:]
-				a := s[3]
-				if a == 0 || a < d[3] {
-					continue
-				}
-				// premultiplicado → normal
-				d[0], d[1], d[2], d[3] = unpremul(s[2], a), unpremul(s[1], a), unpremul(s[0], a), a
-				continue
-			}
-			a := g.alpha[sy*g.w+sx]
-			if a > d[3] {
-				d[0], d[1], d[2], d[3] = 255, 255, 255, a
+			if px := ox + dx; px >= 0 && px < w {
+				g.paint(pix[(py*w+px)*4:], min(g.w-1, int(float64(dx)/k)), sy)
 			}
 		}
+	}
+}
+
+// paint pinta en d (RGBA sin premultiplicar) el píxel (sx, sy) del glifo, si es más opaco que lo que ya hay. Los glifos en
+// color (emojis) vienen premultiplicados; los demás son blancos con su opacidad.
+func (g *glyph) paint(d []byte, sx, sy int) {
+	if g.bgra == nil {
+		if a := g.alpha[sy*g.w+sx]; a > d[3] {
+			d[0], d[1], d[2], d[3] = 255, 255, 255, a
+		}
+		return
+	}
+	s := g.bgra[(sy*g.w+sx)*4:]
+	if a := s[3]; a != 0 && a >= d[3] {
+		d[0], d[1], d[2], d[3] = unpremul(s[2], a), unpremul(s[1], a), unpremul(s[0], a), a
 	}
 }
 

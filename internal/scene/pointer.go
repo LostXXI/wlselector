@@ -28,20 +28,28 @@ type pointerState struct {
 func (sc *scripting) handlers() map[*object][]*scriptRun {
 	var out map[*object][]*scriptRun
 	for _, run := range sc.runs {
-		if run.failed || run.exports == nil {
+		if !handlesCursor(run) {
 			continue
 		}
-		for _, name := range cursorEvents {
-			if _, ok := goja.AssertFunction(run.exports.Get(name)); ok {
-				if out == nil {
-					out = map[*object][]*scriptRun{}
-				}
-				out[run.def.obj] = append(out[run.def.obj], run)
-				break
-			}
+		if out == nil {
+			out = map[*object][]*scriptRun{}
 		}
+		out[run.def.obj] = append(out[run.def.obj], run)
 	}
 	return out
+}
+
+// handlesCursor dice si el script exporta alguna función para el ratón (cursorClick…).
+func handlesCursor(run *scriptRun) bool {
+	if run.failed || run.exports == nil {
+		return false
+	}
+	for _, name := range cursorEvents {
+		if _, ok := goja.AssertFunction(run.exports.Get(name)); ok {
+			return true
+		}
+	}
+	return false
 }
 
 // hitTest da la capa de más arriba bajo el punto (x, y) de la escena y dónde cae dentro de ella (desde su esquina de

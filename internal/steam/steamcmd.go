@@ -199,24 +199,30 @@ func Download(id string, size int64, progress func(pct int)) (string, error) {
 	tick := time.NewTicker(700 * time.Millisecond)
 	defer tick.Stop()
 	last := -1
-	for running := true; running; {
+	for {
 		select {
 		case err := <-done:
-			running = false
 			if err != nil && ctx.Err() != nil {
 				return "", errors.New("la descarga tardó demasiado")
 			}
+			return parseDownload(clean(out.String()), id)
 		case <-tick.C:
-			if size > 0 {
-				got := dirSize(filepath.Join(downloadingDir(), id)) + dirSize(filepath.Join(ContentDir(), id))
-				if pct := int(min(got*100/size, 99)); pct != last {
-					last = pct
-					progress(pct)
-				}
+			if pct := downloadedPct(id, size); pct >= 0 && pct != last {
+				last = pct
+				progress(pct)
 			}
 		}
 	}
-	return parseDownload(clean(out.String()), id)
+}
+
+// downloadedPct es cuánto se ha bajado de un fondo del Workshop según lo que ocupa (como mucho el 99 %), o -1 si no se
+// sabe su tamaño.
+func downloadedPct(id string, size int64) int {
+	if size <= 0 {
+		return -1
+	}
+	got := dirSize(filepath.Join(downloadingDir(), id)) + dirSize(filepath.Join(ContentDir(), id))
+	return int(min(got*100/size, 99))
 }
 
 // parseDownload interpreta lo que respondió SteamCMD a una descarga.

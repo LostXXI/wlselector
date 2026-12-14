@@ -154,40 +154,10 @@ func writeFolders(slot string, dark bool, p *palette) error {
 		if err := os.MkdirAll(dst, 0o755); err != nil {
 			return err
 		}
-		// Papirus enlaza «folder-documents» con la carpeta de su color («folder-blue-documents», o de otro si se usó
-		// papirus-folders): ese color es el que hay que quitar del destino de los demás enlaces.
-		colour := "blue"
-		if t, err := os.Readlink(filepath.Join(src, "folder.svg")); err == nil {
-			colour = strings.TrimSuffix(strings.TrimPrefix(filepath.Base(t), "folder-"), ".svg")
+		if err := paintFolders(src, dst, entries, paint); err != nil {
+			return err
 		}
-		for _, e := range entries {
-			name, plain := e.Name(), ""
-			if m := blueFolder.FindStringSubmatch(name); m != nil && e.Type().IsRegular() {
-				plain = m[1] + m[2] + ".svg"
-				text := paint.Replace(sys.ReadText(filepath.Join(src, name)))
-				if err := os.WriteFile(filepath.Join(dst, plain), []byte(text), 0o644); err != nil {
-					return err
-				}
-			}
-		}
-		for _, e := range entries {
-			if e.Type()&os.ModeSymlink == 0 || sys.Exists(filepath.Join(dst, e.Name())) {
-				continue
-			}
-			real, err := filepath.EvalSymlinks(filepath.Join(src, e.Name()))
-			if err != nil {
-				continue
-			}
-			target := filepath.Base(real)
-			for _, kind := range []string{"folder-", "user-"} {
-				if rest, ok := strings.CutPrefix(target, kind+colour); ok {
-					target = strings.TrimSuffix(kind, "-") + rest
-				}
-			}
-			if target != e.Name() && sys.IsFile(filepath.Join(dst, target)) {
-				os.Symlink(target, filepath.Join(dst, e.Name()))
-			}
-		}
+		linkFolders(src, dst, entries)
 		dirs = append(dirs, size+"/places")
 		index += "\n[" + size + "/places]\nContext=Places\nSize=" + strings.SplitN(size, "x", 2)[0] + "\nType=Fixed\n"
 	}
@@ -198,4 +168,52 @@ func writeFolders(slot string, dark bool, p *palette) error {
 	return sys.WriteAtomic(filepath.Join(dir, "index.theme"), "[Icon Theme]\nName="+themeName+slot+
 		"\nComment=Carpetas con el color del fondo (lo crea WLSelector)\nInherits="+parent+",Papirus,hicolor\nExample=folder\nDirectories="+
 		strings.Join(dirs, ",")+"\n"+index)
+}
+
+// paintFolders copia a dst, pintadas con los colores del fondo y sin el color en el nombre, las carpetas azules de Papirus.
+func paintFolders(src, dst string, entries []os.DirEntry, paint *strings.Replacer) error {
+	for _, e := range entries {
+		m := blueFolder.FindStringSubmatch(e.Name())
+		if m == nil || !e.Type().IsRegular() {
+			continue
+		}
+		text := paint.Replace(sys.ReadText(filepath.Join(src, e.Name())))
+		if err := os.WriteFile(filepath.Join(dst, m[1]+m[2]+".svg"), []byte(text), 0o644); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// linkFolders rehace en dst los enlaces de Papirus («folder-documents» → la carpeta de su color) hacia las carpetas
+// pintadas.
+func linkFolders(src, dst string, entries []os.DirEntry) {
+	// Papirus enlaza «folder-documents» con la carpeta de su color («folder-blue-documents», o de otro si se usó
+	// papirus-folders): ese color es el que hay que quitar del destino de los enlaces.
+	colour := "blue"
+	if t, err := os.Readlink(filepath.Join(src, "folder.svg")); err == nil {
+		colour = strings.TrimSuffix(strings.TrimPrefix(filepath.Base(t), "folder-"), ".svg")
+	}
+	for _, e := range entries {
+		if e.Type()&os.ModeSymlink == 0 || sys.Exists(filepath.Join(dst, e.Name())) {
+			continue
+		}
+		real, err := filepath.EvalSymlinks(filepath.Join(src, e.Name()))
+		if err != nil {
+			continue
+		}
+		if target := withoutColour(filepath.Base(real), colour); target != e.Name() && sys.IsFile(filepath.Join(dst, target)) {
+			os.Symlink(target, filepath.Join(dst, e.Name()))
+		}
+	}
+}
+
+// withoutColour quita el color del nombre de una carpeta de Papirus: «folder-blue-documents.svg» → «folder-documents.svg».
+func withoutColour(name, colour string) string {
+	for _, kind := range []string{"folder-", "user-"} {
+		if rest, ok := strings.CutPrefix(name, kind+colour); ok {
+			name = strings.TrimSuffix(kind, "-") + rest
+		}
+	}
+	return name
 }

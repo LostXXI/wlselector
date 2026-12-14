@@ -133,43 +133,26 @@ Dialogo {
             text: "No se pudo iniciar sesión: " + dlg.message
         }
 
-    footer: DialogButtonBox {
-        Button {
-            text: dlg.step === "done" ? "Cerrar" : "Cancelar"
-            DialogButtonBox.buttonRole: DialogButtonBox.RejectRole
+    // Botones como en las demás ventanas: «Cancelar» y, a su derecha, la acción principal (que no cierra la ventana).
+    footer: Item {
+        implicitHeight: footerRow.implicitHeight + 32
+        RowLayout {
+            id: footerRow
+            anchors { fill: parent; leftMargin: 20; rightMargin: 20; topMargin: 12; bottomMargin: 20 }
+            spacing: 8
+            Item { Layout.fillWidth: true }
+            Button {
+                text: dlg.step === "done" ? "Cerrar" : "Cancelar"
+                onClicked: dlg.reject()
+            }
+            Button {
+                visible: dlg.asking || dlg.step === "failed"
+                text: dlg.step === "failed" ? "Volver a intentar" : dlg.step === "account" ? "Iniciar sesión" : "Enviar código"
+                highlighted: true
+                enabled: dlg.step === "failed" || (dlg.step === "account" ? user.text.trim() !== "" && password.text !== "" : code.text.trim() !== "")
+                onClicked: dlg.step === "failed" ? dlg.begin() : dlg.submit()
+            }
         }
-        Button {
-            visible: dlg.asking || dlg.step === "failed"
-            text: dlg.step === "failed" ? "Volver a intentar" : dlg.step === "account" ? "Iniciar sesión" : "Enviar código"
-            highlighted: true
-            DialogButtonBox.buttonRole: DialogButtonBox.ActionRole   // no cierra la ventana
-            enabled: dlg.step === "failed" || (dlg.step === "account" ? user.text.trim() !== "" && password.text !== "" : code.text.trim() !== "")
-            onClicked: dlg.step === "failed" ? dlg.begin() : dlg.submit()
-        }
-    }
-
-    // Aviso con icono: naranja (problema) o del color que se dé.
-    component Aviso: Rectangle {
-        id: aviso
-        property alias text: avisoText.text
-        property string icon: "aviso"
-        property color tint: "#f2a628"
-        Layout.fillWidth: true
-        implicitHeight: Math.max(avisoText.implicitHeight, avisoIcon.height) + 24
-        radius: 12
-        color: Qt.rgba(tint.r, tint.g, tint.b, 0.12)
-        border.color: Qt.rgba(tint.r, tint.g, tint.b, 0.6)
-        IconImage {
-            id: avisoIcon
-            x: 12
-            y: 12
-            width: 24
-            height: 24
-            sourceSize: Qt.size(24, 24)
-            source: win.iconUrl(aviso.icon)
-            color: aviso.tint
-        }
-        Texto { id: avisoText; anchors { fill: parent; margins: 12; leftMargin: 46 } }
     }
 
     // Mientras SteamCMD espera que se apruebe el inicio de sesión en la app de Steam del móvil.

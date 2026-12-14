@@ -111,22 +111,15 @@ func Watch(stateFile string, want func(monitors []string, s pause.Settings) map[
 	paused := map[string]bool{}
 	sound := map[string]pause.Settings{} // el sonido que tiene cada mpvpaper (empezó con el de los ajustes)
 	for tick := 0; ; tick++ {
-		st := sys.ReadState(stateFile)
-		var videos []string
-		for _, m := range st.Keys("pid.") {
-			if pid, err := strconv.Atoi(st["pid."+m]); err == nil && sys.IsProgram(pid, "mpvpaper") {
-				videos = append(videos, m)
-			}
-		}
+		videos := runningVideos(sys.ReadState(stateFile))
 		if len(videos) == 0 {
 			return
 		}
 		s := pause.LoadFile(stateFile)
 		for _, m := range videos {
 			old, known := sound[m]
-			if !known {
-				sound[m] = s
-			} else if (old.Sound != s.Sound || old.Volume != s.Volume) && pause.SetSound(pause.PaperSocket(m), s) {
+			changed := known && (old.Sound != s.Sound || old.Volume != s.Volume)
+			if !known || changed && pause.SetSound(pause.PaperSocket(m), s) {
 				sound[m] = s
 			}
 		}
@@ -140,6 +133,17 @@ func Watch(stateFile string, want func(monitors []string, s pause.Settings) map[
 		}
 		time.Sleep(800 * time.Millisecond)
 	}
+}
+
+// runningVideos son las pantallas con un mpvpaper en marcha según el estado.
+func runningVideos(st sys.State) []string {
+	var videos []string
+	for _, m := range st.Keys("pid.") {
+		if pid, err := strconv.Atoi(st["pid."+m]); err == nil && sys.IsProgram(pid, "mpvpaper") {
+			videos = append(videos, m)
+		}
+	}
+	return videos
 }
 
 // SpawnWatcher arranca `wlselector <sub>` en segundo plano si no está ya en marcha.

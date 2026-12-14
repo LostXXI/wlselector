@@ -2,6 +2,8 @@
 // Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
 // Workshop: buscar y descargar fondos de Wallhaven. Las descargas van a la carpeta de fondos y aparecen
 // solas en la biblioteca. Solo contenido apto (SFW). No se conecta a internet hasta abrir esta página.
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -278,7 +280,7 @@ Item {
         RowLayout {
             Layout.fillWidth: true
             visible: Workshop.error !== "" && Workshop.results.length > 0
-            Texto { text: Workshop.error; color: "#e0575e" }
+            Texto { text: "⚠ " + Workshop.error; color: "#e0575e" }
             Button { text: "Reintentar"; onClicked: Workshop.loadMore() }
         }
     }
@@ -357,14 +359,16 @@ Item {
                 Repeater {
                     model: details.tags.slice(0, 16)
                     FilterChip {
+                        id: tagChip
+                        required property var modelData
                         width: Math.min(implicitWidth, parent.width)
-                        text: "# " + modelData
+                        text: "# " + tagChip.modelData
                         checkable: false
                         autoExclusive: false
                         implicitHeight: win.em + 8
                         ToolTip.visible: hovered
-                        ToolTip.text: "Buscar «" + modelData + "» en Workshop"
-                        onClicked: page.searchTag(modelData)
+                        ToolTip.text: "Buscar «" + tagChip.modelData + "» en Workshop"
+                        onClicked: page.searchTag(tagChip.modelData)
                     }
                 }
             }

@@ -407,38 +407,49 @@ func toggleWayfire(text string, on bool) string {
 // una copia si el original es de /etc/xdg/autostart) y lo restaura al desactivar los iconos de WLSelector.
 func toggleXDG(on bool) error {
 	for _, f := range autostartFiles() {
-		text := sys.ReadText(f)
-		ours := strings.Contains(text, xdgMark)
-		mine := filepath.Dir(f) == userAutostart()
 		if !isDesktopCommand(desktopExec(f)) {
 			continue
 		}
-		if on && !ours {
-			target := filepath.Join(userAutostart(), filepath.Base(f))
-			if !mine && sys.Exists(target) {
-				continue // ya hay una copia del usuario: se trata esa
-			}
-			if err := os.WriteFile(target, []byte(strings.TrimRight(text, " \t\r\n")+"\nHidden=true\n"+xdgMark+"\n"), 0o644); err != nil {
-				return err
-			}
-		} else if !on && ours && mine {
-			system := filepath.Join(systemAutostart, filepath.Base(f))
-			if sys.IsFile(system) && !strings.Contains(sys.ReadText(system), xdgMark) {
-				os.Remove(f) // era una copia nuestra del de /etc
-				continue
-			}
-			var keep []string
-			for _, l := range sys.Lines(text) {
-				if t := strings.TrimSpace(l); t != "Hidden=true" && t != xdgMark {
-					keep = append(keep, l)
-				}
-			}
-			if err := os.WriteFile(f, []byte(rcfile.JoinLines(keep)), 0o644); err != nil {
-				return err
-			}
+		text := sys.ReadText(f)
+		ours := strings.Contains(text, xdgMark)
+		mine := filepath.Dir(f) == userAutostart()
+		var err error
+		switch {
+		case on && !ours:
+			err = hideXDG(f, text, mine)
+		case !on && ours && mine:
+			err = unhideXDG(f, text)
+		}
+		if err != nil {
+			return err
 		}
 	}
 	return nil
+}
+
+// hideXDG desactiva ese autostart con Hidden=true. mine: es del usuario (si no, se hace una copia en su carpeta).
+func hideXDG(f, text string, mine bool) error {
+	target := filepath.Join(userAutostart(), filepath.Base(f))
+	if !mine && sys.Exists(target) {
+		return nil // ya hay una copia del usuario: se trata esa
+	}
+	return os.WriteFile(target, []byte(strings.TrimRight(text, " \t\r\n")+"\nHidden=true\n"+xdgMark+"\n"), 0o644)
+}
+
+// unhideXDG deshace hideXDG: borra la copia que se hizo del de /etc o quita las líneas añadidas.
+func unhideXDG(f, text string) error {
+	system := filepath.Join(systemAutostart, filepath.Base(f))
+	if sys.IsFile(system) && !strings.Contains(sys.ReadText(system), xdgMark) {
+		os.Remove(f) // era una copia nuestra del de /etc
+		return nil
+	}
+	var keep []string
+	for _, l := range sys.Lines(text) {
+		if t := strings.TrimSpace(l); t != "Hidden=true" && t != xdgMark {
+			keep = append(keep, l)
+		}
+	}
+	return os.WriteFile(f, []byte(rcfile.JoinLines(keep)), 0o644)
 }
 
 // PcmanfmRestoreScript (modo prueba): si pcmanfm-qt dibuja el escritorio, las órdenes que le devuelven su fondo de

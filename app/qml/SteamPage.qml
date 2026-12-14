@@ -3,6 +3,8 @@
 // Workshop de Steam: buscar fondos de Wallpaper Engine (solo ese Workshop) y ver tus suscripciones. Al elegir uno se abre
 // «Descargar con enlace» con ese fondo: vista previa, formatos según tu gráfica, sesión de Steam y contenido para adultos.
 // No se conecta a internet hasta abrir esta pestaña.
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -48,8 +50,12 @@ Item {
         anchors.fill: parent
         spacing: 12
 
-        // Lo que falta para descargar (sesión de Steam) y para las escenas (Wallpaper Engine), con su progreso.
-        TarjetaSteam { }
+        // Lo que falta para descargar (sesión de Steam) y para las escenas (Wallpaper Engine), con su progreso. Normalmente
+        // está arriba de la ventana; aquí solo si allí se ocultó.
+        TarjetaSteam {
+            id: steamCard
+            visible: Bridge.steamHidden && step !== "ready"
+        }
 
         RowLayout {
             Layout.fillWidth: true
@@ -313,7 +319,7 @@ Item {
         RowLayout {
             Layout.fillWidth: true
             visible: SteamWorkshop.error !== "" && SteamWorkshop.results.length > 0
-            Texto { text: SteamWorkshop.error; color: "#e0575e" }
+            Texto { text: "⚠ " + SteamWorkshop.error; color: "#e0575e" }
             Button { text: "Reintentar"; onClicked: SteamWorkshop.loadMore() }
         }
     }
@@ -323,6 +329,6 @@ Item {
         radius: height / 2
         height: badgeText.implicitHeight + 6
         width: badgeText.implicitWidth + 12
-        Texto { id: badgeText; anchors.centerIn: parent; color: "white"; size: 0.85; wrapMode: Text.NoWrap; font.weight: Font.DemiBold }
+        Texto { id: badgeText; anchors.centerIn: parent; color: "white"; size: 0.9; wrapMode: Text.NoWrap; font.weight: Font.DemiBold }
     }
 }

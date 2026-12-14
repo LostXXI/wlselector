@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
 // Lista desplegable de WLEstilo: caja redondeada con una flecha; la lista se abre en una tarjeta con sombra.
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Templates as T
-import QtQuick.Controls.impl
 import QtQuick.Controls
 
 T.ComboBox {

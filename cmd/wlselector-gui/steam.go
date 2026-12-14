@@ -16,6 +16,9 @@ import (
 // hablando con SteamCMD: la contraseña llega de la ventana, se le pasa a SteamCMD cuando la pide y se olvida. No se
 // guarda en ningún sitio ni pasa por la línea de órdenes.
 
+// steamHiddenKey: el usuario ocultó el aviso de Steam de arriba de la ventana («No uso Wallpaper Engine»).
+const steamHiddenKey = "steam/hideBanner"
+
 func (b *bridge) connectSteam() {
 	b.Do("loadSteam", func(qml.Args) { b.loadSteam() })
 	b.Do("openSteamPage", func(a qml.Args) {
@@ -27,6 +30,11 @@ func (b *bridge) connectSteam() {
 	b.Do("steamAnswer", func(a qml.Args) { b.steamAnswer(a.Str(0)) })
 	b.Do("steamCancelLogin", func(qml.Args) { b.steamCancel() })
 	b.Do("installEngine", func(qml.Args) { b.installEngine() })
+	b.Do("setSteamHidden", func(a qml.Args) {
+		qml.SetSetting(steamHiddenKey, a.Bool(0))
+		b.Set(map[string]any{"steamHidden": a.Bool(0)})
+	})
+	b.Set(map[string]any{"steamHidden": qml.Setting(steamHiddenKey, "false") == "true"})
 	b.Do("cancelEngine", func(qml.Args) {
 		if b.engineCancel != nil {
 			b.engineCancel()

@@ -30,3 +30,28 @@ func TestRelaxShader(t *testing.T) {
 		t.Errorf("const local sin quitar:\n%s", out)
 	}
 }
+
+// Los trozos juntos son el shader tal cual, también con un comentario sin cerrar al final (antes se caía).
+func TestTokenizeGLSL(t *testing.T) {
+	for _, src := range []string{
+		"#define A(x) \\\n  (x * 2.0)\n  #if A\nfloat a = 1.5e-3f; // fin\nb <<= c >> 2;\n",
+		"float a; /* sin cerrar",
+		"vec2 p = .5 * q; /* bien */ x++",
+	} {
+		toks := tokenizeGLSL(src)
+		var b strings.Builder
+		for _, tk := range toks {
+			b.WriteString(tk.text)
+		}
+		if b.String() != src {
+			t.Errorf("%q → %q", src, b.String())
+		}
+	}
+	kinds := ""
+	for _, tk := range tokenizeGLSL("  #if A\nfloat a = 1.5e-3f;") {
+		kinds += string(tk.kind)
+	}
+	if kinds != "# i i p np" { // directiva, salto, float, espacio, a, espacio, =, espacio, 1.5e-3f, ;
+		t.Errorf("tipos: %q", kinds)
+	}
+}

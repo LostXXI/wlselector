@@ -79,37 +79,45 @@ func authorTexture(name string) string {
 // ($mediaPreviousThumbnail); si no hay, la imagen del autor.
 func (r *renderer) mediaTexture(name, effect string) *texture {
 	sys, fallback, _ := strings.Cut(name, "\n")
-	if r.s.Media != nil {
-		st := r.s.Media.Media()
-		if st.ThumbSeq != r.mediaSeq || r.mediaTex == nil {
-			for _, t := range r.mediaTex {
-				if t != nil {
-					t.gl.free()
-				}
-			}
-			r.mediaTex, r.mediaSeq = map[string]*texture{}, st.ThumbSeq
-		}
-		t, ok := r.mediaTex[sys]
-		if !ok {
-			img := st.Thumb
-			if sys == "$mediaPreviousThumbnail" {
-				img = st.Previous
-			}
-			if img != nil {
-				w, h := img.Rect.Dx(), img.Rect.Dy()
-				t = &texture{gl: upload(img.Pix, w, h, 4, true, true, true), channels: 4,
-					res: [4]float32{float32(w), float32(h), float32(w), float32(h)}}
-			}
-			r.mediaTex[sys] = t
-		}
-		if t != nil {
-			return t
-		}
+	if t := r.mediaThumb(sys); t != nil {
+		return t
 	}
 	if fallback == "" {
 		return nil
 	}
 	return r.texture(fallback, effect)
+}
+
+// mediaThumb es la portada de lo que suena ($mediaThumbnail) o de lo anterior ($mediaPreviousThumbnail) como textura, o
+// nil si no hay. Se sube una vez por cada cambio de portada.
+func (r *renderer) mediaThumb(name string) *texture {
+	if r.s.Media == nil {
+		return nil
+	}
+	st := r.s.Media.Media()
+	if st.ThumbSeq != r.mediaSeq || r.mediaTex == nil {
+		for _, t := range r.mediaTex {
+			if t != nil {
+				t.gl.free()
+			}
+		}
+		r.mediaTex, r.mediaSeq = map[string]*texture{}, st.ThumbSeq
+	}
+	if t, ok := r.mediaTex[name]; ok {
+		return t
+	}
+	img := st.Thumb
+	if name == "$mediaPreviousThumbnail" {
+		img = st.Previous
+	}
+	var t *texture
+	if img != nil {
+		w, h := img.Rect.Dx(), img.Rect.Dy()
+		t = &texture{gl: upload(img.Pix, w, h, 4, true, true, true), channels: 4,
+			res: [4]float32{float32(w), float32(h), float32(w), float32(h)}}
+	}
+	r.mediaTex[name] = t
+	return t
 }
 
 // mediaSeen es lo último que se avisó a los scripts.
@@ -137,28 +145,43 @@ func (sc *scripting) mediaEvents() {
 	if !first && st.Seq == m.seq && st.ThumbSeq == m.thumbSeq && st.Seeked == m.seeked && !ticking {
 		return
 	}
-	vm := sc.vm
+	calls := sc.mediaCalls(st, first, ticking)
+	props := [5]string{st.Title, st.Artist, st.Album, st.AlbumArtist, st.Genres}
+	m.sent, m.seq, m.thumbSeq, m.seeked = true, st.Seq, st.ThumbSeq, st.Seeked
+	m.enabled, m.playback, m.props, m.duration = st.Enabled, st.Playback, props, st.Duration
+	for _, run := range sc.runs {
+		if !run.failed && run.exports != nil {
+			sc.deliver(run, calls, first)
+		}
+	}
+	sc.current = nil
+}
+
+// mediaCall es un aviso para los scripts: la función que lo recibe y cómo se hace su evento. Cada script recibe el suyo
+// (alguno guarda el color y luego lo cambia).
+type mediaCall struct {
+	name string
+	arg  func() goja.Value
+}
+
+// mediaCalls son los avisos que tocan con lo que suena ahora, comparado con lo que ya se avisó. first: es el primero.
+func (sc *scripting) mediaCalls(st media.State, first, ticking bool) []mediaCall {
+	m := &sc.media
 	ev := func(kv map[string]any) goja.Value {
-		o := vm.NewObject()
+		o := sc.vm.NewObject()
 		for k, v := range kv {
 			o.Set(k, v)
 		}
 		return o
 	}
 	color := func(c [3]float64) goja.Value { return sc.newVec(sc.vec3, c[0], c[1], c[2]) }
-	// cada script recibe su propio evento (alguno guarda el color y luego lo cambia)
-	type call struct {
-		name string
-		arg  func() goja.Value
-	}
-	var calls []call
+	var calls []mediaCall
 	if first || st.Enabled != m.enabled {
-		calls = append(calls, call{"mediaStatusChanged", func() goja.Value { return ev(map[string]any{"enabled": st.Enabled}) }})
+		calls = append(calls, mediaCall{"mediaStatusChanged", func() goja.Value { return ev(map[string]any{"enabled": st.Enabled}) }})
 	}
-	props := [5]string{st.Title, st.Artist, st.Album, st.AlbumArtist, st.Genres}
-	newTrack := first || props != m.props
+	newTrack := first || [5]string{st.Title, st.Artist, st.Album, st.AlbumArtist, st.Genres} != m.props
 	if newTrack {
-		calls = append(calls, call{"mediaPropertiesChanged", func() goja.Value {
+		calls = append(calls, mediaCall{"mediaPropertiesChanged", func() goja.Value {
 			return ev(map[string]any{"title": st.Title, "artist": st.Artist, "subTitle": "", "albumTitle": st.Album,
 				"albumArtist": st.AlbumArtist, "genres": st.Genres, "contentType": "music"})
 		}})
@@ -168,42 +191,41 @@ func (sc *scripting) mediaEvents() {
 		if st.Thumb == nil {
 			c = media.NoArt()
 		}
-		calls = append(calls, call{"mediaThumbnailChanged", func() goja.Value {
+		calls = append(calls, mediaCall{"mediaThumbnailChanged", func() goja.Value {
 			return ev(map[string]any{"hasThumbnail": st.Thumb != nil, "primaryColor": color(c.Primary),
 				"secondaryColor": color(c.Secondary), "tertiaryColor": color(c.Tertiary), "textColor": color(c.Text),
 				"highContrastColor": color(c.HighContrast)})
 		}})
 	}
 	if first || st.Playback != m.playback {
-		calls = append(calls, call{"mediaPlaybackChanged", func() goja.Value { return ev(map[string]any{"state": st.Playback}) }})
+		calls = append(calls, mediaCall{"mediaPlaybackChanged", func() goja.Value { return ev(map[string]any{"state": st.Playback}) }})
 	}
 	if newTrack || ticking || st.Seeked != m.seeked || st.Playback != m.playback || st.Duration != m.duration {
 		pos := st.Position()
-		calls = append(calls, call{"mediaTimelineChanged", func() goja.Value {
+		calls = append(calls, mediaCall{"mediaTimelineChanged", func() goja.Value {
 			return ev(map[string]any{"position": pos, "duration": st.Duration})
 		}})
 		m.timelineAt = time.Now()
 	}
-	m.sent, m.seq, m.thumbSeq, m.seeked = true, st.Seq, st.ThumbSeq, st.Seeked
-	m.enabled, m.playback, m.props, m.duration = st.Enabled, st.Playback, props, st.Duration
+	return calls
+}
 
-	for _, run := range sc.runs {
-		if run.failed || run.exports == nil {
+// deliver pasa los avisos a un script que los recoge. Si uno falla, el script no recibe los demás; el fallo solo se
+// apunta con el primer aviso (los de después, con lo que suena, se ven en el script y no se repiten).
+func (sc *scripting) deliver(run *scriptRun, calls []mediaCall, first bool) {
+	sc.current = run
+	for _, c := range calls {
+		f, ok := goja.AssertFunction(run.exports.Get(c.name))
+		if !ok {
 			continue
 		}
-		sc.current = run
-		for _, c := range calls {
-			f, ok := goja.AssertFunction(run.exports.Get(c.name))
-			if !ok {
-				continue
-			}
-			if err := sc.guard(func() error { _, err := f(goja.Undefined(), c.arg()); return err }); err != nil {
-				if first { // los fallos de después (con lo que suena) se ven en el script y no se repiten aquí
-					sc.problem(run.def, err)
-				}
-				break
-			}
+		err := sc.guard(func() error { _, err := f(goja.Undefined(), c.arg()); return err })
+		if err == nil {
+			continue
 		}
+		if first {
+			sc.problem(run.def, err)
+		}
+		return
 	}
-	sc.current = nil
 }

@@ -126,36 +126,15 @@ func (a *Analyzer) Levels() *Levels {
 	}
 	live := now.Sub(a.fresh) < 300*time.Millisecond
 	if live {
-		for c := range 2 {
-			ring := a.ring[c]
-			for i := range window {
-				a.re[i] = float64(ring[(a.pos+i)%window]) * a.win[i]
-				a.im[i] = 0
-			}
-			fft(a.re, a.im)
-			for k := range a.power[c] {
-				a.power[c][k] = a.re[k]*a.re[k] + a.im[k]*a.im[k]
-			}
-		}
+		a.spectrumLocked()
 	}
 	a.mu.Unlock()
 
-	// amplitud de cada banda: la energía de sus franjas (las anchas suman más; así la música, que tiene menos agudos,
-	// sale pareja de graves a agudos, como en los visualizadores)
-	norm := 2 / (0.5 * window) // de la FFT con ventana de Hann a la amplitud de una onda
 	for r := range Resolutions {
-		e := a.edges[r]
-		loudest := 0.0
 		var amp [2][64]float64
-		for c := range 2 {
-			if !live {
-				break
-			}
-			for b := range len(e) - 1 {
-				v := math.Sqrt(bandPower(a.power[c], e[b], e[b+1])) * norm
-				amp[c][b] = v
-				loudest = math.Max(loudest, v)
-			}
+		loudest := 0.0
+		if live {
+			amp, loudest = a.bandAmplitudes(r)
 		}
 		// lo fuerte que sonó hace poco: sube en ~1/4 s y baja en unos segundos (los golpes pasan un poco de 1)
 		if loudest > a.peak[r] {
@@ -163,27 +142,58 @@ func (a *Analyzer) Levels() *Levels {
 		} else {
 			a.peak[r] = math.Max(minPeak, a.peak[r]*math.Exp(-dt/4))
 		}
-		for c := range 2 {
-			out := a.out.Left[r]
-			if c == 1 {
-				out = a.out.Right[r]
-			}
-			s := a.smooth[r][c]
-			for b := range s {
-				v := math.Min(amp[c][b]/a.peak[r], 1.5)
-				if v > s[b] { // sube casi en el acto y baja más despacio (si no, parpadea)
-					s[b] += (v - s[b]) * math.Min(1, dt*30)
-				} else {
-					s[b] += (v - s[b]) * math.Min(1, dt*8)
-				}
-				if s[b] < 1e-4 {
-					s[b] = 0
-				}
-				out[b] = float32(s[b])
-			}
-		}
+		a.smoothBands(a.out.Left[r], a.smooth[r][0], amp[0][:], a.peak[r], dt)
+		a.smoothBands(a.out.Right[r], a.smooth[r][1], amp[1][:], a.peak[r], dt)
 	}
 	return &a.out
+}
+
+// spectrumLocked calcula la energía de cada frecuencia de los dos canales con lo último que sonó. Con a.mu tomado.
+func (a *Analyzer) spectrumLocked() {
+	for c := range 2 {
+		ring := a.ring[c]
+		for i := range window {
+			a.re[i] = float64(ring[(a.pos+i)%window]) * a.win[i]
+			a.im[i] = 0
+		}
+		fft(a.re, a.im)
+		for k := range a.power[c] {
+			a.power[c][k] = a.re[k]*a.re[k] + a.im[k]*a.im[k]
+		}
+	}
+}
+
+// bandAmplitudes da la amplitud de cada banda de la resolución r en los dos canales, y la mayor: la energía de sus
+// franjas (las anchas suman más; así la música, que tiene menos agudos, sale pareja de graves a agudos, como en los
+// visualizadores).
+func (a *Analyzer) bandAmplitudes(r int) (amp [2][64]float64, loudest float64) {
+	norm := 2 / (0.5 * window) // de la FFT con ventana de Hann a la amplitud de una onda
+	e := a.edges[r]
+	for c := range 2 {
+		for b := range len(e) - 1 {
+			v := math.Sqrt(bandPower(a.power[c], e[b], e[b+1])) * norm
+			amp[c][b] = v
+			loudest = math.Max(loudest, v)
+		}
+	}
+	return amp, loudest
+}
+
+// smoothBands suaviza las bandas de un canal (s) hacia su amplitud respecto al pico, y las deja en out. Suben casi en el
+// acto y bajan más despacio: si no, parpadean.
+func (a *Analyzer) smoothBands(out []float32, s []float64, amp []float64, peak, dt float64) {
+	for b := range s {
+		v := math.Min(amp[b]/peak, 1.5)
+		speed := 8.0
+		if v > s[b] {
+			speed = 30
+		}
+		s[b] += (v - s[b]) * math.Min(1, dt*speed)
+		if s[b] < 1e-4 {
+			s[b] = 0
+		}
+		out[b] = float32(s[b])
+	}
 }
 
 // minPeak: por debajo de esta amplitud no se amplifica (si no, el ruido de fondo de un vídeo en silencio llenaría las

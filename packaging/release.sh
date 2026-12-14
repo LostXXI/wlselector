@@ -23,9 +23,9 @@ cd "$DIR"
 
 V='\033[1;32m'; A='\033[1;33m'; R='\033[1;31m'; N='\033[0m'
 [ -t 1 ] || { V=''; A=''; R=''; N=''; }
-paso()  { printf "${V}==>${N} %s\n" "$*"; }
-aviso() { printf "${A}aviso:${N} %s\n" "$*"; }
-error() { printf "${R}error:${N} %s\n" "$*" >&2; exit 1; }
+paso()  { printf '%b==>%b %s\n' "$V" "$N" "$*"; }
+aviso() { printf '%baviso:%b %s\n' "$A" "$N" "$*"; }
+error() { printf '%berror:%b %s\n' "$R" "$N" "$*" >&2; exit 1; }
 
 BORRADOR=0
 PRUEBAS=1

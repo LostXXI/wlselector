@@ -132,17 +132,72 @@ func InstallEngine(ctx context.Context, progress func(EngineState)) error {
 	if err := c.Start(); err != nil {
 		return err
 	}
+	out := followInstall(ctx, stdout, progress)
+	c.Wait()
+	switch err := ctx.Err(); {
+	case errors.Is(err, context.Canceled):
+		return context.Canceled
+	case err != nil:
+		return errors.New("la instalación tardó demasiado: vuelve a intentarlo, sigue donde lo dejó")
+	}
+	if err := parseInstall(out); err != nil {
+		return err
+	}
+	progress(EngineState{Phase: "trimming", Pct: 100})
+	return Trim()
+}
+
+// followInstall pasa a progress el avance de la instalación hasta que SteamCMD termina, y devuelve todo lo que escribió.
+func followInstall(ctx context.Context, stdout io.Reader, progress func(EngineState)) string {
+	chunks, read := readChunks(ctx, stdout)
+	tick := time.NewTicker(time.Second)
+	defer tick.Stop()
 	var out strings.Builder
-	read := make(chan struct{})
-	lines := make(chan string, 16)
-	go func() { // SteamCMD escribe el avance sin salto de línea a veces: se lee a trozos
-		defer close(read)
+	last, parsed := EngineState{Phase: "preparing"}, false
+	report := func(st EngineState) {
+		if st != last {
+			last = st
+			progress(st)
+		}
+	}
+	for {
+		select {
+		case s := <-chunks:
+			out.WriteString(s)
+			// las líneas pueden llegar partidas en dos trozos: se mira el final de todo lo leído
+			text := out.String()
+			if st, ok := parseUpdate(text[max(0, len(text)-len(s)-300):]); ok {
+				parsed = true
+				report(st)
+			}
+		case <-tick.C:
+			if parsed {
+				continue // SteamCMD da su avance: no hace falta medir
+			}
+			if st, ok := sizeProgress(); ok {
+				report(st)
+			}
+		case <-read:
+			for len(chunks) > 0 {
+				out.WriteString(<-chunks)
+			}
+			return out.String()
+		}
+	}
+}
+
+// readChunks lee r a trozos y los manda limpios por chunks (SteamCMD a veces escribe el avance sin salto de línea);
+// done se cierra cuando r se acaba.
+func readChunks(ctx context.Context, r io.Reader) (chunks chan string, done chan struct{}) {
+	chunks, done = make(chan string, 16), make(chan struct{})
+	go func() {
+		defer close(done)
 		buf := make([]byte, 4096)
 		for {
-			n, err := stdout.Read(buf)
+			n, err := r.Read(buf)
 			if n > 0 {
 				select {
-				case lines <- clean(string(buf[:n])):
+				case chunks <- clean(string(buf[:n])):
 				case <-ctx.Done():
 				}
 			}
@@ -151,51 +206,17 @@ func InstallEngine(ctx context.Context, progress func(EngineState)) error {
 			}
 		}
 	}()
-	tick := time.NewTicker(time.Second)
-	defer tick.Stop()
-	last, parsed := EngineState{Phase: "preparing"}, false
-	report := func(st EngineState) {
-		if st != last {
-			last = st
-			progress(st)
-		}
+	return chunks, done
+}
+
+// sizeProgress es el avance según lo que ocupa lo descargado, para cuando SteamCMD no escribe líneas de avance (a veces
+// no lo hace por una tubería). Se queda en el 95 % como mucho: lo que ocupa al final no se sabe exacto.
+func sizeProgress() (EngineState, bool) {
+	got := dirSize(engineDownloading()) + dirSize(engineDir())
+	if got <= 0 {
+		return EngineState{}, false
 	}
-	for reading := true; reading; {
-		select {
-		case s := <-lines:
-			out.WriteString(s)
-			// las líneas pueden llegar partidas en dos trozos: se mira el final de todo lo leído
-			text := out.String()
-			if st, ok := parseUpdate(text[max(0, len(text)-len(s)-300):]); ok {
-				parsed = true
-				report(st)
-			}
-		case <-read:
-			reading = false
-		case <-tick.C:
-			if !parsed { // sin líneas de avance (SteamCMD a veces no las da por una tubería): por lo que ocupa
-				got := dirSize(engineDownloading()) + dirSize(engineDir())
-				if got > 0 {
-					report(EngineState{Phase: "downloading", Done: got, Total: engineSize, Pct: int(min(got*100/engineSize, 95))})
-				}
-			}
-		}
-	}
-	for len(lines) > 0 {
-		out.WriteString(<-lines)
-	}
-	c.Wait()
-	if ctx.Err() != nil {
-		if errors.Is(ctx.Err(), context.Canceled) {
-			return context.Canceled
-		}
-		return errors.New("la instalación tardó demasiado: vuelve a intentarlo, sigue donde lo dejó")
-	}
-	if err := parseInstall(out.String()); err != nil {
-		return err
-	}
-	progress(EngineState{Phase: "trimming", Pct: 100})
-	return Trim()
+	return EngineState{Phase: "downloading", Done: got, Total: engineSize, Pct: int(min(got*100/engineSize, 95))}, true
 }
 
 // Trim deja solo lo que necesitan las escenas: mueve la carpeta assets de Wallpaper Engine instalado entero a la de
