@@ -83,12 +83,12 @@ Item {
         Flow {
             Layout.fillWidth: true
             spacing: 8
-            ComboBox {
+            Desplegable {
                 readonly property var ids: ["popular", "recent", "toplist", "random"]
+                label: "Orden"
                 model: ["Populares", "Recientes", "Top del mes", "Aleatorio"]
                 currentIndex: Math.max(0, ids.indexOf(page.sorting))
                 onActivated: { page.sorting = ids[currentIndex]; page.doSearch() }
-                Accessible.name: "Orden"
             }
             Item { width: 6; height: 1 }
             Flow {  // etiqueta + chips: el grupo salta de línea entero (y, si no cabe, se parte)
@@ -168,11 +168,13 @@ Item {
                 readonly property bool have: Workshop.downloaded.indexOf(wp.id) >= 0
                 readonly property var pct: Workshop.progress[wp.id]
 
-                Rectangle {
+                Rectangle {                      // recta y con borde fino, como en la Biblioteca
                     anchors.fill: parent
-                    anchors.margins: 4
-                    radius: 14
-                    color: Qt.rgba(palette.text.r, palette.text.g, palette.text.b, tileHover.hovered ? 0.08 : 0.035)
+                    anchors.margins: 5
+                    radius: 2
+                    color: Qt.rgba(palette.text.r, palette.text.g, palette.text.b, tileHover.hovered ? 0.07 : 0.03)
+                    border.width: 1
+                    border.color: Qt.rgba(palette.text.r, palette.text.g, palette.text.b, tileHover.hovered ? 0.3 : 0.12)
                 }
                 HoverHandler { id: tileHover }
                 MouseArea {
@@ -191,7 +193,6 @@ Item {
                         Layout.preferredHeight: width * 10 / 16
                         Rectangle {
                             anchors.fill: parent
-                            radius: 8
                             color: tile.wp.colors.length > 0 ? tile.wp.colors[0]
                                  : Qt.rgba(palette.text.r, palette.text.g, palette.text.b, 0.08)
                             opacity: 0.5
@@ -200,12 +201,13 @@ Item {
                         Miniatura {
                             id: thumb
                             anchors.fill: parent
+                            radius: 0
                             source: tile.wp.thumb
                         }
                         Rectangle {
                             visible: tile.have
                             anchors { left: parent.left; top: parent.top; margins: 8 }
-                            radius: height / 2; height: haveLabel.implicitHeight + 6; width: haveLabel.implicitWidth + 14
+                            height: haveLabel.implicitHeight + 6; width: haveLabel.implicitWidth + 14
                             color: Qt.darker(palette.highlight, 1.8)
                             Texto { id: haveLabel; anchors.centerIn: parent; text: "✓ Descargado"; color: "white"; size: 0.9 }
                         }

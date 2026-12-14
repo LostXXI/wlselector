@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
-// Imagen con las esquinas redondeadas. Con una gráfica antigua (wlSimple) va sin redondear: la máscara es un efecto que
-// esas gráficas no soportan bien.
+// Imagen con las esquinas redondeadas (radius 0: rectas). Con una gráfica antigua (wlSimple) va sin redondear: la máscara
+// es un efecto que esas gráficas no soportan bien.
 pragma ComponentBehavior: Bound
 
 import QtQuick
@@ -19,11 +19,11 @@ Item {
         anchors.fill: parent
         fillMode: Image.PreserveAspectCrop
         asynchronous: true
-        visible: wlSimple
+        visible: wlSimple || root.radius <= 0
     }
     Loader {
         anchors.fill: parent
-        active: !wlSimple
+        active: !wlSimple && root.radius > 0
         sourceComponent: Item {
             Rectangle { id: mask; anchors.fill: parent; radius: root.radius; visible: false; layer.enabled: true }
             MultiEffect {

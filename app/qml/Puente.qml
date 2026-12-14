@@ -110,6 +110,7 @@ Conexion {
     onTargetChanged: call("setTarget", target)
     function cycleTarget() { call("cycleTarget") }
     function cursorScreenIndex() { return call("cursorScreenIndex") }
+    function accentOf(path) { return call("accentOf", path) }    // color de acento sacado de una imagen, o ""
 
     // ── Conversiones y descargas ──
     property bool taskActive: false

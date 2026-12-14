@@ -21,19 +21,19 @@ ApplicationWindow {
     visible: true
     title: "WLSelector"
     // Modo oscuro fuera de KDE cuando el sistema no da una paleta oscura (p. ej. niri): ver main.cpp.
-    palette.window: wlDark ? "#1c2026" : undefined
-    palette.windowText: wlDark ? "#e6e9ed" : undefined
-    palette.base: wlDark ? "#14171c" : undefined
-    palette.alternateBase: wlDark ? "#1c2026" : undefined
-    palette.text: wlDark ? "#e6e9ed" : undefined
-    palette.placeholderText: wlDark ? "#8a919a" : undefined
-    palette.button: wlDark ? "#262b33" : undefined
-    palette.buttonText: wlDark ? "#e6e9ed" : undefined
-    palette.toolTipBase: wlDark ? "#262b33" : undefined
-    palette.toolTipText: wlDark ? "#e6e9ed" : undefined
-    palette.highlight: wlDark ? "#39c5bb" : undefined
-    palette.highlightedText: wlDark ? "#0b0f14" : undefined
-    palette.link: wlDark ? "#39c5bb" : undefined
+    palette.window: wlDark ? "#17171a" : undefined
+    palette.windowText: wlDark ? "#ece8e3" : undefined
+    palette.base: wlDark ? "#111113" : undefined
+    palette.alternateBase: wlDark ? "#1c1c20" : undefined
+    palette.text: wlDark ? "#ece8e3" : undefined
+    palette.placeholderText: wlDark ? "#8f8b86" : undefined
+    palette.button: wlDark ? "#26262b" : undefined
+    palette.buttonText: wlDark ? "#ece8e3" : undefined
+    palette.toolTipBase: wlDark ? "#26262b" : undefined
+    palette.toolTipText: wlDark ? "#ece8e3" : undefined
+    palette.highlight: wlDark ? win.accent : undefined
+    palette.highlightedText: wlDark ? "#141210" : undefined
+    palette.link: wlDark ? win.accent : undefined
     palette.light: wlDark ? "#343a44" : undefined
     palette.midlight: wlDark ? "#2c323b" : undefined
     palette.mid: wlDark ? "#22272e" : undefined
@@ -42,6 +42,21 @@ ApplicationWindow {
     palette.disabled.windowText: wlDark ? "#6b727c" : undefined
     palette.disabled.text: wlDark ? "#6b727c" : undefined
     palette.disabled.buttonText: wlDark ? "#6b727c" : undefined
+    // El fondo de pantalla actual va detrás de la ventana (desenfocado y oscurecido) y de él sale el color de acento.
+    readonly property string currentThumb: {
+        for (const w of Bridge.wallpapers)
+            if (w.id === Bridge.currentId) return w.thumb || ""
+        return ""
+    }
+    readonly property color accent: {
+        const c = wlDark && currentThumb !== "" ? Bridge.accentOf(currentThumb) : ""
+        return c !== "" ? c : "#39c5bb"
+    }
+    readonly property color hairline: Qt.rgba(palette.windowText.r, palette.windowText.g, palette.windowText.b, 0.14)
+    background: FondoVentana {
+        source: win.currentThumb !== "" ? "file://" + win.currentThumb + "?v=" + Bridge.thumbVersion : ""
+    }
+
     // La pantalla de la ventana es el destino por defecto de «Aplicar» («donde está el ratón»).
     onScreenChanged: Bridge.hostScreen = screen ? screen.name : ""
     Component.onCompleted: Bridge.hostScreen = screen ? screen.name : ""
@@ -377,7 +392,7 @@ ApplicationWindow {
             anchors.margins: 8
             z: 100
             visible: drop.containsDrag
-            radius: 12
+            radius: 2
             color: Qt.rgba(win.palette.highlight.r, win.palette.highlight.g, win.palette.highlight.b, 0.15)
             border.width: 2
             border.color: win.palette.highlight
@@ -418,11 +433,11 @@ ApplicationWindow {
             padding: 12
             topPadding: 18
             background: Rectangle {
-                color: Qt.darker(win.palette.window, 1.12)
+                color: Qt.rgba(0, 0, 0, 0.22)
                 Rectangle {                              // borde derecho
                     anchors { top: parent.top; bottom: parent.bottom; right: parent.right }
                     width: 1
-                    color: Qt.rgba(win.palette.windowText.r, win.palette.windowText.g, win.palette.windowText.b, 0.07)
+                    color: win.hairline
                 }
             }
             ColumnLayout {
@@ -432,11 +447,16 @@ ApplicationWindow {
                     Layout.leftMargin: 6
                     Layout.bottomMargin: 18
                     spacing: 10
-                    Rectangle {                          // marca: un cuadrado del color de acento con una «W»
-                        width: win.em * 1.9
+                    Item {                               // marca: un rombo del color de acento con una «W»
+                        width: win.em * 2
                         height: width
-                        radius: width * 0.3
-                        color: win.palette.highlight
+                        Rectangle {
+                            anchors.centerIn: parent
+                            width: parent.width * 0.72
+                            height: width
+                            rotation: 45
+                            color: win.palette.highlight
+                        }
                         Label {
                             anchors.centerIn: parent
                             text: "W"
@@ -447,7 +467,7 @@ ApplicationWindow {
                     }
                     ColumnLayout {
                         spacing: 0
-                        Texto { text: "WLSelector"; size: 1.2; font.weight: Font.Bold; wrapMode: Text.NoWrap }
+                        Texto { text: "WLSELECTOR"; size: 1.1; font.weight: Font.Bold; font.letterSpacing: 1.5; wrapMode: Text.NoWrap }
                         Texto {
                             text: Bridge.portable ? "portable" : (Bridge.loaded ? Bridge.wallpapers.length + " fondos" : "")
                             size: 0.9
@@ -456,17 +476,32 @@ ApplicationWindow {
                         }
                     }
                 }
-                Repeater {
-                    model: win.pages
-                    ItemDelegate {
-                        id: pageItem
-                        required property var modelData
-                        required property int index
-                        Layout.fillWidth: true
-                        text: pageItem.modelData.text
-                        icon.source: win.iconUrl(pageItem.modelData.icon)
-                        highlighted: win.pageIndex === pageItem.index
-                        onClicked: win.pageIndex = pageItem.index
+                Item {                                   // las secciones, unidas por una línea fina (como un árbol)
+                    Layout.fillWidth: true
+                    implicitHeight: navList.implicitHeight
+                    Rectangle {
+                        x: 5
+                        width: 1
+                        anchors { top: parent.top; bottom: parent.bottom; topMargin: 14; bottomMargin: 14 }
+                        color: win.hairline
+                    }
+                    ColumnLayout {
+                        id: navList
+                        anchors { left: parent.left; right: parent.right }
+                        spacing: 2
+                        Repeater {
+                            model: win.pages
+                            ItemDelegate {
+                                id: pageItem
+                                required property var modelData
+                                required property int index
+                                Layout.fillWidth: true
+                                text: pageItem.modelData.text
+                                icon.source: win.iconUrl(pageItem.modelData.icon)
+                                highlighted: win.pageIndex === pageItem.index
+                                onClicked: win.pageIndex = pageItem.index
+                            }
+                        }
                     }
                 }
                 Item { Layout.fillHeight: true }
@@ -554,9 +589,6 @@ ApplicationWindow {
                     text: win.narrow ? "Enlace" : "Descargar con enlace"
                     icon.source: win.iconUrl("enlace")
                     visible: win.pageIndex === 0         // solo en la Biblioteca, junto a «Añadir»
-                    highlighted: true
-                    palette.highlight: "#2f8cff"          // azul: se distingue del selector (color de acento)
-                    palette.highlightedText: "white"
                     onClicked: linkDialog.openWith("")
                     ToolTip.visible: hovered
                     ToolTip.text: "Descarga un fondo (también animado) desde un enlace: YouTube, Reddit, una página con vídeo o un archivo directo. Eliges el formato."
@@ -580,7 +612,7 @@ ApplicationWindow {
                 Layout.margins: win.narrow ? 10 : 16
                 Layout.bottomMargin: 0
                 implicitHeight: bannerRow.implicitHeight + 16
-                radius: 8
+                radius: 2
                 color: others ? Qt.rgba(0.95, 0.65, 0.15, 0.12) : Qt.rgba(0.22, 0.77, 0.73, 0.10)
                 border.color: others ? Qt.rgba(0.95, 0.65, 0.15, 0.7) : Qt.rgba(0.22, 0.77, 0.73, 0.5)
                 RowLayout {
@@ -623,23 +655,104 @@ ApplicationWindow {
                     onRemoveRequested: (w) => { removeDialog.target = w; removeDialog.open() }
                     Component.onCompleted: focusGrid()
                 }
-                ColumnLayout {                       // Workshop: Wallhaven o el de Steam (Wallpaper Engine)
+                // Workshop, con la distribución de Skwd-wall (como Ajustes): a la izquierda de dónde (Wallhaven o el de
+                // Steam, con sus vistas debajo); a la derecha, en un panel con borde fino, lo elegido.
+                GridLayout {
                     id: shops
-                    property int source: 0
-                    spacing: 12
-                    TabBar {                         // de dónde: Wallhaven (imágenes) o Steam (Wallpaper Engine)
-                        currentIndex: shops.source
-                        TabButton { text: "Wallhaven"; width: implicitWidth; onClicked: shops.source = 0 }
-                        TabButton { text: "Steam · Wallpaper Engine"; icon.source: win.iconUrl("steam"); width: implicitWidth; onClicked: shops.source = 1 }
+                    property int source: 0                   // 0 Wallhaven · 1 Steam
+                    property string steamView: "video"       // video | scene | mine
+                    readonly property var entries: [
+                        { text: "Wallhaven", source: 0, view: "", child: false },
+                        { text: "Steam", source: 1, view: "", child: false },
+                        { text: "Vídeos", source: 1, view: "video", child: true },
+                        { text: "Escenas", source: 1, view: "scene", child: true },
+                        { text: "Mis suscripciones", source: 1, view: "mine", child: true }
+                    ]
+                    function pick(e) {
+                        source = e.source
+                        if (e.view !== "") steamView = e.view
                     }
-                    StackLayout {
+                    function isOn(e) { return e.source === source && (e.view === "" ? e.source === 0 : e.view === steamView) }
+                    columns: win.narrow ? 1 : 2
+                    columnSpacing: 18
+                    rowSpacing: 10
+
+                    Flow {                                   // con poco sitio: arriba, como filtros
+                        visible: win.narrow
+                        Layout.fillWidth: true
+                        spacing: 6
+                        Repeater {
+                            model: shops.entries.filter(e => e.source === 0 || e.child)
+                            FilterChip {
+                                id: shopChip
+                                required property var modelData
+                                text: shopChip.modelData.child ? "Steam: " + shopChip.modelData.text : shopChip.modelData.text
+                                checked: shops.isOn(shopChip.modelData)
+                                onClicked: shops.pick(shopChip.modelData)
+                            }
+                        }
+                    }
+
+                    Item {                                   // la lista: Wallhaven y Steam con sus vistas, como un árbol
+                        visible: !win.narrow
+                        Layout.alignment: Qt.AlignTop
+                        Layout.preferredWidth: win.em * 12
+                        Layout.topMargin: 6
+                        implicitHeight: shopList.implicitHeight
+                        Rectangle {
+                            x: 5
+                            width: 1
+                            anchors { top: parent.top; bottom: parent.bottom; topMargin: 14; bottomMargin: 14 }
+                            color: win.hairline
+                        }
+                        ColumnLayout {
+                            id: shopList
+                            anchors { left: parent.left; right: parent.right }
+                            spacing: 0
+                            Repeater {
+                                model: shops.entries
+                                ItemDelegate {
+                                    id: shopItem
+                                    required property var modelData
+                                    Layout.fillWidth: true
+                                    leftInset: shopItem.modelData.child ? 16 : 0
+                                    leftPadding: shopItem.modelData.child ? 34 : 18
+                                    text: shopItem.modelData.text
+                                    icon.source: shopItem.modelData.child ? "" : win.iconUrl(shopItem.modelData.source === 1 ? "steam" : "workshop")
+                                    font.weight: shopItem.modelData.child ? Font.Normal : Font.DemiBold
+                                    highlighted: shops.isOn(shopItem.modelData)
+                                    onClicked: shops.pick(shopItem.modelData)
+                                    Rectangle {                  // la rama de las vistas de Steam
+                                        visible: shopItem.modelData.child
+                                        x: 21
+                                        width: 1
+                                        height: parent.height
+                                        color: win.hairline
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Rectangle {                              // el panel de lo elegido
                         Layout.fillWidth: true
                         Layout.fillHeight: true
-                        currentIndex: shops.source
-                        WorkshopPage {
-                            onNotify: (text, isError) => win.notify(text, isError)
+                        radius: 2
+                        color: Qt.rgba(0, 0, 0, 0.18)
+                        border.width: 1
+                        border.color: win.hairline
+                        StackLayout {
+                            anchors.fill: parent
+                            anchors.margins: win.narrow ? 10 : 16
+                            currentIndex: shops.source
+                            WorkshopPage {
+                                onNotify: (text, isError) => win.notify(text, isError)
+                            }
+                            SteamPage {
+                                mine: shops.steamView === "mine"
+                                type: shops.steamView === "scene" ? "scene" : "video"
+                            }
                         }
-                        SteamPage { }
                     }
                 }
                 SettingsPage { }
@@ -668,6 +781,11 @@ ApplicationWindow {
 
     // Barra de estado: fondo actual, backend y mensajes (visibilidad del estado)
     footer: ToolBar {
+        background: Rectangle {
+            implicitHeight: 40
+            color: Qt.rgba(0, 0, 0, 0.22)
+            Rectangle { anchors { left: parent.left; right: parent.right; top: parent.top } height: 1; color: win.hairline }
+        }
         RowLayout {
             anchors.fill: parent
             anchors.leftMargin: 16

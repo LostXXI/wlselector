@@ -23,7 +23,7 @@ T.TabBar {
     }
 
     background: Rectangle {
-        radius: 12
+        radius: 2
         color: Qt.rgba(control.palette.windowText.r, control.palette.windowText.g, control.palette.windowText.b, 0.06)
     }
 }

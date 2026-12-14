@@ -136,6 +136,7 @@ func (b *bridge) connect() bool {
 	b.Set(map[string]any{"wayland": b.wayland, "glass": b.glass, "reducedMotion": reducedMotion()})
 
 	b.Handle("cursorScreenIndex", func(qml.Args) any { return qml.CursorScreen() })
+	b.Handle("accentOf", func(a qml.Args) any { return accentOf(a.Str(0)) })
 	b.Do("setHostScreen", func(a qml.Args) { b.host = a.Str(0); b.showTarget() })
 	b.Do("setTarget", func(a qml.Args) { b.target = a.Str(0); b.showTarget() })
 	b.Do("cycleTarget", func(qml.Args) { b.cycleTarget() })

@@ -11,7 +11,7 @@ T.Popup {
     padding: 12
 
     background: Rectangle {
-        radius: 12
+        radius: 2
         color: control.palette.window
         border.width: 1
         border.color: Qt.rgba(control.palette.text.r, control.palette.text.g, control.palette.text.b, 0.14)

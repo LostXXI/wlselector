@@ -68,7 +68,7 @@ T.ComboBox {
     background: Rectangle {
         implicitWidth: 140
         implicitHeight: 36
-        radius: 10
+        radius: 2
         readonly property color base: control.palette.buttonText
         color: Qt.rgba(base.r, base.g, base.b, control.down || control.popup.visible ? 0.16 : control.hovered ? 0.13 : 0.08)
         border.width: control.visualFocus || control.activeFocus && control.editable ? 2 : 1
@@ -95,7 +95,7 @@ T.ComboBox {
         }
 
         background: Rectangle {
-            radius: 12
+            radius: 2
             color: control.palette.window
             border.width: 1
             border.color: Qt.rgba(control.palette.text.r, control.palette.text.g, control.palette.text.b, 0.14)

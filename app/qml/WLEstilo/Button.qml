@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
-// Botón de WLEstilo: píldora suave; «highlighted» = acción principal (color de acento); «flat» = sin fondo hasta pasar
-// el ratón por encima.
+// Botón de WLEstilo: hexágono alargado con borde fino; «highlighted» = acción principal (relleno del color de acento);
+// «flat» = sin borde hasta pasar el ratón por encima.
 import QtQuick
 import QtQuick.Templates as T
 import QtQuick.Controls.impl
+import ".." as App
 
 T.Button {
     id: control
@@ -12,8 +13,8 @@ T.Button {
     implicitWidth: Math.max(implicitBackgroundWidth + leftInset + rightInset, implicitContentWidth + leftPadding + rightPadding)
     implicitHeight: Math.max(implicitBackgroundHeight + topInset + bottomInset, implicitContentHeight + topPadding + bottomPadding)
     padding: 7
-    leftPadding: text !== "" ? 16 : 9
-    rightPadding: text !== "" ? 16 : 9
+    leftPadding: text !== "" ? 20 : 12
+    rightPadding: text !== "" ? 20 : 12
     spacing: 7
     icon.width: 18
     icon.height: 18
@@ -31,19 +32,19 @@ T.Button {
         opacity: control.enabled ? 1 : 0.45
     }
 
-    background: Rectangle {
+    background: App.Hexagono {
         implicitWidth: 64
         implicitHeight: 34
-        radius: height / 2
         readonly property color base: control.palette.buttonText
-        color: control.highlighted
-               ? (control.down ? Qt.darker(control.palette.highlight, 1.18)
-                  : control.hovered ? Qt.lighter(control.palette.highlight, 1.1) : control.palette.highlight)
-               : Qt.rgba(base.r, base.g, base.b, control.down ? 0.22 : control.hovered ? 0.15
-                         : (control.flat && !control.checked) ? 0 : control.checked ? 0.2 : 0.09)
+        readonly property color accent: control.palette.highlight
         opacity: control.enabled ? 1 : 0.5
-        border.width: control.visualFocus ? 2 : (control.highlighted || control.flat ? 0 : 1)
-        border.color: control.visualFocus ? control.palette.highlight : Qt.rgba(base.r, base.g, base.b, 0.08)
-        Behavior on color { ColorAnimation { duration: 120 } }
+        fill: control.highlighted
+              ? (control.down ? Qt.darker(accent, 1.18) : control.hovered ? Qt.lighter(accent, 1.08) : accent)
+              : Qt.rgba(base.r, base.g, base.b, control.down ? 0.2 : control.hovered ? 0.12 : control.checked ? 0.16 : 0.04)
+        stroke: control.visualFocus ? accent
+                : control.highlighted ? "transparent"
+                : (control.flat && !control.hovered) ? "transparent"
+                : Qt.rgba(base.r, base.g, base.b, control.hovered ? 0.7 : 0.45)
+        strokeWidth: control.visualFocus ? 2 : 1
     }
 }

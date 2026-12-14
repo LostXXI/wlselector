@@ -27,7 +27,7 @@ T.Menu {
     background: Rectangle {
         implicitWidth: 220
         implicitHeight: 40
-        radius: 12
+        radius: 2
         color: control.palette.window
         border.width: 1
         border.color: Qt.rgba(control.palette.text.r, control.palette.text.g, control.palette.text.b, 0.14)

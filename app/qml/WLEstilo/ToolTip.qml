@@ -25,7 +25,7 @@ T.ToolTip {
     }
 
     background: Rectangle {
-        radius: 8
+        radius: 2
         color: "#e6111418"
         border.width: 1
         border.color: Qt.rgba(1, 1, 1, 0.08)

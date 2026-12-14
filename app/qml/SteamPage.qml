@@ -12,9 +12,11 @@ import QtQuick.Layouts
 Item {
     id: page
 
-    property bool mine: false                  // «Mis suscripciones»
+    property bool mine: false                  // «Mis suscripciones» (lo elige la lista de la izquierda del Workshop)
     property string sorting: "trend"           // trend | mostrecent | totaluniquesubscribers | toprated
-    property string type: "video"              // video | scene
+    property string type: "video"              // video | scene (también lo elige esa lista)
+    onMineChanged: if (started) doSearch()
+    onTypeChanged: if (started) doSearch()
     property bool started: false
     readonly property var genres: [            // etiquetas de Steam → nombre aquí
         ["", "Todos"], ["Anime", "Anime"], ["Game", "Videojuegos"], ["Landscape", "Paisajes"], ["Nature", "Naturaleza"],
@@ -76,55 +78,34 @@ Item {
             }
         }
 
-        // Filtros en una sola fila (salta de línea si no cabe): qué ver, tipo y, en listas, orden, género y resolución.
+        // Filtros en una sola fila (salta de línea si no cabe): orden, género y resolución (qué ver y el tipo se eligen
+        // en la lista de la izquierda del Workshop).
         Flow {
             Layout.fillWidth: true
+            visible: !page.mine
             spacing: 8
-            TabBar {
-                currentIndex: page.mine ? 1 : 0
-                TabButton { text: "Explorar"; width: implicitWidth; onClicked: { page.mine = false; page.doSearch() } }
-                TabButton {
-                    text: "Mis suscripciones"
-                    width: implicitWidth
-                    onClicked: { page.mine = true; page.doSearch() }
-                    ToolTip.visible: hovered
-                    ToolTip.text: "Los fondos a los que estás suscrito en Steam que SteamCMD ya bajó a tu equipo: se usan sin volver a descargarlos"
-                }
-            }
-            TabBar {
-                visible: !page.mine
-                currentIndex: page.type === "scene" ? 1 : 0
-                TabButton { text: "Vídeos"; width: implicitWidth; onClicked: { page.type = "video"; page.doSearch() } }
-                TabButton {
-                    text: "Escenas"
-                    width: implicitWidth
-                    onClicked: { page.type = "scene"; page.doSearch() }
-                    ToolTip.visible: hovered
-                    ToolTip.text: "Fondos animados por capas: WLSelector los dibuja con su propio motor (necesitan Wallpaper Engine instalado)"
-                }
-            }
-            ComboBox {
+            Desplegable {
                 id: sortBox
                 visible: !page.mine
                 readonly property var ids: ["trend", "mostrecent", "totaluniquesubscribers", "toprated"]
+                label: "Orden"
                 model: ["Populares", "Recientes", "Más suscritos", "Mejor valorados"]
                 currentIndex: Math.max(0, ids.indexOf(page.sorting))
                 onActivated: { page.sorting = ids[currentIndex]; page.doSearch() }
-                Accessible.name: "Orden"
             }
-            ComboBox {
+            Desplegable {
                 id: genreBox
                 visible: !page.mine
-                model: page.genres.map((g, i) => i === 0 ? "Todos los géneros" : g[1])
+                label: "Género"
+                model: page.genres.map(g => g[1])
                 onActivated: page.doSearch()
-                Accessible.name: "Género"
             }
-            ComboBox {
+            Desplegable {
                 id: resBox
                 visible: !page.mine
-                model: page.resolutions.map((r, i) => i === 0 ? "Cualquier resolución" : r[1])
+                label: "Resolución"
+                model: page.resolutions.map(r => r[1])
                 onActivated: page.doSearch()
-                Accessible.name: "Resolución"
             }
         }
 
@@ -196,11 +177,13 @@ Item {
                     function onThumbReady(preview, source) { if (preview === tile.wp.thumb) tile.still = source }
                 }
 
-                Rectangle {
+                Rectangle {                      // recta y con borde fino, como en la Biblioteca
                     anchors.fill: parent
-                    anchors.margins: 4
-                    radius: 14
-                    color: Qt.rgba(palette.text.r, palette.text.g, palette.text.b, tileHover.hovered ? 0.08 : 0.035)
+                    anchors.margins: 5
+                    radius: 2
+                    color: Qt.rgba(palette.text.r, palette.text.g, palette.text.b, tileHover.hovered ? 0.07 : 0.03)
+                    border.width: 1
+                    border.color: Qt.rgba(palette.text.r, palette.text.g, palette.text.b, tileHover.hovered ? 0.3 : 0.12)
                 }
                 HoverHandler { id: tileHover }
                 MouseArea {
@@ -222,13 +205,13 @@ Item {
                         Layout.preferredHeight: width * 9 / 16
                         Rectangle {
                             anchors.fill: parent
-                            radius: 8
                             color: Qt.rgba(palette.text.r, palette.text.g, palette.text.b, 0.08)
                             visible: thumb.status !== Image.Ready
                         }
                         Miniatura {
                             id: thumb
                             anchors.fill: parent
+                            radius: 0
                             source: tile.still
                             sourceSize.width: 480
                             opacity: tile.wp.compatible ? 1 : 0.45
@@ -326,7 +309,6 @@ Item {
 
     component Badge: Rectangle {
         property alias text: badgeText.text
-        radius: height / 2
         height: badgeText.implicitHeight + 6
         width: badgeText.implicitWidth + 12
         Texto { id: badgeText; anchors.centerIn: parent; color: "white"; size: 0.9; wrapMode: Text.NoWrap; font.weight: Font.DemiBold }

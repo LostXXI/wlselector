@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
-// Filtro en forma de píldora: «Animados (14)». Marcado = color de acento.
+// Filtro en forma de hexágono alargado: «Animados (14)». Marcado = relleno del color de acento.
 import QtQuick
 import QtQuick.Controls
 
@@ -11,17 +11,17 @@ AbstractButton {
     autoExclusive: true
     focusPolicy: Qt.StrongFocus
     implicitHeight: Math.max(32, label.implicitHeight + 12)
-    implicitWidth: label.implicitWidth + 28
+    implicitWidth: label.implicitWidth + 34
 
     Accessible.name: text + (count >= 0 ? ", " + count : "")
 
-    background: Rectangle {
-        radius: height / 2
-        color: chip.checked ? chip.palette.highlight
-             : chip.hovered ? Qt.rgba(chip.palette.text.r, chip.palette.text.g, chip.palette.text.b, 0.14)
-             : Qt.rgba(chip.palette.text.r, chip.palette.text.g, chip.palette.text.b, 0.08)
-        border.width: chip.visualFocus ? 2 : 0
-        border.color: chip.palette.highlight
+    background: Hexagono {
+        readonly property color ink: chip.palette.text
+        fill: chip.checked ? chip.palette.highlight
+            : Qt.rgba(ink.r, ink.g, ink.b, chip.hovered ? 0.1 : 0.03)
+        stroke: chip.visualFocus ? chip.palette.highlight
+              : chip.checked ? "transparent" : Qt.rgba(ink.r, ink.g, ink.b, chip.hovered ? 0.6 : 0.35)
+        strokeWidth: chip.visualFocus ? 2 : 1
     }
     contentItem: Text {
         id: label

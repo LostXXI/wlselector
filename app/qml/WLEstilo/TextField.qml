@@ -37,7 +37,7 @@ T.TextField {
     background: Rectangle {
         implicitWidth: 160
         implicitHeight: 36
-        radius: 10
+        radius: 2
         readonly property color base: control.palette.text
         color: Qt.rgba(base.r, base.g, base.b, control.activeFocus ? 0.07 : control.hovered ? 0.07 : 0.05)
         border.width: control.activeFocus ? 2 : 1

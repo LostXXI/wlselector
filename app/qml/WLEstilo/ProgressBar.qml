@@ -16,7 +16,7 @@ T.ProgressBar {
         Rectangle {
             id: bar
             height: parent.height
-            radius: height / 2
+            radius: 1
             color: control.palette.highlight
             width: control.indeterminate ? parent.width * 0.3 : control.position * parent.width
             x: 0
@@ -34,7 +34,7 @@ T.ProgressBar {
         implicitHeight: 8
         y: (control.height - height) / 2
         height: 8
-        radius: 4
+        radius: 1
         color: Qt.rgba(control.palette.text.r, control.palette.text.g, control.palette.text.b, 0.14)
     }
 }

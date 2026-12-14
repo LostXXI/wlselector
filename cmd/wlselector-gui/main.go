@@ -174,10 +174,10 @@ func importArgs(args []string) []string {
 }
 
 // chooseStyle elige el aspecto de los controles: WLEstilo, el propio (app/qml/WLEstilo, sobre Fusion, que viene con Qt),
-// igual en todos los escritorios y con los colores del sistema. Con WLSELECTOR_STYLE=nativo, el de antes: Breeze en KDE si
-// su módulo de QML está instalado (qqc2-desktop-style) y si no, Fusion. Devuelve si se ponen los colores oscuros propios:
-// fuera de KDE, salvo que el sistema pida claro o ya dé una paleta oscura. (En niri, por ejemplo, Qt no sabe el modo del
-// sistema y caía en la paleta clara.)
+// igual en todos los escritorios. Con WLSELECTOR_STYLE=nativo, el de antes: Breeze en KDE si su módulo de QML está
+// instalado (qqc2-desktop-style) y si no, Fusion. Devuelve si se ponen los colores oscuros propios: con WLEstilo siempre
+// (salvo que se pida claro); con el nativo, fuera de KDE, salvo que el sistema pida claro o ya dé una paleta oscura. (En
+// niri, por ejemplo, Qt no sabe el modo del sistema y caía en la paleta clara.)
 func chooseStyle() (dark bool) {
 	if os.Getenv("QT_QUICK_CONTROLS_STYLE") != "" {
 		return false
@@ -185,8 +185,15 @@ func chooseStyle() (dark bool) {
 	kde := sys.CurrentDesktopIs("KDE")
 	switch {
 	case os.Getenv("WLSELECTOR_STYLE") != "nativo":
+		// WLEstilo va con sus propios colores oscuros en todos los escritorios (también en KDE): la ventana deja ver el
+		// fondo de pantalla oscurecido detrás. Salvo que se pida claro.
 		qml.ImportPath(qml.Dir)
 		qml.Style("WLEstilo")
+		if i := qml.GetInfo(); os.Getenv("WLSELECTOR_LIGHT") != "" || i.LightAsked {
+			return false
+		}
+		qml.Palette(darkColors())
+		return true
 	case kde && qml.HasModule("org/kde/desktop"):
 		qml.Style("org.kde.desktop")
 		return false
@@ -227,11 +234,11 @@ func darkColors() []qml.Color {
 		placeholderText = 20
 	)
 	return []qml.Color{
-		{Group: all, Role: window, Value: "#1c2026"}, {Group: all, Role: windowText, Value: "#e6e9ed"},
-		{Group: all, Role: base, Value: "#14171c"}, {Group: all, Role: alternateBase, Value: "#1c2026"},
-		{Group: all, Role: toolTipBase, Value: "#262b33"}, {Group: all, Role: toolTipText, Value: "#e6e9ed"},
-		{Group: all, Role: placeholderText, Value: "#8a919a"}, {Group: all, Role: text, Value: "#e6e9ed"},
-		{Group: all, Role: button, Value: "#262b33"}, {Group: all, Role: buttonText, Value: "#e6e9ed"},
+		{Group: all, Role: window, Value: "#17171a"}, {Group: all, Role: windowText, Value: "#ece8e3"},
+		{Group: all, Role: base, Value: "#111113"}, {Group: all, Role: alternateBase, Value: "#1c1c20"},
+		{Group: all, Role: toolTipBase, Value: "#26262b"}, {Group: all, Role: toolTipText, Value: "#ece8e3"},
+		{Group: all, Role: placeholderText, Value: "#8f8b86"}, {Group: all, Role: text, Value: "#ece8e3"},
+		{Group: all, Role: button, Value: "#26262b"}, {Group: all, Role: buttonText, Value: "#ece8e3"},
 		{Group: all, Role: brightText, Value: "#ff8a80"}, {Group: all, Role: link, Value: "#39c5bb"},
 		{Group: all, Role: highlight, Value: "#39c5bb"}, {Group: all, Role: highlightedText, Value: "#0b0f14"},
 		{Group: all, Role: light, Value: "#343a44"}, {Group: all, Role: midlight, Value: "#2c323b"},

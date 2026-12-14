@@ -23,15 +23,16 @@ Item {
     readonly property string thumbUrl: modelData.thumb
         ? "file://" + modelData.thumb + "?v=" + Bridge.thumbVersion : ""
 
-    Rectangle {                              // la tarjeta: se ilumina al pasar el ratón y al elegirla
+    Rectangle {                              // la tarjeta: recta y con borde fino; se ilumina al pasar el ratón y al elegirla
         anchors.fill: parent
-        anchors.margins: 4
-        radius: 14
-        color: tile.picked ? Qt.rgba(palette.highlight.r, palette.highlight.g, palette.highlight.b, 0.28)
-             : tile.selected ? Qt.rgba(palette.highlight.r, palette.highlight.g, palette.highlight.b, 0.16)
-             : Qt.rgba(palette.text.r, palette.text.g, palette.text.b, hover.hovered ? 0.08 : 0.035)
-        border.width: tile.selected || tile.picked ? 2 : 0
-        border.color: palette.highlight
+        anchors.margins: 5
+        radius: 2
+        color: tile.picked ? Qt.rgba(palette.highlight.r, palette.highlight.g, palette.highlight.b, 0.22)
+             : tile.selected ? Qt.rgba(palette.highlight.r, palette.highlight.g, palette.highlight.b, 0.1)
+             : Qt.rgba(palette.text.r, palette.text.g, palette.text.b, hover.hovered ? 0.07 : 0.03)
+        border.width: tile.selected || tile.picked ? 2 : 1
+        border.color: tile.selected || tile.picked ? palette.highlight
+                    : Qt.rgba(palette.text.r, palette.text.g, palette.text.b, hover.hovered ? 0.3 : 0.12)
     }
 
     HoverHandler { id: hover }
@@ -48,16 +49,15 @@ Item {
 
     ColumnLayout {
         anchors.fill: parent
-        anchors.margins: 14
+        anchors.margins: 15
         spacing: 6
 
-        Item {                               // miniatura con esquinas redondeadas
+        Item {                               // miniatura
             Layout.fillWidth: true
             Layout.preferredHeight: width * 9 / 16
 
             Rectangle {
                 anchors.fill: parent
-                radius: 8
                 color: Qt.rgba(palette.text.r, palette.text.g, palette.text.b, 0.08)
                 visible: img.status !== Image.Ready
                 Texto {
@@ -72,6 +72,7 @@ Item {
             Miniatura {
                 id: img
                 anchors.fill: parent
+                radius: 0
                 source: tile.thumbUrl
                 sourceSize.width: 480
                 opacity: tile.modelData.missing ? 0.4 : 1
@@ -81,21 +82,23 @@ Item {
                 spacing: 6
                 Rectangle {
                     visible: tile.modelData.kind === "video" || tile.modelData.kind === "scene"
-                    radius: height / 2; height: vlabel.implicitHeight + 6; width: vlabel.implicitWidth + 14
-                    color: Qt.rgba(0, 0, 0, 0.7)
+                    height: vlabel.implicitHeight + 6; width: vlabel.implicitWidth + 14
+                    color: Qt.rgba(0, 0, 0, 0.72)
+                    border.width: 1
+                    border.color: Qt.rgba(1, 1, 1, 0.35)
                     Texto { id: vlabel; anchors.centerIn: parent; text: tile.modelData.kind === "scene" ? "✦ Escena" : "▶ Vídeo"; color: "white"; size: 0.9 }
                 }
                 Rectangle {
                     visible: tile.isCurrentWallpaper
-                    radius: height / 2; height: alabel.implicitHeight + 6; width: alabel.implicitWidth + 14
-                    color: Qt.darker(palette.highlight, 1.8)
-                    Texto { id: alabel; anchors.centerIn: parent; text: "✓ Actual"; color: "white"; size: 0.9 }
+                    height: alabel.implicitHeight + 6; width: alabel.implicitWidth + 14
+                    color: palette.highlight
+                    Texto { id: alabel; anchors.centerIn: parent; text: "◆ Actual"; color: palette.highlightedText; size: 0.9; font.weight: Font.DemiBold }
                 }
             }
             Rectangle {                      // casilla del modo «Seleccionar»
                 visible: tile.selecting
                 anchors { right: parent.right; top: parent.top; margins: 8 }
-                width: 28; height: 28; radius: 6
+                width: 28; height: 28; radius: 2
                 color: tile.picked ? palette.highlight : Qt.rgba(0, 0, 0, 0.55)
                 border.width: 2
                 border.color: tile.picked ? palette.highlight : "white"
