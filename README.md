@@ -102,13 +102,32 @@ lo instala para tu usuario (descarga la versión oficial y comprueba su suma). S
 
 ### Paso 5 · Añade tus fondos
 
-1. Abre **WLSelector** desde el menú.
+1. Abre **WLSelector** desde el menú. A la izquierda están sus secciones: **Biblioteca**, **Workshop**, **Ajustes** y
+   **Acerca de**.
 2. Copia tus imágenes y vídeos en la carpeta **`WLSelector`**, dentro de tu carpeta de **Imágenes**
    (`~/Pictures/WLSelector`; si venías de NekoWall, `~/Pictures/nekowallpapers`). WLSelector la crea solo y lo que
    copies ahí **aparece automáticamente**.
-   El botón **Mis fondos** la abre. ¿Ya tienes tus fondos en otra carpeta? Usa **Añadir carpeta…**.
-   ¿No tienes fondos? Entra en **Workshop** (menú de la izquierda) y descárgalos con un clic.
-3. Pulsa **Aplicar** en el que quieras. ¡Listo! 🎉
+   El botón **Añadir** (arriba a la derecha, en la Biblioteca) la abre con **Abrir «Mis fondos»**. ¿Ya tienes tus fondos
+   en otra carpeta? **Añadir → Carpeta…**.
+   ¿No tienes fondos? Entra en **Workshop** y descárgalos con un clic.
+3. Pulsa **Aplicar** en el que quieras (o haz doble clic). ¡Listo! 🎉
+
+Para cambiar de fondo sin abrir la ventana, pulsa **Meta+Alt+W** (o el botón **Selector rápido**, abajo a la izquierda).
+
+### Paso 6 (opcional) · Fondos de Wallpaper Engine
+
+Necesitas una cuenta de Steam con **Wallpaper Engine comprado** (ver el aviso de arriba). No hace falta Windows, ni
+instalar Steam, ni abrir Wallpaper Engine.
+
+1. Entra en **Workshop → Steam · Wallpaper Engine** y pulsa **Iniciar sesión en Steam**.
+2. Escribe tu cuenta y tu contraseña (WLSelector no la guarda). **Ten el teléfono a mano:** si tu cuenta usa Steam
+   Guard, abre la app de Steam y pulsa **Aprobar** (o escribe el código que te pida). La ventana se cierra sola.
+3. Para las **escenas**, pulsa **Instalar Wallpaper Engine**. Descarga unos 780 MB (verás la barra de progreso) y
+   se queda solo con lo que necesitan las escenas: unos 90 MB. Los vídeos del Workshop no lo necesitan.
+4. Busca un fondo, elígelo y pulsa **Descargar y aplicar**.
+
+> La primera vez se descarga SteamCMD, el descargador oficial de Valve (unos 200 MB). Es un programa de 32 bits: si
+> faltan sus librerías, WLSelector te dice qué instalar.
 
 ## Versión portable
 
@@ -148,6 +167,9 @@ prueba, expulsarlo y qué hacer si no abre).
 | En IceWM el fondo no vuelve al entrar | Elige la sesión **IceWM Session** en la pantalla de entrada: la otra no ejecuta los programas de inicio |
 | En bspwm no funciona Meta+Alt+W | Tiene que estar en marcha `sxhkd`, el programa que lleva los atajos |
 | Equipo antiguo: la imagen se congela o la gráfica se reinicia | WLSelector detecta las gráficas antiguas (OpenGL 2.1 o menos) y usa un modo seguro. Si no detecta la tuya, ejecuta `~/.local/bin/wlselector gpu old` y vuelve a poner el fondo. Para volver a lo normal: `wlselector gpu auto` |
+| Al iniciar sesión en Steam se queda «Esperando a Steam…» | Abre la **app de Steam** del teléfono y aprueba el inicio de sesión (Steam Guard). Si tardas más de un par de minutos, cancela y vuelve a empezar |
+| Steam dice que tu cuenta no tiene Wallpaper Engine | Steam solo deja descargar su Workshop (y Wallpaper Engine) a quien lo compró: cómpralo en Steam con esa cuenta |
+| La instalación de Wallpaper Engine se cortó | Pulsa **Volver a intentar**: sigue donde lo dejó. Hacen falta unos 800 MB libres mientras se instala |
 | `wlselector: command not found` | Añade `export PATH="$HOME/.local/bin:$PATH"` a tu `~/.bashrc` (el menú y los atajos funcionan igual) |
 
 ¿Otra cosa? Abre un [*issue*](https://github.com/LostXXI/wlselector/issues) y pega lo que sale al ejecutar
