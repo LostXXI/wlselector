@@ -655,23 +655,104 @@ ApplicationWindow {
                     onRemoveRequested: (w) => { removeDialog.target = w; removeDialog.open() }
                     Component.onCompleted: focusGrid()
                 }
-                ColumnLayout {                       // Workshop: Wallhaven o el de Steam (Wallpaper Engine)
+                // Workshop, con la distribución de Skwd-wall (como Ajustes): a la izquierda de dónde (Wallhaven o el de
+                // Steam, con sus vistas debajo); a la derecha, en un panel con borde fino, lo elegido.
+                GridLayout {
                     id: shops
-                    property int source: 0
-                    spacing: 12
-                    TabBar {                         // de dónde: Wallhaven (imágenes) o Steam (Wallpaper Engine)
-                        currentIndex: shops.source
-                        TabButton { text: "Wallhaven"; width: implicitWidth; onClicked: shops.source = 0 }
-                        TabButton { text: "Steam · Wallpaper Engine"; icon.source: win.iconUrl("steam"); width: implicitWidth; onClicked: shops.source = 1 }
+                    property int source: 0                   // 0 Wallhaven · 1 Steam
+                    property string steamView: "video"       // video | scene | mine
+                    readonly property var entries: [
+                        { text: "Wallhaven", source: 0, view: "", child: false },
+                        { text: "Steam", source: 1, view: "", child: false },
+                        { text: "Vídeos", source: 1, view: "video", child: true },
+                        { text: "Escenas", source: 1, view: "scene", child: true },
+                        { text: "Mis suscripciones", source: 1, view: "mine", child: true }
+                    ]
+                    function pick(e) {
+                        source = e.source
+                        if (e.view !== "") steamView = e.view
                     }
-                    StackLayout {
+                    function isOn(e) { return e.source === source && (e.view === "" ? e.source === 0 : e.view === steamView) }
+                    columns: win.narrow ? 1 : 2
+                    columnSpacing: 18
+                    rowSpacing: 10
+
+                    Flow {                                   // con poco sitio: arriba, como filtros
+                        visible: win.narrow
+                        Layout.fillWidth: true
+                        spacing: 6
+                        Repeater {
+                            model: shops.entries.filter(e => e.source === 0 || e.child)
+                            FilterChip {
+                                id: shopChip
+                                required property var modelData
+                                text: shopChip.modelData.child ? "Steam: " + shopChip.modelData.text : shopChip.modelData.text
+                                checked: shops.isOn(shopChip.modelData)
+                                onClicked: shops.pick(shopChip.modelData)
+                            }
+                        }
+                    }
+
+                    Item {                                   // la lista: Wallhaven y Steam con sus vistas, como un árbol
+                        visible: !win.narrow
+                        Layout.alignment: Qt.AlignTop
+                        Layout.preferredWidth: win.em * 12
+                        Layout.topMargin: 6
+                        implicitHeight: shopList.implicitHeight
+                        Rectangle {
+                            x: 5
+                            width: 1
+                            anchors { top: parent.top; bottom: parent.bottom; topMargin: 14; bottomMargin: 14 }
+                            color: win.hairline
+                        }
+                        ColumnLayout {
+                            id: shopList
+                            anchors { left: parent.left; right: parent.right }
+                            spacing: 0
+                            Repeater {
+                                model: shops.entries
+                                ItemDelegate {
+                                    id: shopItem
+                                    required property var modelData
+                                    Layout.fillWidth: true
+                                    leftInset: shopItem.modelData.child ? 16 : 0
+                                    leftPadding: shopItem.modelData.child ? 34 : 18
+                                    text: shopItem.modelData.text
+                                    icon.source: shopItem.modelData.child ? "" : win.iconUrl(shopItem.modelData.source === 1 ? "steam" : "workshop")
+                                    font.weight: shopItem.modelData.child ? Font.Normal : Font.DemiBold
+                                    highlighted: shops.isOn(shopItem.modelData)
+                                    onClicked: shops.pick(shopItem.modelData)
+                                    Rectangle {                  // la rama de las vistas de Steam
+                                        visible: shopItem.modelData.child
+                                        x: 21
+                                        width: 1
+                                        height: parent.height
+                                        color: win.hairline
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Rectangle {                              // el panel de lo elegido
                         Layout.fillWidth: true
                         Layout.fillHeight: true
-                        currentIndex: shops.source
-                        WorkshopPage {
-                            onNotify: (text, isError) => win.notify(text, isError)
+                        radius: 2
+                        color: Qt.rgba(0, 0, 0, 0.18)
+                        border.width: 1
+                        border.color: win.hairline
+                        StackLayout {
+                            anchors.fill: parent
+                            anchors.margins: win.narrow ? 10 : 16
+                            currentIndex: shops.source
+                            WorkshopPage {
+                                onNotify: (text, isError) => win.notify(text, isError)
+                            }
+                            SteamPage {
+                                mine: shops.steamView === "mine"
+                                type: shops.steamView === "scene" ? "scene" : "video"
+                            }
                         }
-                        SteamPage { }
                     }
                 }
                 SettingsPage { }
