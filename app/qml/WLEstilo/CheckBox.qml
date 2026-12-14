@@ -19,7 +19,7 @@ T.CheckBox {
         x: control.text ? (control.mirrored ? control.width - width - control.rightPadding : control.leftPadding)
                         : control.leftPadding + (control.availableWidth - width) / 2
         y: control.topPadding + (control.availableHeight - height) / 2
-        radius: 6
+        radius: 2
         readonly property bool on: control.checkState !== Qt.Unchecked
         readonly property color base: control.palette.text
         color: on ? control.palette.highlight : Qt.rgba(base.r, base.g, base.b, control.hovered ? 0.12 : 0.06)

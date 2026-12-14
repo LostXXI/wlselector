@@ -43,7 +43,7 @@ T.SpinBox {
         implicitWidth: 30
         implicitHeight: 30
         height: control.height - 6
-        radius: 8
+        radius: 2
         color: Qt.rgba(control.base.r, control.base.g, control.base.b, control.up.pressed ? 0.2 : control.up.hovered ? 0.12 : 0)
         Text {
             anchors.centerIn: parent
@@ -60,7 +60,7 @@ T.SpinBox {
         implicitWidth: 30
         implicitHeight: 30
         height: control.height - 6
-        radius: 8
+        radius: 2
         color: Qt.rgba(control.base.r, control.base.g, control.base.b, control.down.pressed ? 0.2 : control.down.hovered ? 0.12 : 0)
         Text {
             anchors.centerIn: parent
@@ -74,7 +74,7 @@ T.SpinBox {
     background: Rectangle {
         implicitWidth: 120
         implicitHeight: 36
-        radius: 10
+        radius: 2
         color: Qt.rgba(control.base.r, control.base.g, control.base.b, 0.05)
         border.width: control.activeFocus ? 2 : 1
         border.color: control.activeFocus ? control.palette.highlight : Qt.rgba(control.base.r, control.base.g, control.base.b, 0.14)

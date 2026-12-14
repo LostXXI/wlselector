@@ -26,10 +26,10 @@ Rectangle {
     visible: always || step !== "ready"
     Layout.fillWidth: true
     implicitHeight: body.implicitHeight + 28
-    radius: 14
-    color: "#1b2838"                                  // el azul de Steam
+    radius: 2
+    color: Qt.rgba(0.106, 0.157, 0.22, 0.82)          // el azul de Steam, dejando ver el fondo
     border.width: 1
-    border.color: Qt.rgba(1, 1, 1, 0.08)
+    border.color: Qt.rgba(0.4, 0.75, 0.96, 0.35)
 
     function phaseText() {
         switch (job.phase) {
@@ -47,12 +47,17 @@ Rectangle {
         anchors { fill: parent; leftMargin: 18; rightMargin: 18; topMargin: 14; bottomMargin: 14 }
         spacing: 16
 
-        Rectangle {                                    // número del paso o ✓
+        Item {                                         // número del paso o ✓, en un rombo
             Layout.alignment: Qt.AlignTop
-            width: win.em * 2.2
+            width: win.em * 2.3
             height: width
-            radius: width / 2
-            color: card.step === "ready" ? "#2e7d32" : card.step === "failed" ? "#b3412f" : "#66c0f4"
+            Rectangle {
+                anchors.centerIn: parent
+                width: parent.width * 0.74
+                height: width
+                rotation: 45
+                color: card.step === "ready" ? "#2e7d32" : card.step === "failed" ? "#b3412f" : "#66c0f4"
+            }
             Label {
                 anchors.centerIn: parent
                 text: card.step === "ready" ? "✓" : card.step === "failed" ? "!" : card.step === "login" ? "1" : "2"

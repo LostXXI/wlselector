@@ -29,7 +29,7 @@ T.ToolButton {
     background: Rectangle {
         implicitWidth: 32
         implicitHeight: 32
-        radius: Math.min(height / 2, 10)
+        radius: 2
         readonly property color base: control.palette.buttonText
         color: Qt.rgba(base.r, base.g, base.b, control.down ? 0.2 : control.hovered ? 0.12 : control.checked ? 0.1 : 0)
         border.width: control.visualFocus ? 2 : 0

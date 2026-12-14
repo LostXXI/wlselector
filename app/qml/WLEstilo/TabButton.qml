@@ -29,7 +29,7 @@ T.TabButton {
 
     background: Rectangle {
         implicitHeight: 32
-        radius: 9
+        radius: 2
         readonly property color base: control.palette.windowText
         color: control.checked ? control.palette.highlight : Qt.rgba(base.r, base.g, base.b, control.hovered ? 0.1 : 0)
         border.width: control.visualFocus ? 2 : 0

@@ -56,7 +56,7 @@ T.MenuItem {
     background: Rectangle {
         implicitWidth: 200
         implicitHeight: 34
-        radius: 8
+        radius: 2
         readonly property color base: control.palette.windowText
         color: control.down ? Qt.rgba(base.r, base.g, base.b, 0.18)
              : control.highlighted ? Qt.rgba(base.r, base.g, base.b, 0.1) : "transparent"
