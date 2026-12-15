@@ -314,6 +314,7 @@ extern "C" char *nk_copied_files(void)
 
 extern "C" int nk_has_icon(const char *name) { return QIcon::hasThemeIcon(text(name)); }
 extern "C" void nk_icon_theme(const char *name) { QIcon::setThemeName(text(name)); }
+extern "C" void nk_icon_fallback(const char *name) { QIcon::setFallbackThemeName(text(name)); }
 extern "C" char *nk_icon_paths(void) { return copy(QJsonArray::fromStringList(QIcon::themeSearchPaths())); }
 
 // Los nombres que se prueban para «a|b|c», en orden: un solo nombre se busca también como GIO (que es como lo hace

@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -49,8 +50,24 @@ func Kill(st sys.State, key, program string) {
 // StopVideo cierra el mpvpaper de una pantalla (y su escena en vivo, si la tenía).
 func StopVideo(monitor string, st sys.State) {
 	Kill(st, "pid."+monitor, "mpvpaper")
+	killStrays(monitor)
 	os.Remove(pause.PaperSocket(monitor))
 	livefeed.Stop(monitor)
+}
+
+// killStrays cierra los mpvpaper que usan el socket de WLSelector de esa pantalla aunque su número ya no esté en el
+// estado: si otro proceso de WLSelector reescribe el archivo a la vez (dos fondos seguidos), el número se pierde y
+// ese mpvpaper se quedaba para siempre, un vídeo encima de otro.
+func killStrays(monitor string) {
+	sock := "input-ipc-server=" + pause.PaperSocket(monitor)
+	for _, p := range sys.PidsOf("mpvpaper") {
+		for _, a := range sys.Cmdline(p) {
+			if slices.Contains(strings.Fields(a), sock) || a == "--"+sock {
+				sys.Term(p)
+				break
+			}
+		}
+	}
 }
 
 // StartVideo pone un vídeo (o una escena en vivo, ver internal/livefeed) en una pantalla, en esa capa («bottom»,

@@ -83,8 +83,23 @@ func Stop(monitor string) {
 			sys.Term(pid)
 		}
 	}
+	// Y las de esa pantalla que no estén apuntadas (el archivo se perdió o se reescribió): se reconocen por su tubería.
+	fifo := Fifo(monitor)
+	for _, pid := range sys.PidsOf("wlselector") {
+		if a := sys.Cmdline(pid); pid != os.Getpid() && slices.Contains(a, "_scene") && valueAfter(a, "--fifo") == fifo {
+			sys.Term(pid)
+		}
+	}
 	os.Remove(pidFile)
-	os.Remove(Fifo(monitor))
+	os.Remove(fifo)
+}
+
+// valueAfter es el argumento que sigue a flag ("" si no está).
+func valueAfter(args []string, flag string) string {
+	if i := slices.Index(args, flag); i >= 0 && i+1 < len(args) {
+		return args[i+1]
+	}
+	return ""
 }
 
 // MpvOptions son las opciones de mpv para una escena (sin «--»): mostrar cada fotograma en cuanto llega (la escena

@@ -63,6 +63,7 @@ func startUI(widgets bool) bool {
 		sys.PortableCaches()
 	}
 	qml.Init(widgets)
+	qml.PickIconTheme() // fuera de KDE, el tema de iconos del sistema (y otro de respaldo): con iconos y rápida
 	apps.PreferredFileManager = preferredFileManager
 	qml.Context("wlSimple", old || os.Getenv("QT_QUICK_BACKEND") == "software")
 	qml.Context("wlVersion", wlselector.Version())

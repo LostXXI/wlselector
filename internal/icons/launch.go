@@ -214,29 +214,3 @@ func (m *Model) openWith(row int, id string) {
 		}
 	}
 }
-
-// ── Tema de iconos ──────────────────────────────────────────────────────────
-
-// pickIconTheme: fuera de KDE, Qt a menudo no sabe qué tema de iconos usa el sistema (sin qt6ct ni portal). Se toma el de LXQt
-// o GTK, o el primero instalado de los habituales.
-func pickIconTheme() {
-	if qml.HasIcon("folder") {
-		return
-	}
-	var themes []string
-	for _, f := range [][2]string{{"lxqt/lxqt.conf", "icon_theme"}, {"gtk-3.0/settings.ini", "gtk-icon-theme-name"}} {
-		for _, l := range sys.Lines(sys.ReadText(filepath.Join(sys.ConfigHome(), f[0]))) {
-			if k, v, ok := strings.Cut(l, "="); ok && strings.TrimSpace(k) == f[1] {
-				themes = append(themes, strings.TrimSpace(v))
-			}
-		}
-	}
-	paths := qml.IconPaths()
-	for _, t := range append(themes, "Papirus-Dark", "Papirus", "Adwaita", "breeze-dark", "breeze", "elementary", "Tela", "gnome") {
-		if slices.ContainsFunc(paths, func(p string) bool { return sys.Exists(filepath.Join(p, t, "index.theme")) }) {
-			if qml.SetIconTheme(t); qml.HasIcon("folder") {
-				return
-			}
-		}
-	}
-}

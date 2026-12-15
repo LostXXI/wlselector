@@ -148,8 +148,10 @@ func startVideo(m backend.Monitor, video string, st sys.State) error {
 			return err
 		}
 	}
-	// labwc abre su menú con los clics sobre el escritorio: allí la escena va sin ratón.
-	return paper.StartVideo("background", m, video, st, compositor() != "labwc")
+	// La escena recibe el ratón con una capa transparente encima del fondo. Va sin ella en labwc (abre su menú con
+	// los clics sobre el escritorio) y con pcmanfm-qt: la capa quedaría encima de su escritorio y se quedaría los
+	// clics de sus iconos (no se podían abrir ni mover, y el ratón hacía cosas raras).
+	return paper.StartVideo("background", m, video, st, compositor() != "labwc" && !PcmanfmDesktop())
 }
 
 // stillUnder pone un fotograma del vídeo como imagen debajo de él. Con pcmanfm-qt no: iría en SU fondo y taparía
