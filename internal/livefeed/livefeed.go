@@ -17,6 +17,7 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/LostXXI/wlselector/internal/backend"
 	"github.com/LostXXI/wlselector/internal/sys"
@@ -77,19 +78,22 @@ func Start(scene string, m backend.Monitor, mouseLayer string) (string, error) {
 // Stop cierra el dibujo en vivo de esa pantalla, si lo hay.
 func Stop(monitor string) {
 	pidFile := file(monitor, ".pid")
+	var pids []int
 	if b, err := os.ReadFile(pidFile); err == nil {
 		if pid, err := strconv.Atoi(strings.TrimSpace(string(b))); err == nil && sys.IsProgram(pid, "wlselector") &&
 			slices.Contains(sys.Cmdline(pid), "_scene") {
-			sys.Term(pid)
+			pids = append(pids, pid)
 		}
 	}
 	// Y las de esa pantalla que no estén apuntadas (el archivo se perdió o se reescribió): se reconocen por su tubería.
 	fifo := Fifo(monitor)
 	for _, pid := range sys.PidsOf("wlselector") {
-		if a := sys.Cmdline(pid); pid != os.Getpid() && slices.Contains(a, "_scene") && valueAfter(a, "--fifo") == fifo {
-			sys.Term(pid)
+		if a := sys.Cmdline(pid); pid != os.Getpid() && !slices.Contains(pids, pid) && slices.Contains(a, "_scene") &&
+			valueAfter(a, "--fifo") == fifo {
+			pids = append(pids, pid)
 		}
 	}
+	sys.Stop(2*time.Second, pids...)
 	os.Remove(pidFile)
 	os.Remove(fifo)
 }

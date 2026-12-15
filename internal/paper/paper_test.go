@@ -5,6 +5,7 @@ package paper
 
 import (
 	"os/exec"
+	"strconv"
 	"testing"
 	"time"
 
@@ -15,8 +16,13 @@ import (
 
 // fake lanza un proceso que se llama como name (un sh que duerme) con esos argumentos detrás.
 func fake(t *testing.T, name string, args ...string) *exec.Cmd {
+	return fakeRun(t, "sleep 30", name, args...)
+}
+
+// fakeRun es como fake, con el guion de sh script.
+func fakeRun(t *testing.T, script, name string, args ...string) *exec.Cmd {
 	t.Helper()
-	c := exec.Command("/bin/sh", append([]string{"-c", "sleep 30", "x"}, args...)...)
+	c := exec.Command("/bin/sh", append([]string{"-c", script, "x"}, args...)...)
 	c.Args[0] = name
 	if err := c.Start(); err != nil {
 		t.Fatal(err)
@@ -54,5 +60,21 @@ func TestStopVideoClosesStrays(t *testing.T) {
 	}
 	if !sys.Alive(keep.Process.Pid) || !sys.Alive(keepScene.Process.Pid) {
 		t.Fatal("cerró los de otra pantalla")
+	}
+}
+
+// Un mpvpaper que no atiende la petición de cerrarse (pasaba con escenas) se cierra a la fuerza.
+func TestStopVideoKillsStubborn(t *testing.T) {
+	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
+	opts := "config=no input-ipc-server=" + pause.PaperSocket("eDP-1")
+	stubborn := fakeRun(t, "trap '' TERM; while :; do sleep 0.1; done", "mpvpaper", "-o", opts, "eDP-1", "/v.y4m")
+	time.Sleep(100 * time.Millisecond)
+	start := time.Now()
+	StopVideo("eDP-1", sys.State{"pid.eDP-1": strconv.Itoa(stubborn.Process.Pid)})
+	if !gone(stubborn) {
+		t.Fatal("sigue en marcha")
+	}
+	if d := time.Since(start); d > 4*time.Second {
+		t.Fatalf("tardó %v", d)
 	}
 }

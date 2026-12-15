@@ -436,6 +436,37 @@ func OtherRunning(sub string) bool {
 
 func Term(pid int) { syscall.Kill(pid, syscall.SIGTERM) }
 
+// Stop cierra esos procesos: les pide terminar y mata a los que sigan en marcha al cabo de wait (mpvpaper con una
+// escena a veces no atiende la petición y se quedaba para siempre, debajo del fondo nuevo).
+func Stop(wait time.Duration, pids ...int) {
+	names := map[int]string{}
+	for _, p := range pids {
+		if a := Cmdline(p); len(a) > 0 {
+			names[p] = filepath.Base(a[0])
+			Term(p)
+		}
+	}
+	// Sigue siendo el mismo programa (no otro que reutilizó el número) y no es un proceso zombi.
+	running := func(p int) bool {
+		stat := ReadText("/proc/" + strconv.Itoa(p) + "/stat")
+		f := strings.Fields(stat[strings.LastIndexByte(stat, ')')+1:])
+		return len(f) > 0 && f[0] != "Z" && IsProgram(p, names[p])
+	}
+	WaitFor(int(wait/(50*time.Millisecond)), 50*time.Millisecond, func() bool {
+		for p := range names {
+			if running(p) {
+				return false
+			}
+		}
+		return true
+	})
+	for p := range names {
+		if running(p) {
+			syscall.Kill(p, syscall.SIGKILL)
+		}
+	}
+}
+
 func Alive(pid int) bool { return Exists("/proc/" + strconv.Itoa(pid)) }
 
 // ── Estado «clave=valor» ────────────────────────────────────────────────────
