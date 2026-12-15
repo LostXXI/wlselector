@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <!-- WLSelector: un rombo con una «W», como en la barra lateral de la ventana. -->
+  <rect x="38" y="38" width="180" height="180" rx="6" transform="rotate(45 128 128)" fill="#17171a" stroke="#39c5bb" stroke-width="10"/>
+  <path d="M70 92 L98 170 L128 112 L158 170 L186 92" fill="none" stroke="#39c5bb" stroke-width="18" stroke-linejoin="round" stroke-linecap="round"/>
+</svg>

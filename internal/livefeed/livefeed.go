@@ -52,7 +52,7 @@ func Start(scene string, m backend.Monitor, mouseLayer string) (string, error) {
 	if err := syscall.Mkfifo(fifo, 0o600); err != nil {
 		return "", fmt.Errorf("no se pudo crear %s: %w", fifo, err)
 	}
-	exe, err := os.Executable()
+	exe, err := sys.Self()
 	if err != nil {
 		return "", err
 	}
@@ -100,7 +100,7 @@ func Still(scene string) string {
 	if sys.Fresh(out, scene) {
 		return out
 	}
-	exe, err := os.Executable()
+	exe, err := sys.Self()
 	if err != nil || os.MkdirAll(sys.CacheDir(), 0o755) != nil {
 		return ""
 	}

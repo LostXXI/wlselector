@@ -15,7 +15,6 @@ package mate
 import (
 	"errors"
 	"fmt"
-	"os"
 	"os/exec"
 	"strings"
 
@@ -175,7 +174,7 @@ func (b *Backend) Apply(w *backend.Wallpaper, monitor string) error {
 		return nil
 	}
 	if a.HasVideo(mons) {
-		exe, err := os.Executable()
+		exe, err := sys.Self()
 		if err != nil {
 			return err
 		}

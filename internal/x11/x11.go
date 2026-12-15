@@ -200,7 +200,7 @@ func (b Backend) Apply(w *backend.Wallpaper, monitor string) error {
 	if err := conf().SaveAssignments(a); err != nil {
 		return err
 	}
-	exe, err := os.Executable()
+	exe, err := sys.Self()
 	if err != nil {
 		return err
 	}
@@ -242,7 +242,7 @@ func Restore() error {
 	if len(a) > 0 {
 		a.Fill(mons, "")
 	}
-	exe, err := os.Executable()
+	exe, err := sys.Self()
 	if err != nil {
 		return err
 	}

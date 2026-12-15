@@ -469,7 +469,7 @@ func (m *Model) connect() {
 	do("openFolder", m.openFolder)
 	do("openTerminal", m.openTerminal)
 	do("openWLSelector", func() {
-		if exe, err := os.Executable(); err == nil {
+		if exe, err := sys.Self(); err == nil {
 			apps.Start(m.folder, exe)
 		}
 	})

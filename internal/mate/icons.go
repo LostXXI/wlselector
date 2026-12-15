@@ -43,7 +43,7 @@ func ourDesktops() []int {
 func restartVideo() {
 	if h := host(); h.Running() {
 		h.Stop()
-		if exe, err := os.Executable(); err == nil {
+		if exe, err := sys.Self(); err == nil {
 			h.Start(exe)
 		}
 	}

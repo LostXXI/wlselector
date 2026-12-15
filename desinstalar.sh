@@ -132,7 +132,7 @@ PLUGIN_VIDEO=luisbocanegra.smart.video.wallpaper.reborn
 # Los programas: junto a este script (precompilada, portable o código) o en ~/.local/bin.
 CLI=""
 GUI=""
-for d in "$DIR/bin" "$DIR" "$BIN" "$DIR/build"; do
+for d in "$DIR/bin" "$DIR/usr/bin" "$DIR" "$BIN" "$DIR/build"; do   # (usr/bin: dentro del AppImage)
     [ -z "$CLI" ] && [ -x "$d/wlselector" ] && CLI="$d/wlselector"
     [ -z "$GUI" ] && [ -x "$d/wlselector-gui" ] && GUI="$d/wlselector-gui"
 done
@@ -432,6 +432,15 @@ done
 hacer rm -f "$(dirname "$REGISTRO")/codigo"
 
 hacer rm -f "$(dirname "$REGISTRO")/iconos-mate"
+# El AppImage que copió «WLSelector.AppImage --integrar» (y su icono). Sus lanzadores de ~/.local/bin ya se borraron arriba.
+if [ -f "$(dirname "$REGISTRO")/appimage" ]; then
+    case "$(cat "$(dirname "$REGISTRO")/appimage")" in */WLSelector.AppImage) hacer rm -f "$(cat "$(dirname "$REGISTRO")/appimage")" ;; esac
+    hacer rm -f "$(dirname "$REGISTRO")/appimage"
+fi
+if [ -f "$(dirname "$REGISTRO")/icono" ]; then
+    case "$(cat "$(dirname "$REGISTRO")/icono")" in */wlselector.svg) hacer rm -f "$(cat "$(dirname "$REGISTRO")/icono")" ;; esac
+    hacer rm -f "$(dirname "$REGISTRO")/icono"
+fi
 if [ -f "$(dirname "$REGISTRO")/matugen" ]; then      # el matugen que descargó install.sh (Debian)
     hacer rm -f "$(cat "$(dirname "$REGISTRO")/matugen")" "$(dirname "$REGISTRO")/matugen"
 fi

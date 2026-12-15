@@ -238,7 +238,7 @@ func (b Backend) Apply(w *backend.Wallpaper, monitor string) error {
 	if w.Kind == backend.Video || w.Kind == backend.Scene {
 		spawnWatcher()
 	}
-	if exe, err := os.Executable(); err == nil && !sys.Trial() { // modo prueba de la portable: solo esta sesión
+	if exe, err := sys.Self(); err == nil && !sys.Trial() { // modo prueba de la portable: solo esta sesión
 		writeAutostart(exe, st["gui"])
 	}
 	return nil

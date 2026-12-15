@@ -85,29 +85,12 @@ func renameLauncher(path, name string) string {
 
 // findTerminal es la terminal para los lanzadores con Terminal=true y «Abrir una terminal aquí»: la del escritorio al que se
 // imita, la que diga $TERMINAL o la primera instalada.
-func (m *Model) findTerminal() string {
-	for _, t := range []string{os.Getenv("TERMINAL"), m.terminal, "qterminal", "foot", "alacritty", "kitty", "xfce4-terminal", "konsole",
-		"lxterminal", "mate-terminal", "gnome-terminal", "xterm"} {
-		if t != "" && sys.Has(t) {
-			return t
-		}
-	}
-	return ""
-}
+func (m *Model) findTerminal() string { return apps.Terminal(m.terminal) }
 
 func (m *Model) launch(command, file string, terminal bool, what string) {
 	args := apps.Expand(command, file)
 	if t := m.findTerminal(); terminal && t != "" && len(args) > 0 {
-		pre := []string{t, "-e"}
-		switch filepath.Base(t) {
-		case "foot", "kitty":
-			pre = []string{t}
-		case "gnome-terminal":
-			pre = []string{t, "--"}
-		case "mate-terminal": // su -e quiere la orden entera en un solo argumento; -x, separada
-			pre = []string{t, "-x"}
-		}
-		args = append(pre, args...)
+		args = apps.InTerminal(t, args...)
 	}
 	m.opening(len(args) > 0 && apps.Start(os.Getenv("HOME"), args[0], args[1:]...), what)
 }
