@@ -75,6 +75,20 @@ func (a *assets) read(name, effect string) ([]byte, error) {
 	return nil, os.ErrNotExist
 }
 
+// own dice si la propia escena trae el archivo (si no, sale de la instalación de Wallpaper Engine).
+func (a *assets) own(name string) bool {
+	name, ok := safe(name)
+	if !ok {
+		return false
+	}
+	if a.pkg != nil {
+		_, err := a.pkg.Read(name)
+		return err == nil
+	}
+	_, err := os.Stat(filepath.Join(a.dir, name))
+	return err == nil
+}
+
 // effectName saca «waterwaves» de «effects/waterwaves/effect.json» (y «blur» de «effects/workshop/123/blur/effect.json»).
 func effectName(file string) string {
 	dir := path.Dir(path.Clean(strings.ReplaceAll(file, "\\", "/")))
