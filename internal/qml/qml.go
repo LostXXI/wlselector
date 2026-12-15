@@ -326,6 +326,9 @@ func HasIcon(name string) (ok bool) {
 
 func SetIconTheme(name string) { with(func(c ...*C.char) { C.nk_icon_theme(c[0]) }, name) }
 
+// SetIconFallback elige el tema del que salen los iconos que no tenga el principal.
+func SetIconFallback(name string) { with(func(c ...*C.char) { C.nk_icon_fallback(c[0]) }, name) }
+
 // IconPaths son las carpetas donde hay temas de iconos.
 func IconPaths() (out []string) { json.Unmarshal([]byte(take(C.nk_icon_paths())), &out); return }
 

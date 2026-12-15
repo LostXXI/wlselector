@@ -125,7 +125,7 @@ func (m *Model) Object() *qml.Object { return m.ui }
 // start lee todo y empieza a vigilar los cambios.
 func (m *Model) start() {
 	os.MkdirAll(m.folder, 0o755)
-	pickIconTheme()
+	qml.PickIconTheme()
 	m.reload = debounce(150*time.Millisecond, m.rescan)
 	m.connect()
 	m.f.connect()

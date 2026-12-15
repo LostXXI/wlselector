@@ -43,6 +43,7 @@ void nk_clear_clipboard(void);
 // ── Iconos del tema ──
 int nk_has_icon(const char *name);
 void nk_icon_theme(const char *name);                    // elige el tema
+void nk_icon_fallback(const char *name);                 // tema de respaldo para los iconos que le falten
 char *nk_icon_paths(void);                               // carpetas donde hay temas
 
 // ── Aspecto ──
