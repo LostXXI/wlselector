@@ -7,10 +7,13 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"unsafe"
 
 	"github.com/LostXXI/wlselector/internal/audio"
@@ -35,12 +38,26 @@ func drawQuad() {
 	gl.DrawArrays(glTriangleStrip, 0, 4)
 }
 
+// drawPixelQuad dibuja el rectángulo de un búfer de w×h en píxeles, desde su centro: el que reciben las pasadas
+// finales de los efectos, como en Wallpaper Engine (ver drawPass).
+func drawPixelQuad(w, h float32) {
+	x, y := w/2, h/2
+	pos := [...]float32{-x, -y, 0, x, -y, 0, -x, y, 0, x, y, 0}
+	gl.VertexAttribPointer(0, 3, glFloat, 0, 0, unsafe.Pointer(&pos[0]))
+	gl.EnableVertexAttribArray(0)
+	gl.VertexAttribPointer(1, 2, glFloat, 0, 0, unsafe.Pointer(&quadUV[0]))
+	gl.EnableVertexAttribArray(1)
+	gl.DrawArrays(glTriangleStrip, 0, 4)
+}
+
 // ── Programas ───────────────────────────────────────────────────────────────
 
 type program struct {
 	id       uint32
 	uniforms map[string]uniform // de los dos shaders
 	loc      map[string]int32
+	plan     []uniformSlot // las variables que no son texturas, ya clasificadas (ver slots)
+	planned  bool
 }
 
 func (p *program) location(name string) int32 {
@@ -134,14 +151,21 @@ type texture struct {
 	gl       *glTex
 	res      [4]float32 // ancho y alto de la textura, ancho y alto de la imagen dentro
 	frames   []wepkg.Frame
-	total    float64 // duración de la animación (hojas de sprites)
-	channels int     // 1 (R8) y 2 (RG88): máscaras; las partículas las leen como opacidad
+	pages    []*glTex // las hojas de una animación repartida en varias imágenes (pages[0] = gl; ver Frame.Image)
+	total    float64  // duración de la animación (hojas de sprites)
+	channels int      // 1 (R8) y 2 (RG88): máscaras; las partículas las leen como opacidad
+	box      box      // la parte de la imagen que no es transparente (si boxed; ver clip.go)
+	boxed    bool
+	// rough: se lee sin suavizar o sin versiones reducidas (texturas «sin interpolación», vídeos). Al ponerla más pequeña
+	// en pantalla centellea: va por el búfer de su capa, que la suaviza al pasarla a la escena (ver direct).
+	rough bool
 }
 
-// uv da la parte de la textura que se ve en el segundo t: origen y ejes (ver basicVert).
-func (t *texture) uv(at float64) (tx, ty float32, r [4]float32) {
+// uv da la parte de la textura que se ve en el segundo t: en qué imagen (la hoja del fotograma que toca), su origen y
+// sus ejes (ver basicVert).
+func (t *texture) uv(at float64) (img *glTex, tx, ty float32, r [4]float32) {
 	if len(t.frames) == 0 || t.total <= 0 {
-		return 0, 0, [4]float32{t.res[2] / t.res[0], 0, 0, t.res[3] / t.res[1]}
+		return t.gl, 0, 0, [4]float32{t.res[2] / t.res[0], 0, 0, t.res[3] / t.res[1]}
 	}
 	at = math.Mod(at, t.total)
 	f := t.frames[len(t.frames)-1]
@@ -152,24 +176,32 @@ func (t *texture) uv(at float64) (tx, ty float32, r [4]float32) {
 		}
 		at -= float64(fr.Seconds)
 	}
-	w, h := t.res[0], t.res[1]
-	return f.X / w, f.Y / h, [4]float32{f.Width / w, f.WidthY / h, f.HeightX / w, f.Height / h}
+	img = t.gl
+	if f.Image > 0 && f.Image < len(t.pages) && t.pages[f.Image] != nil {
+		img = t.pages[f.Image]
+	}
+	w, h := float32(img.width), float32(img.height)
+	return img, f.X / w, f.Y / h, [4]float32{f.Width / w, f.WidthY / h, f.HeightX / w, f.Height / h}
 }
 
 // ── Dibujado ────────────────────────────────────────────────────────────────
 
 type renderer struct {
-	animated  map[unsafe.Pointer]prop // valores de efectos animados con fotogramas clave, ya leídos
-	meshes    map[*meshDef]*gpuMesh   // mallas de los modelos 3D ya subidas a la gráfica
+	animated  map[unsafe.Pointer]prop    // valores de efectos animados con fotogramas clave, ya leídos
+	plans     map[*effectUse][]*passPlan // lo que no cambia de cada pasada de cada efecto (ver passPlan)
+	meshes    map[*meshDef]*gpuMesh      // mallas de los modelos 3D ya subidas a la gráfica
 	modelProg *program
 	s         *Scene
 	w, h      int
-	k         float64            // píxeles de salida por unidad de la escena
-	frame     *target            // la escena
-	hdr       bool               // los búferes son de coma flotante (escenas con «hdr»)
-	snapshot  *target            // copia de la escena para las capas de composición
-	pool      map[string]*pooled // búferes de trabajo por nombre y tamaño
-	frameNo   int                // fotogramas dibujados (para soltar los búferes que ya no se usan)
+	k         float64             // píxeles de salida por unidad de la escena
+	frame     *target             // la escena
+	hdr       bool                // los búferes son de coma flotante (escenas con «hdr»)
+	snapshot  *target             // copia de la escena para las capas de composición
+	pool      map[poolKey]*pooled // búferes de trabajo por nombre y tamaño
+	frameNo   int                 // fotogramas dibujados (para soltar los búferes que ya no se usan)
+	clip      *[4]int32           // el recorte de los efectos de la capa que se dibuja (ver clip.go); nil: ninguno
+	clippable map[*effectUse]bool // si cada efecto se puede recortar (ver clippable)
+	passMVP   [16]float32         // g_ModelViewProjectionMatrix de la pasada que se dibuja (ver drawPass)
 	textures  map[string]*texture
 	puppets   map[*puppetDef]*gpuPuppet // mallas de las marionetas ya subidas
 	mediaTex  map[string]*texture       // las portadas de lo que suena ($mediaThumbnail…), con su número de cambio
@@ -212,7 +244,7 @@ type renderer struct {
 
 func newRenderer(s *Scene, w, h int, fps float64) (*renderer, error) {
 	r := &renderer{s: s, w: w, h: h, fps: fps, k: math.Max(float64(w)/s.Width, float64(h)/s.Height) * cmp.Or(s.zoom, 1),
-		pool: map[string]*pooled{}, textures: map[string]*texture{}, videos: map[string]*videoTex{}, sources: map[string]*source{},
+		pool: map[poolKey]*pooled{}, plans: map[*effectUse][]*passPlan{}, clippable: map[*effectUse]bool{}, textures: map[string]*texture{}, videos: map[string]*videoTex{}, sources: map[string]*source{},
 		animated: map[unsafe.Pointer]prop{}, meshes: map[*meshDef]*gpuMesh{}, puppets: map[*puppetDef]*gpuPuppet{}, programs: map[string]*program{}, broken: map[string]bool{}, sims: map[*object][]*particleSim{}, blends: map[int]*program{},
 		cursor: [2]float64{0.5, 0.5}, cursorWas: [2]float64{0.5, 0.5}, eased: [2]float64{0.5, 0.5}}
 	id, err := link(basicVert, basicFrag)
@@ -243,6 +275,11 @@ func (r *renderer) free() {
 	for _, t := range r.textures {
 		if t != nil {
 			t.gl.free()
+			for _, p := range t.pages[min(1, len(t.pages)):] {
+				if p != nil {
+					p.free()
+				}
+			}
 		}
 	}
 	for _, t := range r.mediaTex {
@@ -276,7 +313,7 @@ func (r *renderer) free() {
 
 // buffer da un búfer de trabajo con nombre y tamaño (se reutiliza entre capas y fotogramas).
 func (r *renderer) buffer(name string, w, h int) (*target, error) {
-	key := name + "@" + strconv.Itoa(w) + "x" + strconv.Itoa(h)
+	key := poolKey{name, w, h}
 	if p, ok := r.pool[key]; ok {
 		p.used = r.frameNo
 		return p.t, nil
@@ -287,6 +324,12 @@ func (r *renderer) buffer(name string, w, h int) (*target, error) {
 	}
 	r.pool[key] = &pooled{t: t, used: r.frameNo}
 	return t, nil
+}
+
+// poolKey es el nombre y el tamaño de un búfer de trabajo.
+type poolKey struct {
+	name string
+	w, h int
 }
 
 // pooled es un búfer de trabajo y el último fotograma que lo usó.
@@ -338,11 +381,12 @@ func (r *renderer) texture(name, effect string) *texture {
 		v.update(r)
 		return v.tex
 	}
+	pages := decodePages(tx) // las demás hojas de una animación grande, mientras se descomprime la primera
 	pix, w, h, ch, err := tx.RGBA(0)
 	if err != nil {
 		return nil
 	}
-	t := &texture{gl: upload(pix, w, h, ch, tx.Interpolate(), tx.Clamp(), true), channels: ch}
+	t := &texture{gl: upload(pix, w, h, ch, tx.Interpolate(), tx.Clamp(), true), channels: ch, rough: !tx.Interpolate()}
 	tw, th := float32(tx.TexWidth), float32(tx.TexHeight)
 	if tw <= 0 || th <= 0 || len(tx.Frames) > 0 || tx.FileFormat >= 0 && (int(tw) != w || int(th) != h) {
 		// hojas de sprites (la cabecera dice el tamaño de un fotograma y la imagen es la hoja entera) e
@@ -359,8 +403,53 @@ func (r *renderer) texture(name, effect string) *texture {
 	for _, f := range tx.Frames {
 		t.total += float64(f.Seconds)
 	}
+	t.pages = uploadPages(tx, pages(), t.gl, ch)
+	if iw, ih := int(t.res[2]), int(t.res[3]); ch == 4 && len(t.frames) == 0 && iw <= w && ih <= h && len(pix) >= w*h*4 {
+		t.box, t.boxed = alphaBox(pix, w, iw, ih), true
+	}
 	r.textures[key] = t
 	return t
+}
+
+// sheetPage es una hoja de una animación ya descomprimida.
+type sheetPage struct {
+	pix         []byte
+	w, h, chans int
+	ok          bool
+}
+
+// decodePages: las animaciones grandes reparten sus fotogramas en varias hojas (Frame.Image). Empieza a descomprimir a
+// la vez las que usan, salvo la primera (cada una puede ser de 7680×6480: una tras otra tardaban segundos), y da con
+// qué esperarlas.
+func decodePages(tx *wepkg.Texture) func() []sheetPage {
+	pages := make([]sheetPage, len(tx.Images))
+	var wg sync.WaitGroup
+	for _, f := range tx.Frames {
+		if i := f.Image; i > 0 && i < len(pages) && !pages[i].ok {
+			pages[i].ok = true
+			wg.Go(func() {
+				pix, w, h, c, err := tx.RGBA(i)
+				pages[i] = sheetPage{pix, w, h, c, err == nil}
+			})
+		}
+	}
+	return func() []sheetPage { wg.Wait(); return pages }
+}
+
+// uploadPages sube las hojas de decodePages (first es la primera, ya subida). nil si solo hay una.
+func uploadPages(tx *wepkg.Texture, pages []sheetPage, first *glTex, chans int) []*glTex {
+	var out []*glTex
+	for i, p := range pages {
+		if i == 0 || !p.ok || p.chans != chans {
+			continue
+		}
+		if out == nil {
+			out = make([]*glTex, len(pages))
+			out[0] = first
+		}
+		out[i] = upload(p.pix, p.w, p.h, chans, tx.Interpolate(), tx.Clamp(), true)
+	}
+	return out
 }
 
 // render dibuja la escena en el segundo t.
@@ -557,6 +646,9 @@ func (r *renderer) drawObject(o *object) error {
 		pw, ph = pw*f, ph*f
 	}
 	w, h := int(math.Ceil(pw)), int(math.Ceil(ph))
+	if r.direct(o) {
+		return r.drawDirect(o, full, w, h)
+	}
 	a, err := r.buffer("capaA", w, h)
 	if err != nil {
 		return err
@@ -566,10 +658,15 @@ func (r *renderer) drawObject(o *object) error {
 		return err
 	}
 
-	// 1. la imagen de la capa en su búfer
+	// 1. la imagen de la capa en su búfer (recortada, si sus efectos lo permiten: ver clip.go)
+	clipped := len(o.effects)
+	if rect, upTo, ok := r.clipFor(o, full, w, h); ok {
+		clipped = upTo
+		r.setClip(&rect)
+		defer r.setClip(nil)
+	}
 	a.bind()
-	gl.ClearColor(0, 0, 0, 0)
-	gl.Clear(glColorBufferBit)
+	r.clearLayer()
 	gl.Disable(glBlend)
 	needSnapshot := o.kind == "fullscreen" || o.kind == "compose" || strings.HasPrefix(o.textureName, "_rt_")
 	if needSnapshot || r.wantsFrameBuffer(o) {
@@ -603,14 +700,17 @@ func (r *renderer) drawObject(o *object) error {
 			r.s.missing("capas con archivos que faltan")
 			return nil
 		}
-		tx, ty, rot := tex.uv(r.time)
-		r.useBasic(identity, tx, ty, rot, [4]float32{1, 1, 1, 1}, tex.gl, false)
+		img, tx, ty, rot := tex.uv(r.time)
+		r.useBasic(identity, tx, ty, rot, [4]float32{1, 1, 1, 1}, img, false)
 		drawQuad()
 	}
 
 	// 2. los efectos, uno tras otro
 	prev, out := a, b
-	for _, e := range o.effects {
+	for i, e := range o.effects {
+		if i == clipped && r.clip != nil {
+			r.setClip(nil)
+		}
 		if r.broken[e.file] || !e.on() {
 			continue
 		}
@@ -627,24 +727,10 @@ func (r *renderer) drawObject(o *object) error {
 	}
 
 	// 3. la capa sobre la escena
+	r.setClip(nil)
 	r.frame.bind()
 	gl.Enable(glBlend)
-	col, br, al := o.color.at(r.time), o.brightness.at(r.time)[0], o.alpha.at(r.time)[0]
-	color := [4]float32{float32(col[0] * br), float32(col[1] * br), float32(col[2] * br), float32(al)}
-	switch {
-	case o.shape:
-		// los rayos de luz de una capa de forma (DIRECTDRAW) salen con su opacidad ya puesta en el color (el modo 31,
-		// «añadir», sobre nada): son luz que se suma a la escena, como el mismo efecto sobre una imagen
-		gl.BlendFuncSeparate(glOne, glOne, glZero, glOne)
-		color = [4]float32{color[0] * float32(al), color[1] * float32(al), color[2] * float32(al), float32(al)}
-	case o.material != nil && o.material.Blending == "additive":
-		gl.BlendFuncSeparate(glSrcAlpha, glOne, glZero, glOne)
-	default:
-		gl.BlendFuncSeparate(glSrcAlpha, glOneMinusSrcAlpha, glOne, glOneMinusSrcAlpha)
-	}
-	if o.kind == "solid" {
-		color = [4]float32{1, 1, 1, float32(al)}
-	}
+	color := r.layerBlend(o)
 	if o.blend != 0 {
 		if p := r.blendProgram(o.blend); p != nil {
 			// como genericimage2 con BLENDMODE: se mezcla con la escena de debajo (una copia) y se escribe sin más
@@ -676,6 +762,79 @@ func (r *renderer) drawObject(o *object) error {
 	} else {
 		drawQuad()
 	}
+	gl.Disable(glBlend)
+	return nil
+}
+
+// layerBlend prepara cómo se suma la capa a la escena (activo ya el búfer de la escena y la mezcla) y da el color por
+// el que se multiplica.
+func (r *renderer) layerBlend(o *object) [4]float32 {
+	col, br, al := o.color.at(r.time), o.brightness.at(r.time)[0], o.alpha.at(r.time)[0]
+	color := [4]float32{float32(col[0] * br), float32(col[1] * br), float32(col[2] * br), float32(al)}
+	switch {
+	case o.shape:
+		// los rayos de luz de una capa de forma (DIRECTDRAW) salen con su opacidad ya puesta en el color (el modo 31,
+		// «añadir», sobre nada): son luz que se suma a la escena, como el mismo efecto sobre una imagen
+		gl.BlendFuncSeparate(glOne, glOne, glZero, glOne)
+		color = [4]float32{color[0] * float32(al), color[1] * float32(al), color[2] * float32(al), float32(al)}
+	case o.material != nil && o.material.Blending == "additive":
+		gl.BlendFuncSeparate(glSrcAlpha, glOne, glZero, glOne)
+	default:
+		gl.BlendFuncSeparate(glSrcAlpha, glOneMinusSrcAlpha, glOne, glOneMinusSrcAlpha)
+	}
+	if o.kind == "solid" {
+		color = [4]float32{1, 1, 1, float32(al)}
+	}
+	return color
+}
+
+// direct dice si la capa puede ir directa a la escena, sin pasar por un búfer suyo: sin efectos encendidos, sin modo
+// de mezcla, sin malla de marioneta, sin usar lo que hay debajo y con una imagen que se suaviza (ver texture.rough).
+// Son la mayoría de las capas.
+func (r *renderer) direct(o *object) bool {
+	if o.shape || o.blend != 0 || o.puppet != nil || o.kind == "fullscreen" || o.kind == "compose" ||
+		strings.HasPrefix(o.textureName, "_rt_") {
+		return false
+	}
+	for _, e := range o.effects {
+		if !r.broken[e.file] && e.on() {
+			return false
+		}
+	}
+	if o.kind == "image" {
+		if t := r.texture(o.textureName, ""); t != nil && t.rough {
+			return false
+		}
+	}
+	return true
+}
+
+// drawDirect dibuja una capa sin efectos directamente en la escena: la gráfica la pinta una vez, en vez de tres (borrar
+// su búfer, pintarla en él y pasarlo a la escena). Se ve igual: la imagen pasa por las mismas cuentas de color.
+func (r *renderer) drawDirect(o *object, full affine, w, h int) error {
+	var tex *glTex
+	tx, ty, rot := float32(0), float32(0), [4]float32{1, 0, 0, 1}
+	switch o.kind {
+	case "solid":
+	case "text":
+		tex = r.textTexture(o, w, h).gl
+	default:
+		t := r.texture(o.textureName, "")
+		if t == nil {
+			r.s.missing("capas con archivos que faltan")
+			return nil
+		}
+		tex, tx, ty, rot = t.uv(r.time)
+	}
+	r.frame.bind()
+	gl.Enable(glBlend)
+	color := r.layerBlend(o)
+	if o.kind == "solid" {
+		c := o.solidColor
+		color = [4]float32{float32(c[0]), float32(c[1]), float32(c[2]), color[3]}
+	}
+	r.useBasic(mat4(full), tx, ty, rot, color, tex, o.kind == "solid")
+	drawQuad()
 	gl.Disable(glBlend)
 	return nil
 }
@@ -729,22 +888,14 @@ func (r *renderer) blendProgram(mode int) *program {
 
 // wantsFrameBuffer dice si algún efecto de la capa lee la escena (_rt_FullFrameBuffer).
 func (r *renderer) wantsFrameBuffer(o *object) bool {
-	for _, e := range o.effects {
-		if !e.on() {
-			continue
-		}
-		for _, m := range e.def.materials {
-			if m == nil {
-				continue
-			}
-			for _, t := range m.Textures {
-				if t != nil && strings.HasPrefix(*t, "_rt_Full") {
-					return true
-				}
-			}
-		}
-	}
-	return false
+	return slices.ContainsFunc(o.effects, func(e *effectUse) bool {
+		return e.on() && slices.ContainsFunc(e.def.materials, readsScreen)
+	})
+}
+
+// readsScreen dice si el material usa la escena como textura (_rt_FullFrameBuffer…).
+func readsScreen(m *material) bool {
+	return m != nil && slices.ContainsFunc(m.Textures, func(t *string) bool { return t != nil && strings.HasPrefix(*t, "_rt_Full") })
 }
 
 func (r *renderer) takeSnapshot() {
@@ -770,30 +921,16 @@ func (r *renderer) source(name, effect string) (*source, error) {
 
 // applyEffect dibuja las pasadas de un efecto. Devuelve si la última escribió en out.
 func (r *renderer) applyEffect(e *effectUse, in, out *target, w, h int) (bool, error) {
-	fbos := map[string]*target{}
-	for _, f := range e.def.FBOs {
-		scale := math.Max(f.Scale, 1)
-		t, err := r.buffer(f.Name, max(1, int(float64(w)/scale)), max(1, int(float64(h)/scale)))
-		if err != nil {
-			return false, err
-		}
-		fbos[f.Name] = t
+	fbos, err := r.effectBuffers(e, w, h)
+	if err != nil {
+		return false, err
 	}
 	wrote := false
 	k := -1 // las pasadas con material (las de la escena cuentan solo esas)
 	for i, p := range e.def.Passes {
 		mat := e.def.materials[i]
-		if mat == nil { // «copy»: un búfer a otro (p. ej. lo acumulado para el fotograma siguiente)
-			src, dst := fbos[p.Source], fbos[p.Target]
-			if p.Source == "previous" {
-				src = in
-			}
-			if src != nil && dst != nil && src != dst {
-				dst.bind()
-				gl.Disable(glBlend)
-				r.useBasic(identity, 0, 0, [4]float32{1, 0, 0, 1}, [4]float32{1, 1, 1, 1}, src.tex, false)
-				drawQuad()
-			}
+		if mat == nil {
+			r.copyPass(fbos, p, in)
 			continue
 		}
 		k++
@@ -801,125 +938,222 @@ func (r *renderer) applyEffect(e *effectUse, in, out *target, w, h int) (bool, e
 		if k < len(e.passes) {
 			vals = e.passes[k]
 		}
-		vs, err := r.source(mat.Shader+".vert", e.name)
+		dest, err := r.drawPass(e, i, mat, vals, p, fbos, in, out)
 		if err != nil {
 			return false, err
 		}
-		fs, err := r.source(mat.Shader+".frag", e.name)
-		if err != nil {
-			return false, err
-		}
-
-		// texturas de cada ranura: el material, lo que puso el autor y los valores por defecto del shader
-		var names [8]string
-		for j := range names {
-			if j < len(mat.Textures) && mat.Textures[j] != nil {
-				names[j] = *mat.Textures[j]
-			}
-			if j < len(vals.Textures) && vals.Textures[j] != nil {
-				names[j] = *vals.Textures[j]
-			}
-		}
-		combos := map[string]int{}
-		for _, src := range []*source{vs, fs} {
-			for k, v := range src.combos {
-				combos[k] = v
-			}
-		}
-		for _, src := range []*source{vs, fs} {
-			for _, u := range src.uniforms {
-				n, ok := samplerIndex(u.Name)
-				if !ok || n >= len(names) {
-					continue
-				}
-				if u.Combo != "" && names[n] != "" {
-					combos[u.Combo] = 1
-				}
-				if names[n] == "" {
-					if d, ok := u.Default.(string); ok && d != "" {
-						names[n] = d
-					}
-				}
-			}
-		}
-		for _, m := range []map[string]any{mat.Combos, vals.Combos} {
-			for k, v := range m {
-				combos[strings.ToUpper(k)] = int(number(v))
-			}
-		}
-		if e.direct {
-			combos["DIRECTDRAW"] = 1
-		}
-		if len(p.Bind) == 0 && names[0] == "" {
-			names[0] = "previous"
-		}
-		for _, b := range p.Bind {
-			if b.Index >= 0 && b.Index < len(names) {
-				names[b.Index] = b.Name
-			}
-		}
-
-		prog, err := r.program(mat.Shader, e.name, vs, fs, combos)
-		if err != nil {
-			return false, err
-		}
-
-		dest := out
-		if p.Target != "" {
-			if t, ok := fbos[p.Target]; ok {
-				dest = t
-			}
-		}
-		dest.bind()
-		gl.Disable(glBlend)
-		gl.ClearColor(0, 0, 0, 0)
-		gl.Clear(glColorBufferBit)
-		gl.UseProgram(prog.id)
-
-		// primero se cargan todas (subir una textura cambia la de la unidad activa) y luego se enlazan
-		var res [8][4]float32
-		var texs [8]*glTex
-		for j, name := range names {
-			switch {
-			case name == "":
-				continue
-			case name == "previous":
-				texs[j] = in.tex
-			case fbos[name] != nil:
-				texs[j] = fbos[name].tex
-			case strings.HasPrefix(name, "_rt_"):
-				texs[j] = r.snapshot.tex
-			default:
-				if t := r.texture(name, e.name); t != nil {
-					texs[j], res[j] = t.gl, t.res
-				} else {
-					texs[j] = r.white.gl
-				}
-			}
-			if res[j] == [4]float32{} {
-				res[j] = [4]float32{float32(texs[j].width), float32(texs[j].height), float32(texs[j].width), float32(texs[j].height)}
-			}
-		}
-		dest.bind()
-		gl.UseProgram(prog.id)
-		for j, tex := range texs {
-			if tex == nil {
-				continue
-			}
-			gl.ActiveTexture(glTexture0 + uint32(j))
-			gl.BindTexture(glTexture2D, tex.id)
-			if l := prog.location("g_Texture" + strconv.Itoa(j)); l >= 0 {
-				gl.Uniform1i(l, int32(j))
-			}
-		}
-		r.setUniforms(prog, vals, mat, res, float32(dest.tex.width), float32(dest.tex.height))
-		drawQuad()
-		gl.ActiveTexture(glTexture0)
-		if dest == out {
-			wrote = true
-		}
+		wrote = wrote || dest == out
 	}
 	return wrote, nil
+}
+
+// effectBuffers son los búferes propios del efecto (los «fbos» de su effect.json), a su escala del de la capa.
+func (r *renderer) effectBuffers(e *effectUse, w, h int) (map[string]*target, error) {
+	fbos := map[string]*target{}
+	for _, f := range e.def.FBOs {
+		scale := math.Max(f.Scale, 1)
+		t, err := r.buffer(f.Name, max(1, int(float64(w)/scale)), max(1, int(float64(h)/scale)))
+		if err != nil {
+			return nil, err
+		}
+		fbos[f.Name] = t
+	}
+	return fbos, nil
+}
+
+// copyPass hace una pasada «copy»: un búfer a otro (p. ej. lo acumulado para el fotograma siguiente).
+func (r *renderer) copyPass(fbos map[string]*target, p effectPass, in *target) {
+	src, dst := fbos[p.Source], fbos[p.Target]
+	if p.Source == "previous" {
+		src = in
+	}
+	if src == nil || dst == nil || src == dst {
+		return
+	}
+	dst.bind()
+	gl.Disable(glBlend)
+	r.useBasic(identity, 0, 0, [4]float32{1, 0, 0, 1}, [4]float32{1, 1, 1, 1}, src.tex, false)
+	drawQuad()
+}
+
+// drawPass dibuja una pasada con material y da el búfer en que quedó (out, si no va a uno propio del efecto).
+func (r *renderer) drawPass(e *effectUse, i int, mat *material, vals passValues, p effectPass, fbos map[string]*target, in, out *target) (*target, error) {
+	plan, err := r.passPlan(e, i, mat, vals, p)
+	if err != nil {
+		return nil, err
+	}
+	dest := out
+	if t, ok := fbos[p.Target]; ok && p.Target != "" {
+		dest = t
+	}
+	dest.bind()
+	gl.Disable(glBlend)
+	r.clearLayer()
+	// primero se cargan todas las texturas (subir una cambia la de la unidad activa) y luego se enlazan
+	texs, res := r.passTextures(e.name, plan.names, fbos, in)
+	dest.bind()
+	gl.UseProgram(plan.prog.id)
+	for j, tex := range texs {
+		if tex == nil {
+			continue
+		}
+		gl.ActiveTexture(glTexture0 + uint32(j))
+		gl.BindTexture(glTexture2D, tex.id)
+		if l := plan.samplers[j]; l >= 0 {
+			gl.Uniform1i(l, int32(j))
+		}
+	}
+	w, h := float32(dest.tex.width), float32(dest.tex.height)
+	// La pasada que deja el resultado del efecto recibe, como en Wallpaper Engine, el rectángulo en píxeles de la capa
+	// y la matriz que lo lleva al búfer: los efectos que mueven sus esquinas (foliagesway, transform, spin, skew…) suman
+	// píxeles a a_Position. Las demás, y las que no usan la matriz, el rectángulo de −1 a 1.
+	pixels := dest == out && plan.prog.location("g_ModelViewProjectionMatrix") >= 0
+	r.passMVP = identity
+	if pixels {
+		r.passMVP = mat4(affine{2 / float64(w), 0, 0, 0, 2 / float64(h), 0})
+	}
+	r.setUniforms(plan.prog, vals, mat, res, w, h)
+	if pixels {
+		drawPixelQuad(w, h)
+	} else {
+		drawQuad()
+	}
+	gl.ActiveTexture(glTexture0)
+	return dest, nil
+}
+
+// passTextures da la textura de cada ranura de una pasada y su tamaño (el de la imagen dentro, si es de un archivo).
+func (r *renderer) passTextures(effect string, names [8]string, fbos map[string]*target, in *target) (texs [8]*glTex, res [8][4]float32) {
+	for j, name := range names {
+		if name == "" {
+			continue
+		}
+		texs[j], res[j] = r.passTexture(effect, name, fbos, in)
+		if res[j] == [4]float32{} {
+			w, h := float32(texs[j].width), float32(texs[j].height)
+			res[j] = [4]float32{w, h, w, h}
+		}
+	}
+	return texs, res
+}
+
+// passTexture es la textura que va en una ranura: la imagen que llega al efecto («previous»), un búfer suyo, la escena
+// (_rt_…) o un archivo (blanca si falta).
+func (r *renderer) passTexture(effect, name string, fbos map[string]*target, in *target) (*glTex, [4]float32) {
+	switch {
+	case name == "previous":
+		return in.tex, [4]float32{}
+	case fbos[name] != nil:
+		return fbos[name].tex, [4]float32{}
+	case strings.HasPrefix(name, "_rt_"):
+		return r.snapshot.tex, [4]float32{}
+	}
+	if t := r.texture(name, effect); t != nil {
+		return t.gl, t.res
+	}
+	return r.white.gl, [4]float32{}
+}
+
+// passPlan es lo que no cambia de una pasada de un efecto entre fotogramas: su programa (con sus combos) y qué textura
+// va en cada ranura. Se calcula la primera vez.
+type passPlan struct {
+	prog     *program
+	names    [8]string
+	samplers [8]int32       // dónde va cada ranura en el programa (-1: no la usa)
+	combos   map[string]int // con los que se armó el programa
+}
+
+func (r *renderer) passPlan(e *effectUse, i int, mat *material, vals passValues, p effectPass) (*passPlan, error) {
+	plans := r.plans[e]
+	if plans == nil {
+		plans = make([]*passPlan, len(e.def.Passes))
+		r.plans[e] = plans
+	}
+	if plans[i] != nil {
+		return plans[i], nil
+	}
+	vs, err := r.source(mat.Shader+".vert", e.name)
+	if err != nil {
+		return nil, err
+	}
+	fs, err := r.source(mat.Shader+".frag", e.name)
+	if err != nil {
+		return nil, err
+	}
+	names := slotTextures(mat, vals)
+	combos := passCombos([]*source{vs, fs}, &names, mat, vals)
+	if e.direct {
+		combos["DIRECTDRAW"] = 1
+	}
+	if len(p.Bind) == 0 && names[0] == "" {
+		names[0] = "previous"
+	}
+	for _, b := range p.Bind {
+		if b.Index >= 0 && b.Index < len(names) {
+			names[b.Index] = b.Name
+		}
+	}
+
+	prog, err := r.program(mat.Shader, e.name, vs, fs, combos)
+	if err != nil {
+		return nil, err
+	}
+	pl := &passPlan{prog: prog, names: names, combos: combos}
+	for j := range pl.samplers {
+		pl.samplers[j] = prog.location("g_Texture" + strconv.Itoa(j))
+	}
+	plans[i] = pl
+	return pl, nil
+}
+
+// slotTextures son las texturas de cada ranura de una pasada: las del material, o las que puso el autor.
+func slotTextures(mat *material, vals passValues) (names [8]string) {
+	for j := range names {
+		names[j] = textureAt(vals.Textures, j, textureAt(mat.Textures, j, ""))
+	}
+	return names
+}
+
+// textureAt es la textura j de la lista (def si no tiene).
+func textureAt(list []*string, j int, def string) string {
+	if j < len(list) && list[j] != nil {
+		return *list[j]
+	}
+	return def
+}
+
+// passCombos son los combos del programa de una pasada: los de defecto de sus shaders, los de las texturas que tienen
+// (completa names con las texturas por defecto del shader) y los que pusieron el material y el autor.
+func passCombos(srcs []*source, names *[8]string, mat *material, vals passValues) map[string]int {
+	combos := map[string]int{}
+	for _, src := range srcs {
+		maps.Copy(combos, src.combos)
+	}
+	for _, src := range srcs {
+		for _, u := range src.uniforms {
+			samplerDefault(u, names, combos)
+		}
+	}
+	for _, m := range []map[string]any{mat.Combos, vals.Combos} {
+		for k, v := range m {
+			combos[strings.ToUpper(k)] = int(number(v))
+		}
+	}
+	return combos
+}
+
+// samplerDefault mira una textura del shader (g_TextureN): con textura enciende su combo; sin ella, le pone la de defecto.
+func samplerDefault(u uniform, names *[8]string, combos map[string]int) {
+	n, ok := samplerIndex(u.Name)
+	if !ok || n >= len(names) {
+		return
+	}
+	if u.Combo != "" && names[n] != "" {
+		combos[u.Combo] = 1
+	}
+	if d, ok := u.Default.(string); ok && names[n] == "" && d != "" {
+		names[n] = d
+	}
 }
 
 func samplerIndex(name string) (int, bool) {
@@ -978,80 +1212,185 @@ func (r *renderer) program(shader, effect string, vs, fs *source, combos map[str
 	return p, nil
 }
 
-// setUniforms da valor a las variables del shader: las internas de Wallpaper Engine y las que ajustó el autor.
-func (r *renderer) setUniforms(p *program, vals passValues, mat *material, res [8][4]float32, w, h float32) {
+// uniformKind es de dónde sale el valor de una variable de un shader. Se decide una vez por programa: en cada
+// fotograma solo se calcula el valor.
+type uniformKind uint8
+
+const (
+	uDefault  uniformKind = iota // el valor por defecto del shader
+	uMaterial                    // el que puso el autor (constantshadervalues), si no el de defecto
+	uTime
+	uFrametime
+	uScreen
+	uPointer
+	uPointerLast
+	uParallax
+	uSpectrum
+	uReduction
+	uTexel
+	uTexelHalf
+	uRotation
+	uTexResolution
+	uMVP // g_ModelViewProjectionMatrix: la de la pasada (ver drawPass)
+	uIdentity
+)
+
+// uniformSlot es una variable del shader que hay que rellenar en cada fotograma.
+type uniformSlot struct {
+	loc      int32
+	kind     uniformKind
+	typ      string
+	material string    // uMaterial: su nombre en la escena
+	def      []float64 // el valor por defecto
+	n        int       // uTexResolution: qué textura; uSpectrum: cuántas bandas
+	right    bool      // uSpectrum: el canal derecho
+}
+
+// slots son las variables del programa que no son texturas, ya clasificadas.
+func (p *program) slots() []uniformSlot {
+	if p.planned {
+		return p.plan
+	}
+	p.planned = true
 	for name, u := range p.uniforms {
 		l := p.location(name)
 		if l < 0 || strings.HasPrefix(u.Type, "sampler") {
 			continue
 		}
-		var v []float64
+		s := uniformSlot{loc: l, typ: u.Type, def: floats(u.Default)}
 		switch {
 		case name == "g_Time":
-			v = []float64{r.time}
+			s.kind = uTime
 		case name == "g_Frametime":
-			v = []float64{1 / r.fps}
+			s.kind = uFrametime
 		case name == "g_Screen":
-			v = []float64{float64(r.w), float64(r.h), float64(r.w) / float64(r.h)}
+			s.kind = uScreen
 		case name == "g_PointerPosition":
-			v = r.cursor[:]
+			s.kind = uPointer
 		case name == "g_PointerPositionLast":
-			v = r.cursorWas[:]
+			s.kind = uPointerLast
 		case name == "g_ParallaxPosition":
-			v = r.eased[:]
+			s.kind = uParallax
 		case strings.HasPrefix(name, "g_AudioSpectrum"):
 			// g_AudioSpectrum16Left, …32Right, …64Left: un arreglo de floats
-			band := r.spectrum(name)
-			gl.Uniform1fv(l, int32(len(band)), &band[0])
-			continue
+			rest := strings.TrimPrefix(name, "g_AudioSpectrum")
+			n, _ := strconv.Atoi(strings.TrimRight(rest, "LeftRigh"))
+			s.kind, s.n, s.right = uSpectrum, audio.Resolutions[audio.Band(n)], strings.HasSuffix(rest, "Right")
 		case name == "g_TextureReductionScale":
-			v = []float64{1}
+			s.kind = uReduction
 		case name == "g_TexelSize":
-			v = []float64{1 / float64(w), 1 / float64(h)}
+			s.kind = uTexel
 		case name == "g_TexelSizeHalf":
-			v = []float64{0.5 / float64(w), 0.5 / float64(h)}
+			s.kind = uTexelHalf
 		case name == "g_Texture0Rotation":
-			v = []float64{1, 0, 0, 1}
+			s.kind = uRotation
 		case strings.HasPrefix(name, "g_Texture") && strings.HasSuffix(name, "Resolution"):
 			n, err := strconv.Atoi(strings.TrimSuffix(strings.TrimPrefix(name, "g_Texture"), "Resolution"))
-			if err == nil && n >= 0 && n < len(res) {
-				rr := res[n]
-				v = []float64{float64(rr[0]), float64(rr[1]), float64(rr[2]), float64(rr[3])}
+			if err != nil || n < 0 || n >= 8 {
+				continue
 			}
+			s.kind, s.n = uTexResolution, n
+		case name == "g_ModelViewProjectionMatrix":
+			s.kind = uMVP
 		case u.Type == "mat4":
-			gl.UniformMatrix4fv(l, 1, 0, &identity[0])
-			continue
+			s.kind = uIdentity
 		case u.Material != "":
-			if c, ok := vals.Constants[u.Material]; ok {
-				v = r.constant(c)
-			} else if c, ok := mat.Constants[u.Material]; ok {
-				v = r.constant(c)
-			} else {
-				v = floats(u.Default)
-			}
+			s.kind, s.material = uMaterial, u.Material
+		}
+		if s.kind == uDefault && len(s.def) == 0 {
+			continue
+		}
+		p.plan = append(p.plan, s)
+	}
+	return p.plan
+}
+
+// setUniforms da valor a las variables del shader: las internas de Wallpaper Engine y las que ajustó el autor.
+func (r *renderer) setUniforms(p *program, vals passValues, mat *material, res [8][4]float32, w, h float32) {
+	var buf [4]float64
+	for i := range p.slots() {
+		s := &p.plan[i]
+		var v []float64
+		switch s.kind {
+		case uTime:
+			buf[0], v = r.time, buf[:1]
+		case uFrametime:
+			buf[0], v = 1/r.fps, buf[:1]
+		case uScreen:
+			buf[0], buf[1], buf[2], v = float64(r.w), float64(r.h), float64(r.w)/float64(r.h), buf[:3]
+		case uPointer:
+			v = r.cursor[:]
+		case uPointerLast:
+			v = r.cursorWas[:]
+		case uParallax:
+			v = r.eased[:]
+		case uSpectrum:
+			band := r.spectrumOf(s.n, s.right)
+			gl.Uniform1fv(s.loc, int32(len(band)), &band[0])
+			continue
+		case uReduction:
+			buf[0], v = 1, buf[:1]
+		case uTexel:
+			buf[0], buf[1], v = 1/float64(w), 1/float64(h), buf[:2]
+		case uTexelHalf:
+			buf[0], buf[1], v = 0.5/float64(w), 0.5/float64(h), buf[:2]
+		case uRotation:
+			buf, v = [4]float64{1, 0, 0, 1}, buf[:4]
+		case uTexResolution:
+			rr := res[s.n]
+			buf, v = [4]float64{float64(rr[0]), float64(rr[1]), float64(rr[2]), float64(rr[3])}, buf[:4]
+		case uMVP:
+			gl.UniformMatrix4fv(s.loc, 1, 0, &r.passMVP[0])
+			continue
+		case uIdentity:
+			gl.UniformMatrix4fv(s.loc, 1, 0, &identity[0])
+			continue
+		case uMaterial:
+			v = r.materialValue(s.material, s.def, vals, mat)
 		default:
-			v = floats(u.Default)
+			v = s.def
 		}
 		if len(v) == 0 {
 			continue
 		}
-		setUniform(l, u.Type, v)
+		setUniform(s.loc, s.typ, v)
 	}
+}
+
+// materialValue es lo que vale ahora el ajuste key de una pasada: el del efecto en la escena, el de su material o def.
+func (r *renderer) materialValue(key string, def []float64, vals passValues, mat *material) []float64 {
+	if c, ok := vals.Constants[key]; ok {
+		return r.constant(c)
+	}
+	if c, ok := mat.Constants[key]; ok {
+		return r.constant(c)
+	}
+	return def
+}
+
+// uniformValue es lo que vale ahora la variable name del programa de una pasada (nil si no la tiene).
+func (r *renderer) uniformValue(p *program, name string, vals passValues, mat *material) []float64 {
+	u, ok := p.uniforms[name]
+	if !ok {
+		return nil
+	}
+	def := floats(u.Default)
+	if u.Material == "" {
+		return def
+	}
+	return r.materialValue(u.Material, def, vals, mat)
 }
 
 // silence son las bandas cuando no suena nada (o no se escucha).
 var silence [64]float32
 
-// spectrum da las bandas que pide un uniform g_AudioSpectrum<n><Left|Right>.
-func (r *renderer) spectrum(name string) []float32 {
-	rest := strings.TrimPrefix(name, "g_AudioSpectrum")
-	n, _ := strconv.Atoi(strings.TrimRight(rest, "LeftRigh"))
-	n = audio.Resolutions[audio.Band(n)]
+// spectrumOf da n bandas de lo que suena (las de un uniform g_AudioSpectrum<n><Left|Right>).
+func (r *renderer) spectrumOf(n int, right bool) []float32 {
 	lv := r.levels()
 	if lv == nil {
 		return silence[:n]
 	}
-	if strings.HasSuffix(rest, "Right") {
+	if right {
 		return lv.Right[audio.Band(n)]
 	}
 	return lv.Left[audio.Band(n)]

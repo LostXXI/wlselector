@@ -51,6 +51,7 @@ const (
 	glTriangles          = 0x0004
 	glColorBufferBit     = 0x4000
 	glBlend              = 0x0BE2
+	glScissorTest        = 0x0C11
 	glSrcAlpha           = 0x0302
 	glOneMinusSrcAlpha   = 0x0303
 	glOne                = 1
@@ -91,6 +92,7 @@ var gl struct {
 	FramebufferTexture2D     func(target, attach, textarget, tex uint32, level int32)
 	CheckFramebufferStatus   func(target uint32) uint32
 	Viewport                 func(x, y, w, h int32)
+	Scissor                  func(x, y, w, h int32)
 	CreateShader             func(t uint32) uint32
 	DeleteShader             func(s uint32)
 	ShaderSource             func(s uint32, n int32, src **byte, lens *int32)
@@ -195,7 +197,7 @@ var loadOnce = sync.OnceValue(func() error {
 		"glGenerateMipmap": &gl.GenerateMipmap, "glPixelStorei": &gl.PixelStorei, "glGenFramebuffers": &gl.GenFramebuffers,
 		"glDeleteFramebuffers": &gl.DeleteFramebuffers, "glBindFramebuffer": &gl.BindFramebuffer,
 		"glFramebufferTexture2D": &gl.FramebufferTexture2D, "glCheckFramebufferStatus": &gl.CheckFramebufferStatus,
-		"glViewport": &gl.Viewport, "glCreateShader": &gl.CreateShader, "glDeleteShader": &gl.DeleteShader,
+		"glViewport": &gl.Viewport, "glScissor": &gl.Scissor, "glCreateShader": &gl.CreateShader, "glDeleteShader": &gl.DeleteShader,
 		"glShaderSource": &gl.ShaderSource, "glCompileShader": &gl.CompileShader, "glGetShaderiv": &gl.GetShaderiv,
 		"glGetShaderInfoLog": &gl.GetShaderInfoLog, "glCreateProgram": &gl.CreateProgram, "glDeleteProgram": &gl.DeleteProgram,
 		"glAttachShader": &gl.AttachShader, "glBindAttribLocation": &gl.BindAttribLocation, "glLinkProgram": &gl.LinkProgram,

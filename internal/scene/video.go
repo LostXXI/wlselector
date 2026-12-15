@@ -76,7 +76,7 @@ func (r *renderer) openVideo(tx *wepkg.Texture) *videoTex {
 			v.frames <- buf
 		}
 	}()
-	t := &texture{gl: upload(nil, w, h, 4, tx.Interpolate(), tx.Clamp(), false), channels: 4}
+	t := &texture{gl: upload(nil, w, h, 4, tx.Interpolate(), tx.Clamp(), false), channels: 4, rough: true}
 	t.res = [4]float32{float32(w), float32(h), float32(w), float32(h)}
 	v.tex = t
 	return v

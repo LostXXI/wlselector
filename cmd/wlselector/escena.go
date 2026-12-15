@@ -28,6 +28,7 @@ import (
 	"github.com/LostXXI/wlselector/internal/scene"
 	"github.com/LostXXI/wlselector/internal/steam"
 	"github.com/LostXXI/wlselector/internal/sys"
+	"github.com/LostXXI/wlselector/internal/wayfire"
 	"github.com/LostXXI/wlselector/internal/wl"
 	"github.com/LostXXI/wlselector/internal/xwin"
 )
@@ -624,6 +625,31 @@ func fifoScene(path, dir, fifo string, w, h, fps, screenW, screenH int, o option
 			}
 			tries++
 			due = time.Now().Add(5 * time.Second) // si se corta, se reintenta (pocas veces)
+			return scene.Pointer{}
+		}
+	} else if output, ok := o.value("--output"); ok && os.Getenv("WAYLAND_DISPLAY") != "" && wayfire.Socket() != "" {
+		// Wayfire sin la capa del ratón (con pcmanfm-qt se quedaría los clics de sus iconos): se le pregunta dónde
+		// está. Sin clics, pero la escena sigue al ratón (paralaje, efectos, scripts). Si se corta, se reintenta.
+		var p *wayfire.Pointer
+		var due time.Time
+		defer func() { p.Close() }()
+		mouse = func() scene.Pointer {
+			if p != nil && p.Err() == nil {
+				x, y, in, free := p.At()
+				return scene.Pointer{X: x, Y: y, In: in, Free: free}
+			}
+			if time.Now().Before(due) {
+				return scene.Pointer{}
+			}
+			p.Close()
+			var err error
+			if p, err = wayfire.WatchPointer(output); err != nil {
+				if due.IsZero() {
+					fmt.Fprintln(os.Stderr, "wlselector: la escena va sin ratón:", err)
+				}
+				p = nil
+			}
+			due = time.Now().Add(5 * time.Second)
 			return scene.Pointer{}
 		}
 	} else if at, ok := o.value("--at"); ok && os.Getenv("WAYLAND_DISPLAY") == "" {

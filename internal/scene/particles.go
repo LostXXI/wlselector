@@ -57,6 +57,28 @@ type paramSet struct {
 	name  string
 	p     map[string]any
 	audio audioResp
+	f     map[string][]float64 // sus números ya leídos (ver parsed); nil: se leen en cada consulta
+}
+
+// parsed deja leídos todos sus números de una vez: los inicializadores y los operadores se consultan por cada
+// partícula en cada fotograma, y leer «0 -10 0» cada vez gastaba CPU y memoria.
+func (s paramSet) parsed() paramSet {
+	s.f = make(map[string][]float64, len(s.p))
+	for k, v := range s.p {
+		s.f[k] = floats(v)
+	}
+	return s
+}
+
+// numbers son los números de key (nil si no tiene).
+func (s paramSet) numbers(key string) []float64 {
+	if s.f != nil {
+		return s.f[key]
+	}
+	if v, ok := s.p[key]; ok && v != nil {
+		return floats(v)
+	}
+	return nil
 }
 
 // audioResp es la reacción al sonido de un emisor, inicializador u operador (audioprocessingmode: 1 el canal
@@ -119,21 +141,15 @@ func (a audioResp) at(lv *audio.Levels) float64 {
 }
 
 func (s paramSet) num(key string, def float64) float64 {
-	if v, ok := s.p[key]; ok && v != nil {
-		if f := floats(v); len(f) > 0 {
-			return f[0]
-		}
+	if f := s.numbers(key); len(f) > 0 {
+		return f[0]
 	}
 	return def
 }
 
 // vec lee «x y z» (un número solo vale para z si zOnly, si no para los tres).
 func (s paramSet) vec(key string, def [3]float64, zOnly bool) [3]float64 {
-	v, ok := s.p[key]
-	if !ok || v == nil {
-		return def
-	}
-	f := floats(v)
+	f := s.numbers(key)
 	switch len(f) {
 	case 0:
 		return def
@@ -284,13 +300,13 @@ func (s *Scene) loadParticle(file string, depth int) (*particleDef, error) {
 		d.emitters = append(d.emitters, ed)
 	}
 	for _, e := range raw.Initializer {
-		ps := paramSet{name: str(e["name"]), p: e}
+		ps := paramSet{name: str(e["name"]), p: e}.parsed()
 		ps.audio = audioRespOf(ps)
 		d.sound = d.sound || ps.audio.mode != 0
 		d.inits = append(d.inits, ps)
 	}
 	for _, e := range raw.Operator {
-		ps := paramSet{name: str(e["name"]), p: e}
+		ps := paramSet{name: str(e["name"]), p: e}.parsed()
 		ps.audio = audioRespOf(ps)
 		d.sound = d.sound || ps.audio.mode != 0
 		d.ops = append(d.ops, ps)
@@ -511,7 +527,6 @@ func (p *particleSim) step(dt float64) {
 
 // spawn crea una partícula del emisor e, desplazada en at.
 func (p *particleSim) spawn(e emitterDef, at [3]float64) {
-	d, ov := p.def, p.ov
 	pt := particle{id: p.nextID, life: 1, size0: 20, alpha0: 1, color0: [3]float64{1, 1, 1}}
 	p.nextID++
 	for i := range pt.rnd {
@@ -522,44 +537,9 @@ func (p *particleSim) spawn(e emitterDef, at [3]float64) {
 	// posición y velocidad del emisor
 	var dir [3]float64
 	if e.box {
-		for i := range 3 {
-			s := 1.0
-			switch {
-			case e.sign[i] > 0:
-			case e.sign[i] < 0:
-				s = -1
-			case p.rng.IntN(2) == 0:
-				s = -1
-			}
-			v := s * (e.dmin[i] + (e.dmax[i]-e.dmin[i])*p.rng.Float64())
-			pt.pos[i] = v * e.dirs[i]
-			dir[i] = s * math.Abs(e.dirs[i])
-		}
+		dir = p.boxStart(e, &pt)
 	} else {
-		var l float64
-		for range 8 { // dirección al azar en los ejes que no están aplanados
-			for i := range 3 {
-				dir[i] = 0
-				if e.dirs[i] != 0 {
-					dir[i] = p.rng.NormFloat64()
-				}
-				if e.sign[i] != 0 {
-					dir[i] = math.Abs(dir[i]) * math.Copysign(1, e.sign[i])
-				}
-			}
-			if l = math.Sqrt(dir[0]*dir[0] + dir[1]*dir[1] + dir[2]*dir[2]); l > 1e-9 {
-				break
-			}
-		}
-		if l > 1e-9 {
-			for i := range 3 {
-				dir[i] /= l
-			}
-		}
-		r := e.dmin[0] + (e.dmax[0]-e.dmin[0])*p.rng.Float64()
-		for i := range 3 {
-			pt.pos[i] = dir[i] * r * math.Abs(e.dirs[i])
-		}
+		dir = p.sphereStart(e, &pt)
 	}
 	for i := range 3 {
 		pt.pos[i] += e.origin[i] + at[i]
@@ -570,58 +550,132 @@ func (p *particleSim) spawn(e emitterDef, at [3]float64) {
 			pt.vel[i] += dir[i] * sp
 		}
 	}
-
-	for k, in := range d.inits {
-		exp := in.num("exponent", 1)
-		switch in.name {
-		case "mapsequencebetweencontrolpoints": // en fila entre dos puntos de control (rayos, cadenas…)
-			t := p.sequence(k, in)
-			a, b := p.cp(int(in.num("controlpointstart", 0))&7), p.cp(int(in.num("controlpointend", 1))&7)
-			for i := range 3 {
-				pt.pos[i] = a[i] + (b[i]-a[i])*t
-			}
-		case "mapsequencearoundcontrolpoint": // en estrella alrededor de un punto de control
-			a := 2 * math.Pi * p.sequence(k, in)
-			v := p.randVec(in.vec("speedmin", [3]float64{}, false), in.vec("speedmax", [3]float64{}, false))
-			sin, cos := math.Sincos(a)
-			pt.vel[0] += v[0]*cos - v[1]*sin
-			pt.vel[1] += v[0]*sin + v[1]*cos
-			pt.vel[2] += v[2]
-		case "lifetimerandom":
-			pt.life = p.randExp(in.num("min", 1), in.num("max", 1), exp)
-		case "sizerandom":
-			pt.size0 = p.randExp(in.num("min", 20), in.num("max", 20), exp)
-		case "alpharandom":
-			pt.alpha0 = p.randExp(in.num("min", 1), in.num("max", 1), exp)
-		case "colorrandom":
-			a := in.vec("min", [3]float64{255, 255, 255}, false)
-			b := in.vec("max", a, false)
-			t := p.randExp(0, 1, exp)
-			for i := range 3 {
-				pt.color0[i] = (a[i] + (b[i]-a[i])*t) / 255
-			}
-		case "velocityrandom":
-			v := p.randVec(in.vec("min", [3]float64{}, false), in.vec("max", [3]float64{}, false))
-			k := in.audio.at(p.sound)
-			for i := range 3 {
-				pt.vel[i] += v[i] * k
-			}
-		case "rotationrandom":
-			pt.rot = p.randVec(in.vec("min", [3]float64{}, true), in.vec("max", [3]float64{0, 0, 2 * math.Pi}, true))
-		case "angularvelocityrandom":
-			pt.angVel = p.randVec(in.vec("min", [3]float64{}, true), in.vec("max", [3]float64{}, true))
-		case "turbulentvelocityrandom":
-			// una dirección que va girando con el tiempo (ruido) alrededor de «forward»
-			f := in.vec("forward", [3]float64{0, 1, 0}, false)
-			base := math.Atan2(f[1], f[0])
-			n := noise1(p.time*in.num("timescale", 1)*2 + pt.rnd[7]*in.num("phasemax", 0))
-			a := base + in.num("offset", 0) + (n*2-1)*math.Pi*in.num("scale", 1)
-			sp := in.num("speedmin", 100) + (in.num("speedmax", 250)-in.num("speedmin", 100))*p.rng.Float64()
-			sp *= in.audio.at(p.sound)
-			pt.vel[0] += math.Cos(a) * sp
-			pt.vel[1] += math.Sin(a) * sp
+	for k, in := range p.def.inits {
+		p.initialize(&pt, k, in)
+	}
+	p.ov.apply(&pt)
+	pt.size, pt.alpha, pt.color = pt.size0, pt.alpha0, pt.color0
+	p.parts = append(p.parts, pt)
+	for _, c := range p.children {
+		if c.c.kind == "eventspawn" {
+			p.burst(c, pt.pos)
 		}
 	}
+}
+
+// boxStart pone la partícula en un punto al azar de la caja del emisor y da la dirección en que sale.
+func (p *particleSim) boxStart(e emitterDef, pt *particle) (dir [3]float64) {
+	for i := range 3 {
+		s := 1.0
+		switch {
+		case e.sign[i] > 0:
+		case e.sign[i] < 0:
+			s = -1
+		case p.rng.IntN(2) == 0:
+			s = -1
+		}
+		v := s * (e.dmin[i] + (e.dmax[i]-e.dmin[i])*p.rng.Float64())
+		pt.pos[i] = v * e.dirs[i]
+		dir[i] = s * math.Abs(e.dirs[i])
+	}
+	return dir
+}
+
+// sphereStart pone la partícula a una distancia al azar del emisor en una dirección al azar (en los ejes que no están
+// aplanados) y da esa dirección.
+func (p *particleSim) sphereStart(e emitterDef, pt *particle) (dir [3]float64) {
+	var l float64
+	for range 8 {
+		dir = p.randomDir(e)
+		if l = math.Sqrt(dir[0]*dir[0] + dir[1]*dir[1] + dir[2]*dir[2]); l > 1e-9 {
+			break
+		}
+	}
+	if l > 1e-9 {
+		for i := range 3 {
+			dir[i] /= l
+		}
+	}
+	r := e.dmin[0] + (e.dmax[0]-e.dmin[0])*p.rng.Float64()
+	for i := range 3 {
+		pt.pos[i] = dir[i] * r * math.Abs(e.dirs[i])
+	}
+	return dir
+}
+
+// randomDir es una dirección al azar (sin normalizar) en los ejes del emisor, con el sentido que fije.
+func (p *particleSim) randomDir(e emitterDef) (dir [3]float64) {
+	for i := range 3 {
+		if e.dirs[i] != 0 {
+			dir[i] = p.rng.NormFloat64()
+		}
+		if e.sign[i] != 0 {
+			dir[i] = math.Abs(dir[i]) * math.Copysign(1, e.sign[i])
+		}
+	}
+	return dir
+}
+
+// initialize aplica a una partícula nueva el inicializador k (in).
+func (p *particleSim) initialize(pt *particle, k int, in paramSet) {
+	exp := in.num("exponent", 1)
+	switch in.name {
+	case "mapsequencebetweencontrolpoints": // en fila entre dos puntos de control (rayos, cadenas…)
+		t := p.sequence(k, in)
+		a, b := p.cp(int(in.num("controlpointstart", 0))&7), p.cp(int(in.num("controlpointend", 1))&7)
+		for i := range 3 {
+			pt.pos[i] = a[i] + (b[i]-a[i])*t
+		}
+	case "mapsequencearoundcontrolpoint": // en estrella alrededor de un punto de control
+		a := 2 * math.Pi * p.sequence(k, in)
+		v := p.randVec(in.vec("speedmin", [3]float64{}, false), in.vec("speedmax", [3]float64{}, false))
+		sin, cos := math.Sincos(a)
+		pt.vel[0] += v[0]*cos - v[1]*sin
+		pt.vel[1] += v[0]*sin + v[1]*cos
+		pt.vel[2] += v[2]
+	case "lifetimerandom":
+		pt.life = p.randExp(in.num("min", 1), in.num("max", 1), exp)
+	case "sizerandom":
+		pt.size0 = p.randExp(in.num("min", 20), in.num("max", 20), exp)
+	case "alpharandom":
+		pt.alpha0 = p.randExp(in.num("min", 1), in.num("max", 1), exp)
+	case "colorrandom":
+		a := in.vec("min", [3]float64{255, 255, 255}, false)
+		b := in.vec("max", a, false)
+		t := p.randExp(0, 1, exp)
+		for i := range 3 {
+			pt.color0[i] = (a[i] + (b[i]-a[i])*t) / 255
+		}
+	case "velocityrandom":
+		v := p.randVec(in.vec("min", [3]float64{}, false), in.vec("max", [3]float64{}, false))
+		k := in.audio.at(p.sound)
+		for i := range 3 {
+			pt.vel[i] += v[i] * k
+		}
+	case "rotationrandom":
+		pt.rot = p.randVec(in.vec("min", [3]float64{}, true), in.vec("max", [3]float64{0, 0, 2 * math.Pi}, true))
+	case "angularvelocityrandom":
+		pt.angVel = p.randVec(in.vec("min", [3]float64{}, true), in.vec("max", [3]float64{}, true))
+	case "turbulentvelocityrandom":
+		p.turbulentVelocity(pt, in)
+	}
+}
+
+// turbulentVelocity da a la partícula una velocidad en una dirección que va girando con el tiempo (ruido) alrededor de
+// «forward» («turbulentvelocityrandom»).
+func (p *particleSim) turbulentVelocity(pt *particle, in paramSet) {
+	f := in.vec("forward", [3]float64{0, 1, 0}, false)
+	base := math.Atan2(f[1], f[0])
+	n := noise1(p.time*in.num("timescale", 1)*2 + pt.rnd[7]*in.num("phasemax", 0))
+	a := base + in.num("offset", 0) + (n*2-1)*math.Pi*in.num("scale", 1)
+	sp := in.num("speedmin", 100) + (in.num("speedmax", 250)-in.num("speedmin", 100))*p.rng.Float64()
+	sp *= in.audio.at(p.sound)
+	pt.vel[0] += math.Cos(a) * sp
+	pt.vel[1] += math.Sin(a) * sp
+}
+
+// apply pone los ajustes de la capa (vida, tamaño, opacidad, color, velocidad…) a una partícula nueva.
+func (ov overrides) apply(pt *particle) {
 	pt.life = math.Max(pt.life*ov.life, 0.01)
 	pt.size0 *= ov.size
 	pt.alpha0 *= ov.alpha
@@ -631,13 +685,6 @@ func (p *particleSim) spawn(e emitterDef, at [3]float64) {
 	for i := range 3 {
 		pt.vel[i] *= ov.speed
 		pt.color0[i] *= ov.brightness
-	}
-	pt.size, pt.alpha, pt.color = pt.size0, pt.alpha0, pt.color0
-	p.parts = append(p.parts, pt)
-	for _, c := range p.children {
-		if c.c.kind == "eventspawn" {
-			p.burst(c, pt.pos)
-		}
 	}
 }
 
@@ -664,132 +711,171 @@ func (p *particleSim) burst(c *childSim, at [3]float64) {
 }
 
 func (p *particleSim) update(dt float64) {
-	d := p.def
 	live := p.parts[:0]
 	for _, pt := range p.parts {
 		pt.age += dt
 		if pt.age >= pt.life {
-			for _, c := range p.children {
-				if c.c.kind == "eventdeath" {
-					p.burst(c, pt.pos)
-				}
-			}
+			p.died(pt)
 			continue
 		}
 		frac := pt.age / pt.life
 		pt.size, pt.alpha, pt.color = pt.size0, pt.alpha0, pt.color0
-		for k, op := range d.ops {
-			r := func(j int) float64 { return pt.rnd[(k*3+j)%len(pt.rnd)] }
-			switch op.name {
-			case "movement":
-				g := op.vec("gravity", [3]float64{}, false)
-				drag := op.num("drag", 0)
-				for i := range 3 {
-					pt.vel[i] += g[i] * dt
-					pt.vel[i] *= math.Max(0, 1-drag*dt)
-					pt.pos[i] += pt.vel[i] * dt
-				}
-			case "angularmovement":
-				f := op.vec("force", [3]float64{}, true)
-				drag := op.num("drag", 0)
-				for i := range 3 {
-					pt.angVel[i] += f[i] * dt
-					pt.angVel[i] *= math.Max(0, 1-drag*dt)
-					pt.rot[i] += pt.angVel[i] * dt
-				}
-			case "alphafade":
-				in, out := op.num("fadeintime", 0.5), op.num("fadeouttime", 0.5)
-				if in > 0 && frac < in {
-					pt.alpha *= frac / in
-				}
-				if out < 1 && frac > out {
-					pt.alpha *= math.Max(0, 1-(frac-out)/(1-out))
-				}
-			case "alphachange":
-				pt.alpha *= change(op, frac, 1)
-			case "sizechange":
-				pt.size *= change(op, frac, 1)
-			case "colorchange":
-				a := op.vec("startvalue", [3]float64{1, 1, 1}, false)
-				b := op.vec("endvalue", [3]float64{1, 1, 1}, false)
-				t := ramp(op, frac)
-				for i := range 3 {
-					pt.color[i] *= a[i] + (b[i]-a[i])*t
-				}
-			case "oscillatealpha":
-				pt.alpha *= oscillate(op, pt.age, r(0), r(1), 0, 1)
-			case "oscillatesize":
-				pt.size *= oscillate(op, pt.age, r(0), r(1), 0.8, 1.2)
-			case "oscillateposition":
-				mask := op.vec("mask", [3]float64{1, 1, 0}, false)
-				f := lerp(op.num("frequencymin", 0), op.num("frequencymax", math.Max(op.num("frequencymin", 0), 1)), r(0))
-				s := lerp(op.num("scalemin", 0), op.num("scalemax", math.Max(op.num("scalemin", 0), 10)), r(1))
-				ph := lerp(op.num("phasemin", 0), op.num("phasemax", 2*math.Pi), r(2))
-				dd := s * (math.Sin(f*pt.age+ph) - math.Sin(f*(pt.age-dt)+ph))
-				for i := range 3 {
-					pt.pos[i] += mask[i] * dd
-				}
-			case "turbulence":
-				mask := op.vec("mask", [3]float64{1, 1, 0}, false)
-				sc := op.num("scale", 0.005)
-				ts := op.num("timescale", 1)
-				sp := lerp(op.num("speedmin", 100), op.num("speedmax", 250), r(0)) * op.audio.at(p.sound)
-				ph := lerp(op.num("phasemin", 0), op.num("phasemax", 0), r(1))
-				t := p.time*ts*0.1 + ph
-				for i := range 3 {
-					n := noise3(pt.pos[0]*sc+float64(i)*31.7, pt.pos[1]*sc+float64(i)*17.3, t)
-					pt.vel[i] += mask[i] * (n*2 - 1) * sp * dt
-				}
-			case "controlpointattract":
-				cp := int(op.num("controlpoint", 0))
-				if cp < 0 || cp > 7 || d.mouseCP[cp] && p.mouse == nil {
-					continue // sigue al ratón: en un vídeo no hay ratón
-				}
-				o := op.vec("origin", [3]float64{}, false)
-				var target [3]float64
-				for i := range 3 {
-					target[i] = d.cpOffset[cp][i] + o[i]
-					if d.mouseCP[cp] {
-						target[i] += p.mouse[i]
-					}
-				}
-				var dv [3]float64
-				dist := 0.0
-				for i := range 3 {
-					dv[i] = target[i] - pt.pos[i]
-					dist += dv[i] * dv[i]
-				}
-				dist = math.Sqrt(dist)
-				if dist > 1e-6 && dist < op.num("threshold", 128) {
-					for i := range 3 {
-						pt.vel[i] += dv[i] / dist * op.num("scale", 1) * op.audio.at(p.sound) * dt
-					}
-				}
-			case "vortex":
-				dist := math.Hypot(pt.pos[0], pt.pos[1])
-				in, out := op.num("distanceinner", 0), op.num("distanceouter", 100)
-				t := 0.0
-				if out > in {
-					t = math.Max(0, math.Min(1, (dist-in)/(out-in)))
-				}
-				sp := lerp(op.num("speedinner", 100), op.num("speedouter", 0), t) * op.audio.at(p.sound)
-				if dist > 1e-6 {
-					x, y := pt.pos[0], pt.pos[1]
-					pt.pos[0] += -y / dist * sp * dt
-					pt.pos[1] += x / dist * sp * dt
-				}
-			}
+		for k, op := range p.def.ops {
+			p.operate(&pt, k, op, dt, frac)
 		}
-		if d.render == "ropetrail" { // apunta por dónde pasa: lo que dure la estela
-			keep := min(max(int(d.trailLen/dt)+1, 2), 240)
-			if len(pt.trail) >= keep {
-				pt.trail = append(pt.trail[:0:0], pt.trail[len(pt.trail)-keep+1:]...)
-			}
-			pt.trail = append(pt.trail, pt.pos)
+		if p.def.render == "ropetrail" {
+			pt.remember(p.def.trailLen, dt)
 		}
 		live = append(live, pt)
 	}
 	p.parts = live
+}
+
+// died lanza las ráfagas de los hijos que salen cuando muere una partícula.
+func (p *particleSim) died(pt particle) {
+	for _, c := range p.children {
+		if c.c.kind == "eventdeath" {
+			p.burst(c, pt.pos)
+		}
+	}
+}
+
+// remember apunta por dónde pasa la partícula: lo que dure la estela (de length segundos).
+func (pt *particle) remember(length, dt float64) {
+	keep := min(max(int(length/dt)+1, 2), 240)
+	if len(pt.trail) >= keep {
+		pt.trail = append(pt.trail[:0:0], pt.trail[len(pt.trail)-keep+1:]...)
+	}
+	pt.trail = append(pt.trail, pt.pos)
+}
+
+// random es el número al azar j (0…2) de la partícula para su operador k.
+func (pt *particle) random(k, j int) float64 { return pt.rnd[(k*3+j)%len(pt.rnd)] }
+
+// operate aplica a la partícula el operador k (op) en un paso de dt segundos; frac es la parte de su vida que lleva.
+func (p *particleSim) operate(pt *particle, k int, op paramSet, dt, frac float64) {
+	switch op.name {
+	case "movement":
+		accelerate(&pt.vel, &pt.pos, op.vec("gravity", [3]float64{}, false), op.num("drag", 0), dt)
+	case "angularmovement":
+		accelerate(&pt.angVel, &pt.rot, op.vec("force", [3]float64{}, true), op.num("drag", 0), dt)
+	case "alphafade":
+		pt.alpha *= fade(op, frac)
+	case "alphachange":
+		pt.alpha *= change(op, frac, 1)
+	case "sizechange":
+		pt.size *= change(op, frac, 1)
+	case "colorchange":
+		a := op.vec("startvalue", [3]float64{1, 1, 1}, false)
+		b := op.vec("endvalue", [3]float64{1, 1, 1}, false)
+		t := ramp(op, frac)
+		for i := range 3 {
+			pt.color[i] *= a[i] + (b[i]-a[i])*t
+		}
+	case "oscillatealpha":
+		pt.alpha *= oscillate(op, pt.age, pt.random(k, 0), pt.random(k, 1), 0, 1)
+	case "oscillatesize":
+		pt.size *= oscillate(op, pt.age, pt.random(k, 0), pt.random(k, 1), 0.8, 1.2)
+	case "oscillateposition":
+		oscillatePosition(pt, k, op, dt)
+	case "turbulence":
+		p.turbulence(pt, k, op, dt)
+	case "controlpointattract":
+		p.attract(pt, op, dt)
+	case "vortex":
+		p.vortex(pt, op, dt)
+	}
+}
+
+// accelerate suma una fuerza (con rozamiento drag) a una velocidad y mueve con ella (posición o giro).
+func accelerate(vel, pos *[3]float64, force [3]float64, drag, dt float64) {
+	for i := range 3 {
+		vel[i] += force[i] * dt
+		vel[i] *= math.Max(0, 1-drag*dt)
+		pos[i] += vel[i] * dt
+	}
+}
+
+// fade es la opacidad de «alphafade»: aparece al principio de la vida y se desvanece al final.
+func fade(op paramSet, frac float64) float64 {
+	k := 1.0
+	in, out := op.num("fadeintime", 0.5), op.num("fadeouttime", 0.5)
+	if in > 0 && frac < in {
+		k *= frac / in
+	}
+	if out < 1 && frac > out {
+		k *= math.Max(0, 1-(frac-out)/(1-out))
+	}
+	return k
+}
+
+// oscillatePosition mueve la partícula en vaivén («oscillateposition»): lo que cambia la onda en este paso.
+func oscillatePosition(pt *particle, k int, op paramSet, dt float64) {
+	mask := op.vec("mask", [3]float64{1, 1, 0}, false)
+	f := lerp(op.num("frequencymin", 0), op.num("frequencymax", math.Max(op.num("frequencymin", 0), 1)), pt.random(k, 0))
+	s := lerp(op.num("scalemin", 0), op.num("scalemax", math.Max(op.num("scalemin", 0), 10)), pt.random(k, 1))
+	ph := lerp(op.num("phasemin", 0), op.num("phasemax", 2*math.Pi), pt.random(k, 2))
+	dd := s * (math.Sin(f*pt.age+ph) - math.Sin(f*(pt.age-dt)+ph))
+	for i := range 3 {
+		pt.pos[i] += mask[i] * dd
+	}
+}
+
+// turbulence empuja la partícula con un ruido que cambia con el sitio y el tiempo («turbulence»).
+func (p *particleSim) turbulence(pt *particle, k int, op paramSet, dt float64) {
+	mask := op.vec("mask", [3]float64{1, 1, 0}, false)
+	sc := op.num("scale", 0.005)
+	ts := op.num("timescale", 1)
+	sp := lerp(op.num("speedmin", 100), op.num("speedmax", 250), pt.random(k, 0)) * op.audio.at(p.sound)
+	ph := lerp(op.num("phasemin", 0), op.num("phasemax", 0), pt.random(k, 1))
+	t := p.time*ts*0.1 + ph
+	for i := range 3 {
+		n := noise3(pt.pos[0]*sc+float64(i)*31.7, pt.pos[1]*sc+float64(i)*17.3, t)
+		pt.vel[i] += mask[i] * (n*2 - 1) * sp * dt
+	}
+}
+
+// attract lleva la partícula hacia un punto de control («controlpointattract»), si está a menos del umbral.
+func (p *particleSim) attract(pt *particle, op paramSet, dt float64) {
+	d := p.def
+	cp := int(op.num("controlpoint", 0))
+	if cp < 0 || cp > 7 || d.mouseCP[cp] && p.mouse == nil {
+		return // sigue al ratón: en un vídeo no hay ratón
+	}
+	o := op.vec("origin", [3]float64{}, false)
+	var dv [3]float64
+	dist := 0.0
+	for i := range 3 {
+		target := d.cpOffset[cp][i] + o[i]
+		if d.mouseCP[cp] {
+			target += p.mouse[i]
+		}
+		dv[i] = target - pt.pos[i]
+		dist += dv[i] * dv[i]
+	}
+	dist = math.Sqrt(dist)
+	if dist <= 1e-6 || dist >= op.num("threshold", 128) {
+		return
+	}
+	for i := range 3 {
+		pt.vel[i] += dv[i] / dist * op.num("scale", 1) * op.audio.at(p.sound) * dt
+	}
+}
+
+// vortex hace girar la partícula alrededor del centro («vortex»): más rápido dentro o fuera según el autor.
+func (p *particleSim) vortex(pt *particle, op paramSet, dt float64) {
+	dist := math.Hypot(pt.pos[0], pt.pos[1])
+	in, out := op.num("distanceinner", 0), op.num("distanceouter", 100)
+	t := 0.0
+	if out > in {
+		t = math.Max(0, math.Min(1, (dist-in)/(out-in)))
+	}
+	sp := lerp(op.num("speedinner", 100), op.num("speedouter", 0), t) * op.audio.at(p.sound)
+	if dist > 1e-6 {
+		x, y := pt.pos[0], pt.pos[1]
+		pt.pos[0] += -y / dist * sp * dt
+		pt.pos[1] += x / dist * sp * dt
+	}
 }
 
 func (p *particleSim) stepChildren(dt float64) {
@@ -798,27 +884,7 @@ func (p *particleSim) stepChildren(dt float64) {
 		case c.static != nil:
 			c.static.step(dt)
 		case c.follow != nil:
-			alive := map[uint64]bool{}
-			for _, pt := range p.parts {
-				alive[pt.id] = true
-				f, ok := c.follow[pt.id]
-				if !ok {
-					if len(c.follow) >= max(c.c.maxCount, 1) {
-						continue
-					}
-					f = newParticleSim(c.c.def, p.ov, p.rng.Uint64())
-					c.follow[pt.id] = f
-				}
-				f.stepAt(dt, [3]float64{pt.pos[0] + c.c.origin[0], pt.pos[1] + c.c.origin[1], pt.pos[2] + c.c.origin[2]}, true)
-			}
-			for id, f := range c.follow {
-				if !alive[id] { // el padre murió: deja de emitir y se acaba cuando mueren las suyas
-					f.stepAt(dt, [3]float64{}, false)
-					if len(f.parts) == 0 {
-						delete(c.follow, id)
-					}
-				}
-			}
+			p.stepFollowers(c, dt)
 		}
 		live := c.bursts[:0]
 		for _, b := range c.bursts {
@@ -831,31 +897,63 @@ func (p *particleSim) stepChildren(dt float64) {
 	}
 }
 
+// stepFollowers mueve los sistemas hijos que siguen cada uno a una partícula (eventfollow): uno nuevo por partícula
+// nueva (hasta su máximo); los de las que murieron dejan de emitir y se acaban cuando mueren las suyas.
+func (p *particleSim) stepFollowers(c *childSim, dt float64) {
+	alive := make(map[uint64]bool, len(p.parts))
+	for _, pt := range p.parts {
+		alive[pt.id] = true
+		f, ok := c.follow[pt.id]
+		if !ok && len(c.follow) >= max(c.c.maxCount, 1) {
+			continue
+		}
+		if !ok {
+			f = newParticleSim(c.c.def, p.ov, p.rng.Uint64())
+			c.follow[pt.id] = f
+		}
+		f.stepAt(dt, [3]float64{pt.pos[0] + c.c.origin[0], pt.pos[1] + c.c.origin[1], pt.pos[2] + c.c.origin[2]}, true)
+	}
+	for id, f := range c.follow {
+		if alive[id] {
+			continue
+		}
+		f.stepAt(dt, [3]float64{}, false)
+		if len(f.parts) == 0 {
+			delete(c.follow, id)
+		}
+	}
+}
+
 // stepAt es step con el emisor en at (hijos que siguen a una partícula); emit = false solo mueve las que hay.
 func (p *particleSim) stepAt(dt float64, at [3]float64, emit bool) {
 	p.time += dt
 	if emit {
 		count := int(math.Round(float64(p.def.maxCount) * p.ov.count))
 		for i, e := range p.def.emitters {
-			n := 0
-			if !p.fired[i] && e.instant > 0 {
-				p.fired[i] = true
-				n += int(e.instant)
-			}
-			p.acc[i] += e.rate * p.ov.rate * dt * e.audio.at(p.sound)
-			k := math.Floor(p.acc[i])
-			p.acc[i] -= k
-			n += int(k)
-			for range n {
-				if len(p.parts) >= count {
-					break
-				}
-				p.spawn(e, at)
-			}
+			p.emit(i, e, at, count, dt)
 		}
 	}
 	p.update(dt)
 	p.stepChildren(dt)
+}
+
+// emit hace salir las partículas que tocan al emisor i (e) en este paso, sin pasar de count en total.
+func (p *particleSim) emit(i int, e emitterDef, at [3]float64, count int, dt float64) {
+	n := 0
+	if !p.fired[i] && e.instant > 0 {
+		p.fired[i] = true
+		n += int(e.instant)
+	}
+	p.acc[i] += e.rate * p.ov.rate * dt * e.audio.at(p.sound)
+	k := math.Floor(p.acc[i])
+	p.acc[i] -= k
+	n += int(k)
+	for range n {
+		if len(p.parts) >= count {
+			break
+		}
+		p.spawn(e, at)
+	}
 }
 
 // each recorre este sistema y sus hijos (en orden de dibujo: primero el padre).
@@ -947,6 +1045,23 @@ func noise1(t float64) float64 { return noise3(t, 0.5, 0.5) }
 
 // ── En la escena ────────────────────────────────────────────────────────────
 
+// overrideScripts guarda los scripts de los cambios de una capa de partículas (p. ej. el ritmo de emisión que sigue a
+// la música): se vuelven a leer en cada fotograma.
+func (s *Scene) overrideScripts(obj *object, raw json.RawMessage) {
+	var m map[string]any
+	json.Unmarshal(raw, &m)
+	for _, k := range slices.Sorted(maps.Keys(m)) {
+		v, _ := m[k].(map[string]any)
+		src, _ := v["script"].(string)
+		if strings.TrimSpace(src) == "" {
+			continue
+		}
+		props, _ := json.Marshal(v["scriptproperties"])
+		s.scripts = append(s.scripts, &scriptDef{obj: obj, prop: "const", src: src, props: props, consts: m, key: k})
+		obj.overrideRaw = m
+	}
+}
+
 func (s *Scene) parseParticle(o map[string]json.RawMessage) (*object, error) {
 	obj := &object{visible: true, kind: "particle", alpha: constProp(1), color: constProp(1, 1, 1), brightness: constProp(1)}
 	var file string
@@ -968,20 +1083,8 @@ func (s *Scene) parseParticle(o map[string]json.RawMessage) (*object, error) {
 	}
 	obj.particles = def
 	obj.override = parseOverrides(o["instanceoverride"])
-	// scripts en los cambios de la capa (p. ej. el ritmo de emisión que sigue a la música): se vuelven a leer en cada
-	// fotograma
 	if strings.Contains(string(o["instanceoverride"]), `"script"`) {
-		var m map[string]any
-		json.Unmarshal(o["instanceoverride"], &m)
-		for _, k := range slices.Sorted(maps.Keys(m)) {
-			if v, ok := m[k].(map[string]any); ok {
-				if src, _ := v["script"].(string); strings.TrimSpace(src) != "" {
-					props, _ := json.Marshal(v["scriptproperties"])
-					s.scripts = append(s.scripts, &scriptDef{obj: obj, prop: "const", src: src, props: props, consts: m, key: k})
-					obj.overrideRaw = m
-				}
-			}
-		}
+		s.overrideScripts(obj, o["instanceoverride"])
 	}
 	h := fnv.New64a()
 	h.Write([]byte(file))
@@ -1269,138 +1372,139 @@ type particleDraw struct {
 
 // particleQuads añade los triángulos de las partículas de s (posición en el búfer, uv, color).
 func (r *renderer) particleQuads(s *particleSim, tex *texture, m affine) {
-	d := s.def
-	ratio := float64(tex.res[3] / tex.res[2])
-	nFrames := len(tex.frames)
-	if nFrames > 0 {
-		f := tex.frames[0]
-		if f.Width > 0 {
-			ratio = float64(f.Height / f.Width)
-		}
+	q := quadBuilder{r: r, m: m, d: s.def, tex: tex, ratio: float64(tex.res[3] / tex.res[2])}
+	if len(tex.frames) > 0 && tex.frames[0].Width > 0 {
+		q.ratio = float64(tex.frames[0].Height / tex.frames[0].Width)
 	}
-	uvOf := func(pt *particle) (u0, v0, du, dv float64) {
-		if nFrames == 0 {
-			return 0, 0, float64(tex.res[2] / tex.res[0]), float64(tex.res[3] / tex.res[1])
-		}
-		var k int
-		if d.randomFrame {
-			k = int(pt.frame * float64(nFrames))
-		} else {
-			x := pt.age / pt.life * d.seqMult
-			k = int((x - math.Floor(x)) * float64(nFrames))
-		}
-		f := tex.frames[max(0, min(k, nFrames-1))]
-		w, h := float64(tex.res[0]), float64(tex.res[1])
-		return float64(f.X) / w, float64(f.Y) / h, float64(f.Width) / w, float64(f.Height) / h
-	}
-	ob := d.overbright
-	var tan [4]float32 // los ejes de la partícula en la pantalla: derecha·(1,0), arriba·(1,0), derecha·(0,1), arriba·(0,1)
-	vertex := func(x, y, u, v float64, c [4]float32) {
-		cx, cy := m.apply(x, y)
-		r.verts = append(r.verts, float32(cx), float32(cy), float32(u), float32(v), c[0], c[1], c[2], c[3])
-		r.ptans = append(r.ptans, tan[0], tan[1], tan[2], tan[3])
-	}
-	colorOf := func(pt *particle) [4]float32 {
-		return [4]float32{float32(pt.color[0] * ob), float32(pt.color[1] * ob), float32(pt.color[2] * ob),
-			float32(math.Max(0, math.Min(1, pt.alpha)))}
-	}
-	if d.render == "ropetrail" {
-		// cada partícula, con la estela de por dónde pasó: fina y transparente en la cola, entera en la cabeza
+	switch s.def.render {
+	case "ropetrail":
 		for i := range s.parts {
-			pt := &s.parts[i]
-			c := colorOf(pt)
-			n := len(pt.trail)
-			if n < 2 || c[3] <= 0.002 || pt.size <= 0 {
-				continue
-			}
-			u0, v0, du, dv := uvOf(pt)
-			for j := 0; j+1 < n; j++ {
-				a, b := pt.trail[j], pt.trail[j+1]
-				dx, dy := b[0]-a[0], b[1]-a[1]
-				l := math.Hypot(dx, dy)
-				if l < 1e-6 {
-					continue
-				}
-				nx, ny := -dy/l, dx/l
-				tan = [4]float32{float32(dx / l), float32(nx), float32(dy / l), float32(ny)}
-				fa, fb := float64(j)/float64(n-1), float64(j+1)/float64(n-1)
-				ca, cb := c, c
-				ca[3], cb[3] = c[3]*float32(fa), c[3]*float32(fb)
-				ha, hb := pt.size/2*fa, pt.size/2*fb
-				p := [4][2]float64{{a[0] + nx*ha, a[1] + ny*ha}, {a[0] - nx*ha, a[1] - ny*ha},
-					{b[0] + nx*hb, b[1] + ny*hb}, {b[0] - nx*hb, b[1] - ny*hb}}
-				ua, ub := u0+du*fa, u0+du*fb
-				vertex(p[0][0], p[0][1], ua, v0, ca)
-				vertex(p[1][0], p[1][1], ua, v0+dv, ca)
-				vertex(p[2][0], p[2][1], ub, v0, cb)
-				vertex(p[2][0], p[2][1], ub, v0, cb)
-				vertex(p[1][0], p[1][1], ua, v0+dv, ca)
-				vertex(p[3][0], p[3][1], ub, v0+dv, cb)
-			}
+			q.ropeTrail(&s.parts[i])
 		}
-		return
-	}
-	if d.render == "rope" {
+	case "rope":
 		for i := 0; i+1 < len(s.parts); i++ {
 			a, b := &s.parts[i], &s.parts[i+1]
-			dx, dy := b.pos[0]-a.pos[0], b.pos[1]-a.pos[1]
-			l := math.Hypot(dx, dy)
-			if l < 1e-6 {
-				continue
-			}
-			nx, ny := -dy/l, dx/l
-			tan = [4]float32{float32(dx / l), float32(nx), float32(dy / l), float32(ny)}
-			ca, cb := colorOf(a), colorOf(b)
-			ha, hb := a.size/2, b.size/2
-			u0, v0, du, dv := uvOf(a)
-			p := [4][2]float64{{a.pos[0] + nx*ha, a.pos[1] + ny*ha}, {a.pos[0] - nx*ha, a.pos[1] - ny*ha},
-				{b.pos[0] + nx*hb, b.pos[1] + ny*hb}, {b.pos[0] - nx*hb, b.pos[1] - ny*hb}}
-			vertex(p[0][0], p[0][1], u0, v0, ca)
-			vertex(p[1][0], p[1][1], u0, v0+dv, ca)
-			vertex(p[2][0], p[2][1], u0+du, v0, cb)
-			vertex(p[2][0], p[2][1], u0+du, v0, cb)
-			vertex(p[1][0], p[1][1], u0, v0+dv, ca)
-			vertex(p[3][0], p[3][1], u0+du, v0+dv, cb)
+			u0, v0, du, dv := q.uv(a)
+			q.band(a.pos, b.pos, a.size/2, b.size/2, q.color(a), q.color(b), u0, u0+du, v0, dv)
 		}
+	default:
+		for i := range s.parts {
+			q.sprite(&s.parts[i])
+		}
+	}
+}
+
+// quadBuilder pone en r.verts (y r.ptans) los vértices de las partículas de un sistema.
+type quadBuilder struct {
+	r     *renderer
+	m     affine // del sistema a la pantalla
+	d     *particleDef
+	tex   *texture
+	ratio float64    // alto/ancho de un fotograma de la textura
+	tan   [4]float32 // los ejes de la partícula en la pantalla: derecha·(1,0), arriba·(1,0), derecha·(0,1), arriba·(0,1)
+}
+
+func (q *quadBuilder) vertex(x, y, u, v float64, c [4]float32) {
+	cx, cy := q.m.apply(x, y)
+	q.r.verts = append(q.r.verts, float32(cx), float32(cy), float32(u), float32(v), c[0], c[1], c[2], c[3])
+	q.r.ptans = append(q.r.ptans, q.tan[0], q.tan[1], q.tan[2], q.tan[3])
+}
+
+// uv es la parte de la textura de la partícula: la imagen entera o el fotograma que le toca de la hoja de sprites.
+func (q *quadBuilder) uv(pt *particle) (u0, v0, du, dv float64) {
+	tex, n := q.tex, len(q.tex.frames)
+	if n == 0 {
+		return 0, 0, float64(tex.res[2] / tex.res[0]), float64(tex.res[3] / tex.res[1])
+	}
+	var k int
+	if q.d.randomFrame {
+		k = int(pt.frame * float64(n))
+	} else {
+		x := pt.age / pt.life * q.d.seqMult
+		k = int((x - math.Floor(x)) * float64(n))
+	}
+	f := tex.frames[max(0, min(k, n-1))]
+	w, h := float64(tex.res[0]), float64(tex.res[1])
+	return float64(f.X) / w, float64(f.Y) / h, float64(f.Width) / w, float64(f.Height) / h
+}
+
+func (q *quadBuilder) color(pt *particle) [4]float32 {
+	ob := q.d.overbright
+	return [4]float32{float32(pt.color[0] * ob), float32(pt.color[1] * ob), float32(pt.color[2] * ob),
+		float32(math.Max(0, math.Min(1, pt.alpha)))}
+}
+
+// band es un tramo de cinta de a a b, de medio ancho ha a hb, color ca a cb y u de ua a ub.
+func (q *quadBuilder) band(a, b [3]float64, ha, hb float64, ca, cb [4]float32, ua, ub, v0, dv float64) {
+	dx, dy := b[0]-a[0], b[1]-a[1]
+	l := math.Hypot(dx, dy)
+	if l < 1e-6 {
 		return
 	}
-	for i := range s.parts {
-		pt := &s.parts[i]
-		c := colorOf(pt)
-		if c[3] <= 0.002 || pt.size <= 0 {
-			continue
-		}
-		var rx, ry, ux, uy float64
-		if d.render == "spritetrail" {
-			sp := math.Hypot(pt.vel[0], pt.vel[1])
-			dx, dy := 0.0, 1.0
-			if sp > 1e-6 {
-				dx, dy = pt.vel[0]/sp, pt.vel[1]/sp
-			}
-			k := math.Max(d.trail[2], math.Min(sp*d.trail[0], d.trail[1]))
-			rx, ry = dy, -dx
-			ux, uy = dx*k, dy*k
-		} else {
-			sin, cos := math.Sincos(pt.rot[2])
-			rx, ry, ux, uy = cos, -sin, sin, cos
-		}
-		ul := math.Max(math.Hypot(ux, uy), 1e-6) // (en las estelas, «arriba» va estirado)
-		tan = [4]float32{float32(rx), float32(ux / ul), float32(ry), float32(uy / ul)}
-		sz := pt.size
-		h := sz * ratio
-		u0, v0, du, dv := uvOf(pt)
-		corner := func(u, v float64) {
-			x := pt.pos[0] + sz*rx*(u-0.5) - h*ux*(v-0.5)
-			y := pt.pos[1] + sz*ry*(u-0.5) - h*uy*(v-0.5)
-			vertex(x, y, u0+u*du, v0+v*dv, c)
-		}
-		corner(0, 0)
-		corner(0, 1)
-		corner(1, 0)
-		corner(1, 0)
-		corner(0, 1)
-		corner(1, 1)
+	nx, ny := -dy/l, dx/l
+	q.tan = [4]float32{float32(dx / l), float32(nx), float32(dy / l), float32(ny)}
+	p := [4][2]float64{{a[0] + nx*ha, a[1] + ny*ha}, {a[0] - nx*ha, a[1] - ny*ha},
+		{b[0] + nx*hb, b[1] + ny*hb}, {b[0] - nx*hb, b[1] - ny*hb}}
+	q.vertex(p[0][0], p[0][1], ua, v0, ca)
+	q.vertex(p[1][0], p[1][1], ua, v0+dv, ca)
+	q.vertex(p[2][0], p[2][1], ub, v0, cb)
+	q.vertex(p[2][0], p[2][1], ub, v0, cb)
+	q.vertex(p[1][0], p[1][1], ua, v0+dv, ca)
+	q.vertex(p[3][0], p[3][1], ub, v0+dv, cb)
+}
+
+// ropeTrail es la partícula con la estela de por dónde pasó: fina y transparente en la cola, entera en la cabeza.
+func (q *quadBuilder) ropeTrail(pt *particle) {
+	c := q.color(pt)
+	n := len(pt.trail)
+	if n < 2 || c[3] <= 0.002 || pt.size <= 0 {
+		return
 	}
+	u0, v0, du, dv := q.uv(pt)
+	for j := 0; j+1 < n; j++ {
+		fa, fb := float64(j)/float64(n-1), float64(j+1)/float64(n-1)
+		ca, cb := c, c
+		ca[3], cb[3] = c[3]*float32(fa), c[3]*float32(fb)
+		q.band(pt.trail[j], pt.trail[j+1], pt.size/2*fa, pt.size/2*fb, ca, cb, u0+du*fa, u0+du*fb, v0, dv)
+	}
+}
+
+// sprite es la partícula como un rectángulo girado (o estirado por su velocidad, en las estelas «spritetrail»).
+func (q *quadBuilder) sprite(pt *particle) {
+	c := q.color(pt)
+	if c[3] <= 0.002 || pt.size <= 0 {
+		return
+	}
+	var rx, ry, ux, uy float64
+	if q.d.render == "spritetrail" {
+		sp := math.Hypot(pt.vel[0], pt.vel[1])
+		dx, dy := 0.0, 1.0
+		if sp > 1e-6 {
+			dx, dy = pt.vel[0]/sp, pt.vel[1]/sp
+		}
+		k := math.Max(q.d.trail[2], math.Min(sp*q.d.trail[0], q.d.trail[1]))
+		rx, ry = dy, -dx
+		ux, uy = dx*k, dy*k
+	} else {
+		sin, cos := math.Sincos(pt.rot[2])
+		rx, ry, ux, uy = cos, -sin, sin, cos
+	}
+	ul := math.Max(math.Hypot(ux, uy), 1e-6) // (en las estelas, «arriba» va estirado)
+	q.tan = [4]float32{float32(rx), float32(ux / ul), float32(ry), float32(uy / ul)}
+	sz := pt.size
+	h := sz * q.ratio
+	u0, v0, du, dv := q.uv(pt)
+	corner := func(u, v float64) {
+		x := pt.pos[0] + sz*rx*(u-0.5) - h*ux*(v-0.5)
+		y := pt.pos[1] + sz*ry*(u-0.5) - h*uy*(v-0.5)
+		q.vertex(x, y, u0+u*du, v0+v*dv, c)
+	}
+	corner(0, 0)
+	corner(0, 1)
+	corner(1, 0)
+	corner(1, 0)
+	corner(0, 1)
+	corner(1, 1)
 }
 
 func unsafePointer(v []float32) unsafe.Pointer { return unsafe.Pointer(&v[0]) }

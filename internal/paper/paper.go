@@ -42,7 +42,7 @@ func Awww(path string, targets []string) error {
 // Kill cierra el proceso guardado en esa clave, si sigue siendo ese programa, y la olvida.
 func Kill(st sys.State, key, program string) {
 	if pid, err := strconv.Atoi(st[key]); err == nil && sys.IsProgram(pid, program) {
-		sys.Term(pid)
+		sys.Stop(2*time.Second, pid)
 	}
 	delete(st, key)
 }
@@ -60,14 +60,15 @@ func StopVideo(monitor string, st sys.State) {
 // ese mpvpaper se quedaba para siempre, un vídeo encima de otro.
 func killStrays(monitor string) {
 	sock := "input-ipc-server=" + pause.PaperSocket(monitor)
+	var strays []int
 	for _, p := range sys.PidsOf("mpvpaper") {
-		for _, a := range sys.Cmdline(p) {
-			if slices.Contains(strings.Fields(a), sock) || a == "--"+sock {
-				sys.Term(p)
-				break
-			}
+		if slices.ContainsFunc(sys.Cmdline(p), func(a string) bool {
+			return slices.Contains(strings.Fields(a), sock) || a == "--"+sock
+		}) {
+			strays = append(strays, p)
 		}
 	}
+	sys.Stop(2*time.Second, strays...)
 }
 
 // StartVideo pone un vídeo (o una escena en vivo, ver internal/livefeed) en una pantalla, en esa capa («bottom»,
