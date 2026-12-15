@@ -58,6 +58,9 @@ MATUGEN_SHA256=a2e3b50e49ed6439999ba3c252ed04fabd98ee4e9d12e5e5dff2e66370569751
 PLUGIN_VIDEO=luisbocanegra.smart.video.wallpaper.reborn
 PLUGIN_VERSION=2.17.0
 PLUGIN_SHA256=25c13564016b495bc20949df0b798e7afd897945b7956a739a9c926b6f9cb9c0
+# AppImage (packaging/appimage): este script va dentro, con los programas en usr/bin, y lo lanza
+# «WLSelector.AppImage --integrar» (--appimage). Trae su propio Qt: del sistema solo hacen falta los programas externos.
+APPIMAGE_MODO=0
 
 # ── Opciones ────────────────────────────────────────────────────────────────
 ESCRITORIO=""
@@ -77,10 +80,15 @@ for a in "$@"; do
         --yes|-y|--si|--sí) SI=1 ;;
         --dry-run|--simular) SIMULAR=1 ;;
         --uninstall|--desinstalar) QUITAR=1 ;;
+        --appimage) APPIMAGE_MODO=1 ;;
         -h|--help|--ayuda) sed -n '4,18p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) echo "Opción desconocida: $a (prueba --help)" >&2; exit 1 ;;
     esac
 done
+if [ "$APPIMAGE_MODO" = 1 ]; then
+    { [ -n "${APPIMAGE:-}" ] && [ -x "$DIR/usr/bin/wlselector" ]; } || error "--appimage es para el AppImage: úsalo así:  WLSelector.AppImage --integrar"
+    PRECOMPILADO=1
+fi
 # Con --yes, los gestores de paquetes tampoco preguntan.
 SIN_PREGUNTAR_PACMAN=""
 SIN_PREGUNTAR_APT=""
@@ -183,6 +191,8 @@ elif command -v apt-get >/dev/null 2>&1 && command -v dpkg-query >/dev/null 2>&1
         debian:*) error "hace falta Debian 13 o posterior: tu Debian trae un Qt demasiado antiguo para WLSelector." ;;
         *) aviso "WLSelector está probado en Debian 13; en ${DISTRO%%:*} algunos paquetes pueden llamarse distinto." ;;
     esac
+elif [ "$APPIMAGE_MODO" = 1 ]; then
+    GESTOR=otro      # (Fedora, openSUSE…: se dice qué programas faltan, y se instalan a mano)
 else
     error "este script es para Void Linux (xbps), Arch/Artix (pacman) o Debian 13 (apt). En otro sistema instala a mano lo de docs/DETALLES.md."
 fi
@@ -194,6 +204,8 @@ elif command -v sudo >/dev/null 2>&1; then
     ROOT=sudo
 elif command -v doas >/dev/null 2>&1; then
     ROOT=doas
+elif [ "$GESTOR" = otro ]; then
+    ROOT=sudo        # (no se usa: con otros sistemas no se instalan paquetes)
 else
     [ "$GESTOR" != apt ] || error "no encontré sudo. Instálalo y date permiso (como root: su -c 'apt-get install sudo && adduser $(id -un) sudo'), cierra sesión y vuelve a entrar."
     error "no encontré sudo ni doas para instalar paquetes."
@@ -228,7 +240,7 @@ apuntar() { # añade al registro lo instalado desde que se llamó a empezar_regi
     rm -f "$ANTES"; ANTES=""
 }
 empezar_registro() {
-    [ "$SIMULAR" = 1 ] && return 0
+    { [ "$SIMULAR" = 1 ] || [ "$GESTOR" = otro ]; } && return 0
     ANTES=$(mktemp); instalados > "$ANTES"
     trap apuntar EXIT          # también si falla a medias
     trap 'exit 130' INT TERM
@@ -271,6 +283,11 @@ case "$ESCRITORIO" in
     niri) NOMBRE="niri"; PAQUETES="$COMUNES $NIRI" ;;
     wlroots) NOMBRE="wlroots (${XDG_CURRENT_DESKTOP:-Wayfire/sway/labwc…})"; PAQUETES="$COMUNES $WLR" ;;
 esac
+# El AppImage no necesita el Qt del sistema: donde el script no sabe instalar lo de ese escritorio, solo se comprueba.
+if [ "$APPIMAGE_MODO" = 1 ] && { { [ "$GESTOR" = pacman ] && [ "$ESCRITORIO" != wlroots ]; } \
+                                || { [ "$GESTOR" = apt ] && [ "$ESCRITORIO" != kde ]; }; }; then
+    GESTOR=otro
+fi
 if [ "$GESTOR" = pacman ]; then
     [ "$ESCRITORIO" = wlroots ] || error "en Arch/Artix, por ahora WLSelector solo se instala con compositores wlroots (Wayfire, sway, labwc…)."
     PAQUETES="$ARCH_COMUNES $ARCH_WLR"
@@ -287,8 +304,12 @@ if [ "$PRECOMPILADO" = 1 ]; then
     esac
     PAQUETES=$(for p in $PAQUETES; do case "$p" in git|go|golang-go|gcc|base-devel|build-essential|pkg-config|pkgconf) ;; *) echo "$p" ;; esac; done | tr '\n' ' ')
 fi
+# AppImage: trae Qt y sus módulos.
+if [ "$APPIMAGE_MODO" = 1 ]; then
+    PAQUETES=$(for p in $PAQUETES; do case "$p" in qt6-*|qml6-*|libqt6*|layer-shell-qt|kf6-*) ;; *) echo "$p" ;; esac; done | tr '\n' ' ')
+fi
 
-paso "Escritorio: $NOMBRE · paquetes con: $GESTOR · permisos con: $ROOT$( [ "$PRECOMPILADO" = 1 ] && echo ' · versión precompilada')$( [ "$SIMULAR" = 1 ] && echo ' · MODO SIMULACIÓN')"
+paso "Escritorio: $NOMBRE · paquetes con: $GESTOR · permisos con: $ROOT$( [ "$PRECOMPILADO" = 1 ] && { [ "$APPIMAGE_MODO" = 1 ] && echo ' · AppImage' || echo ' · versión precompilada'; })$( [ "$SIMULAR" = 1 ] && echo ' · MODO SIMULACIÓN')"
 
 empezar_registro
 
@@ -360,6 +381,27 @@ if [ "$GESTOR" = apt ]; then
     fi
 fi
 
+# ── 1. Dependencias (otros sistemas: solo con el AppImage) ───────────────────
+# No se instala nada: se dice qué programas faltan (los nombres de los paquetes cambian de un sistema a otro).
+if [ "$GESTOR" = otro ]; then
+    case "$ESCRITORIO" in
+        kde) PROGS="mpv kscreen-doctor" ;;
+        mate|x11) PROGS="mpv xwinwrap xprop xdotool xrandr wmctrl" ;;
+        niri) PROGS="mpvpaper awww" ;;
+        *) PROGS="mpvpaper swaybg wlr-randr lswt" ;;
+    esac
+    FALTAN=""
+    for p in ffmpeg yt-dlp xdg-open $PROGS; do command -v "$p" >/dev/null 2>&1 || FALTAN="$FALTAN $p"; done
+    if [ -z "$FALTAN" ]; then
+        paso "Todos los programas que necesita WLSelector ya están."
+    else
+        aviso "faltan estos programas:$FALTAN"
+        echo "      Instálalos con el gestor de paquetes de tu sistema (el README dice cómo se llaman en cada uno)."
+        echo "      Sin ellos, WLSelector pone imágenes igual, pero no vídeos ni escenas."
+        preguntar "¿Seguir sin ellos? (puedes instalarlos después)" || exit 1
+    fi
+fi
+
 # ── 1. Dependencias (Void) ──────────────────────────────────────────────────
 FALTAN=""
 [ "$GESTOR" = xbps ] && {
@@ -412,6 +454,7 @@ fi
 [ "$GESTOR" = pacman ] && COLORES="$ARCH_COLORES"
 [ "$ESCRITORIO" = kde ] && COLORES=matugen
 [ "$GESTOR" = apt ] && COLORES=""                 # (matugen, más abajo)
+[ "$GESTOR" = otro ] && COLORES=""
 FALTAN=""
 for p in $COLORES; do
     if [ "$GESTOR" = pacman ]; then pacman -Qq "$p"; else xbps-query "$p"; fi >/dev/null 2>&1 || FALTAN="$FALTAN $p"
@@ -452,6 +495,9 @@ if [ "$(uname -m)" = x86_64 ] && ! tiene_32bit \
                 aviso "lib32-gcc-libs está en el repositorio multilib, que no tienes activado. Actívalo en /etc/pacman.conf"
                 echo "      (quita el # de las líneas [multilib] e Include) e instálalo con: sudo pacman -Sy lib32-gcc-libs"
             fi ;;
+        otro)
+            aviso "instálalas con el gestor de paquetes de tu sistema: glibc y libgcc de 32 bits (en Fedora: glibc.i686 libgcc.i686;"
+            echo "      en openSUSE: glibc-32bit libgcc_s1-32bit)." ;;
     esac
 fi
 
@@ -484,7 +530,9 @@ fi
 [ "$SOLO_DEPS" = 1 ] && { paso "Listo (solo dependencias)."; exit 0; }
 
 # ── 2. Compilar ─────────────────────────────────────────────────────────────
-if [ "$PRECOMPILADO" = 1 ]; then
+if [ "$APPIMAGE_MODO" = 1 ]; then
+    PROGRAMAS="$DIR/usr/bin"
+elif [ "$PRECOMPILADO" = 1 ]; then
     PROGRAMAS="$DIR/bin"
     paso "Versión precompilada: no hace falta compilar."
 else
@@ -519,7 +567,11 @@ hacer go build -trimpath -ldflags "-s -w" -o build/wlselector-gui ./cmd/wlselect
 fi
 
 # ── 3. Instalar para tu usuario ─────────────────────────────────────────────
-preguntar "¿Instalar WLSelector en ~/.local/bin y añadirlo al menú?" || { paso "Compilado en $DIR (sin instalar)."; exit 0; }
+if [ "$APPIMAGE_MODO" = 1 ]; then
+    preguntar "¿Copiar WLSelector a ~/Applications y añadirlo al menú?" || { paso "No se ha integrado (puedes usar el AppImage igual)."; exit 0; }
+else
+    preguntar "¿Instalar WLSelector en ~/.local/bin y añadirlo al menú?" || { paso "Compilado en $DIR (sin instalar)."; exit 0; }
+fi
 
 BIN="$HOME/.local/bin"
 APPS="$HOME/.local/share/applications"
@@ -613,7 +665,45 @@ if [ -x "$BIN/nekowall" ] || [ -d "$CONF/nekowall" ] || [ -d "$DATOS/nekowall" ]
 fi
 
 hacer mkdir -p "$BIN" "$APPS"
-hacer install -m755 "$PROGRAMAS/wlselector" "$PROGRAMAS/wlselector-gui" "$BIN/"
+if [ "$APPIMAGE_MODO" = 1 ]; then
+    # El AppImage, en ~/Applications; en ~/.local/bin, dos lanzadores que lo abren (para la terminal, el menú y los atajos).
+    IMG="$HOME/Applications/WLSelector.AppImage"
+    for p in wlselector wlselector-gui; do
+        if [ -f "$BIN/$p" ] && ! grep -qs "^# WLSelector (AppImage)" "$BIN/$p"; then
+            preguntar "Ya tienes WLSelector instalado en $BIN (compilado, no el AppImage). ¿Cambiarlo por el AppImage?" \
+                || { paso "No se ha cambiado nada."; exit 0; }
+            break
+        fi
+    done
+    hacer mkdir -p "$(dirname "$IMG")"
+    if [ "$(readlink -f "$APPIMAGE")" != "$(readlink -f "$IMG" 2>/dev/null || true)" ]; then
+        # (con un archivo nuevo y mv: si hay otro WLSelector.AppImage abierto, sigue funcionando con el suyo)
+        hacer cp "$APPIMAGE" "$IMG.tmp"
+        hacer chmod 755 "$IMG.tmp"
+        hacer mv -f "$IMG.tmp" "$IMG"
+    fi
+    for p in wlselector:cli wlselector-gui:gui; do
+        if [ "$SIMULAR" = 1 ]; then
+            echo "   [simulado] escribir $BIN/${p%:*} (abre $IMG ${p#*:})"
+        else
+            # (en un archivo nuevo y con mv: si el programa de antes está en marcha, no se puede escribir encima)
+            printf '#!/bin/sh\n# WLSelector (AppImage): lo escribió «WLSelector.AppImage --integrar».\nexec %s %s "$@"\n' \
+                "'$IMG'" "${p#*:}" > "$BIN/${p%:*}.tmp"
+            chmod 755 "$BIN/${p%:*}.tmp"
+            mv -f "$BIN/${p%:*}.tmp" "$BIN/${p%:*}"
+        fi
+    done
+    [ "$SIMULAR" = 1 ] || { mkdir -p "$(dirname "$REGISTRO")" && echo "$IMG" > "$(dirname "$REGISTRO")/appimage"; }
+    # Su icono (si no tienes ya uno llamado «wlselector»).
+    ICONOS="${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor/scalable/apps"
+    if [ -z "$(find "${XDG_DATA_HOME:-$HOME/.local/share}/icons" "$HOME/.icons" \( -name wlselector.png -o -name wlselector.svg \) 2>/dev/null | head -n 1)" ]; then
+        hacer mkdir -p "$ICONOS"
+        hacer cp "$DIR/wlselector.svg" "$ICONOS/wlselector.svg"
+        [ "$SIMULAR" = 1 ] || echo "$ICONOS/wlselector.svg" > "$(dirname "$REGISTRO")/icono"
+    fi
+else
+    hacer install -m755 "$PROGRAMAS/wlselector" "$PROGRAMAS/wlselector-gui" "$BIN/"
+fi
 hacer install -m755 "$DIR/desinstalar.sh" "$BIN/wlselector-desinstalar"     # para quitarlo aunque ya no tengas el código
 # Dónde está el código: el desinstalador borra también lo compilado (build/, con el Go descargado).
 if [ "$SIMULAR" = 0 ] && [ "$PRECOMPILADO" = 0 ]; then mkdir -p "$(dirname "$REGISTRO")" && echo "$DIR" > "$(dirname "$REGISTRO")/codigo"; fi
@@ -806,6 +896,7 @@ paso "WLSelector $("$BIN/wlselector" --version 2>/dev/null | sed 's/^WLSelector 
 echo "   • Ábrelo desde el menú (WLSelector) o con:  $BIN/wlselector-gui"
 echo "   • $ATAJOS"
 echo "   • Primer paso: «Añadir → Carpeta…» con tus fondos."
+[ "$APPIMAGE_MODO" = 0 ] || echo "   • El AppImage quedó en $IMG. Para actualizar, abre el nuevo y pulsa «Integrar este»."
 case ":$PATH:" in
     *":$BIN:"*) ;;
     # (Debian, Ubuntu…: ~/.profile ya lo añade si la carpeta existe, y ahora existe)

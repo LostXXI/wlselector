@@ -433,7 +433,7 @@ func shortcut(cmd string, o options, register func(cli, gui string) (string, err
 	if !ok {
 		return fmt.Errorf("uso: wlselector %s --gui /ruta/a/wlselector-gui", cmd)
 	}
-	cli, err := os.Executable()
+	cli, err := sys.Self()
 	if err != nil {
 		return err
 	}
@@ -564,7 +564,7 @@ func applied(verb string, o options, w *backend.Wallpaper, err error) error {
 		return err
 	}
 	if colors.Load().On { // aparte: tarda cerca de un segundo
-		if exe, err := os.Executable(); err == nil {
+		if exe, err := sys.Self(); err == nil {
 			sys.Detach(exec.Command(exe, colors.Updater))
 		}
 	}

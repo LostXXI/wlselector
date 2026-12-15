@@ -602,6 +602,48 @@ ApplicationWindow {
                 }
             }
 
+            // AppImage sin integrar: ofrecer integrarlo (o cambiar el integrado por este).
+            Rectangle {
+                id: appImageBanner
+                visible: Bridge.appImageOffer !== ""
+                Layout.fillWidth: true
+                Layout.margins: win.narrow ? 10 : 16
+                Layout.bottomMargin: 0
+                implicitHeight: appImageRow.implicitHeight + 16
+                radius: 2
+                color: Qt.rgba(win.accent.r, win.accent.g, win.accent.b, 0.10)
+                border.color: Qt.rgba(win.accent.r, win.accent.g, win.accent.b, 0.5)
+                RowLayout {
+                    id: appImageRow
+                    anchors { fill: parent; margins: 8; leftMargin: 12 }
+                    spacing: 10
+                    Texto { text: "◆"; size: 1.1; color: win.accent; Layout.fillWidth: false }
+                    Texto {
+                        text: Bridge.appImageOffer === "actualizar"
+                              ? "<b>Este AppImage no es el integrado.</b> El del menú de aplicaciones es otro (quizá de una versión "
+                                + "anterior). ¿Integrar este en su lugar?"
+                              : "<b>¿Integrar WLSelector en el sistema?</b> Lo copia a ~/Applications y lo añade al menú de "
+                                + "aplicaciones, con el atajo Meta+Alt+W y lo que necesite tu escritorio. Se abre una terminal."
+                    }
+                    Button {
+                        text: Bridge.appImageOffer === "actualizar" ? "Integrar este" : "Integrar"
+                        highlighted: true
+                        onClicked: Bridge.integrateAppImage()
+                    }
+                    Button {
+                        text: "No volver a preguntar"
+                        flat: true
+                        onClicked: Bridge.dismissAppImage(true)
+                    }
+                    ToolButton {
+                        text: "✕"
+                        onClicked: Bridge.dismissAppImage(false)
+                        ToolTip.visible: hovered
+                        ToolTip.text: "Ahora no"
+                    }
+                }
+            }
+
             // Versión portable: modo prueba y otros programas de fondos (no se desactivan: se avisa).
             Rectangle {
                 id: trialBanner

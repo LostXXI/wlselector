@@ -203,6 +203,32 @@ func Start(dir, program string, args ...string) bool {
 	return err == nil
 }
 
+// Terminal es la terminal que hay que usar: la de $TERMINAL, `preferred` (la del escritorio, si se sabe) o la primera
+// instalada; "" si no hay ninguna.
+func Terminal(preferred string) string {
+	for _, t := range []string{os.Getenv("TERMINAL"), preferred, "qterminal", "foot", "alacritty", "kitty", "xfce4-terminal",
+		"konsole", "lxterminal", "mate-terminal", "gnome-terminal", "xterm"} {
+		if t != "" && sys.Has(t) {
+			return t
+		}
+	}
+	return ""
+}
+
+// InTerminal es la orden que abre args en la terminal t (cada una lo pide a su manera).
+func InTerminal(t string, args ...string) []string {
+	pre := []string{t, "-e"}
+	switch filepath.Base(t) {
+	case "foot", "kitty":
+		pre = []string{t}
+	case "gnome-terminal":
+		pre = []string{t, "--"}
+	case "mate-terminal": // su -e quiere la orden entera en un solo argumento; -x, separada
+		pre = []string{t, "-x"}
+	}
+	return append(pre, args...)
+}
+
 // FileManager es un gestor de archivos instalado.
 type FileManager struct {
 	ID, Name, Icon string // ID: el nombre de su .desktop («org.kde.dolphin.desktop»)

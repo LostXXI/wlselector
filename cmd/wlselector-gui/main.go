@@ -149,6 +149,7 @@ func openMain(b *bridge) bool {
 	b.connectDesktop()
 	b.connectTrial()
 	b.connectScenes()
+	b.connectAppImage()
 	b.Expose("Bridge")
 	qml.On("frame", timing)
 	if !connectWorkshop() || !connectSteamShop() || qml.Open("Main.qml") == nil {
@@ -156,6 +157,7 @@ func openMain(b *bridge) bool {
 	}
 	b.watch()
 	b.loadVideoSettings()
+	b.loadAppImage()
 	b.syncFolders()
 	return true
 }

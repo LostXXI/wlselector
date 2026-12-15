@@ -130,7 +130,7 @@ func thumbnailerHandles(file, mime string) bool {
 // ensureThumbnailer deja el miniaturizador apuntando a este programa (si se movió la carpeta portable, se actualiza). Si
 // ya hay otro para los AppImage, no se pone (y se quita el de WLSelector, para que no compitan).
 func ensureThumbnailer() {
-	exe, err := os.Executable()
+	exe, err := sys.Self()
 	if err != nil {
 		return
 	}

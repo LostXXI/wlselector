@@ -304,7 +304,7 @@ func sceneCLI() string {
 	if SceneSettings.CLI != "" {
 		return SceneSettings.CLI
 	}
-	cli, _ := os.Executable()
+	cli, _ := sys.Self()
 	return cli
 }
 

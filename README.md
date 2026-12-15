@@ -24,6 +24,28 @@ Reddit…) y lo descarga en la calidad que elijas.
 > biblioteca, tus favoritos, SteamCMD y tu sesión de Steam pasan al nombre nuevo, y tu fondo sigue puesto (ver
 > [Actualizar desde NekoWall](#actualizar-desde-nekowall)).
 
+## La forma más fácil: AppImage
+
+Un solo archivo que funciona en casi cualquier distribución (Void, Arch, Debian 13, Ubuntu 24.04+, Fedora, openSUSE…),
+sin compilar nada:
+
+1. Descarga `WLSelector-<versión>-x86_64.AppImage` de [Releases](https://github.com/LostXXI/wlselector/releases).
+2. Ábrelo:
+
+   ```bash
+   chmod +x WLSelector-*.AppImage
+   ./WLSelector-*.AppImage
+   ```
+
+3. La ventana pregunta **«¿Integrar WLSelector en el sistema?»** → **Integrar**: lo añade al menú de aplicaciones, con
+   el atajo **Meta+Alt+W**, y te ofrece lo que necesite tu escritorio para los vídeos.
+
+Después, ábrelo desde el menú, con **Meta+Alt+W** o, en niri y los gestores de ventanas sin menú, desde tu lanzador
+(fuzzel, rofi…) o con `wlselector-gui`. Cómo se abre en cada escritorio, qué hace falta en cada distribución, cómo
+actualizarlo y desinstalarlo: **[WLSelector en AppImage](docs/APPIMAGE.md)**.
+
+Si prefieres instalarlo compilando el código (o lo vas a modificar), sigue estos pasos:
+
 ## Instalación paso a paso
 
 ### Paso 1 · Comprueba tu escritorio

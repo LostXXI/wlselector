@@ -1,0 +1,31 @@
+#!/bin/sh
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+# Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
+# Arranque del AppImage. Sin opciones abre la ventana; también:
+#   WLSelector.AppImage --integrar [--yes]   lo integra en el escritorio (menú, atajo, inicio de sesión…)
+#   WLSelector.AppImage --desinstalar        deshace la integración
+#   WLSelector.AppImage cli <órdenes>        la línea de órdenes (wlselector status, wlselector apply…)
+#   WLSelector.AppImage gui <opciones>       la ventana con opciones (--hud, --page=N…)
+# Las bibliotecas propias se encuentran por RPATH (no por LD_LIBRARY_PATH): así los programas del sistema que abre
+# WLSelector (mpv, ffmpeg, herramientas de KDE…) no las heredan.
+HERE=$(dirname "$(readlink -f "$0")")
+# La ventana usa el Qt que trae el AppImage: que no cargue módulos ni plugins del Qt del sistema (otra versión), si la
+# sesión los apunta con estas variables.
+ventana() { exec env -u QML_IMPORT_PATH -u QML2_IMPORT_PATH -u QT_PLUGIN_PATH "$HERE/usr/bin/wlselector-gui" "$@"; }
+case "${1:-}" in
+    --integrar|--integrate)
+        shift
+        # (--ventana: lo abrió el botón «Integrar» en una terminal, que se cerraría sin dejar leer cómo fue)
+        if [ "${1:-}" = --ventana ]; then
+            shift
+            sh "$HERE/install.sh" --appimage "$@" && s=0 || s=$?
+            printf '\nPulsa Intro para cerrar esta ventana… '
+            read -r _ || true
+            exit "$s"
+        fi
+        exec sh "$HERE/install.sh" --appimage "$@" ;;
+    --desinstalar|--uninstall) shift; exec sh "$HERE/desinstalar.sh" "$@" ;;
+    cli) shift; exec "$HERE/usr/bin/wlselector" "$@" ;;
+    gui) shift; ventana "$@" ;;
+esac
+ventana "$@"

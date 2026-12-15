@@ -26,11 +26,11 @@ GridLayout {
     // Escritorios cuyos iconos quedan debajo del vídeo
     readonly property bool iconsCovered: Bridge.backend === "mate" || Bridge.backend === "xfce" || Bridge.backend === "lxqt"
 
-    // Una sección: solo se ve la elegida. short: el nombre en la lista (si el título es largo).
+    // Una sección: solo se ve la elegida. corto: el nombre en la lista (si el título es largo).
     component Seccion: ColumnLayout {
         id: seccion
         property string title
-        property string short: ""
+        property string corto: ""
         property int order
         property bool available: true
         visible: available && page.current === seccion
@@ -77,7 +77,7 @@ GridLayout {
             FilterChip {
                 id: sectionChip
                 required property var modelData
-                text: sectionChip.modelData.short || sectionChip.modelData.title
+                text: sectionChip.modelData.corto || sectionChip.modelData.title
                 checked: page.current === sectionChip.modelData
                 onClicked: page.chosen = sectionChip.modelData.title
             }
@@ -106,7 +106,7 @@ GridLayout {
                     id: sectionItem
                     required property var modelData
                     Layout.fillWidth: true
-                    text: sectionItem.modelData.short || sectionItem.modelData.title
+                    text: sectionItem.modelData.corto || sectionItem.modelData.title
                     highlighted: page.current === sectionItem.modelData
                     onClicked: page.chosen = sectionItem.modelData.title
                 }
@@ -148,7 +148,7 @@ GridLayout {
                 }
 
                 Seccion {
-                    title: "Steam y Wallpaper Engine"; short: "Steam"; order: 0
+                    title: "Steam y Wallpaper Engine"; corto: "Steam"; order: 0
                     Hint {
                         text: "Para los fondos del Workshop de Wallpaper Engine. Hace falta una cuenta de Steam que tenga Wallpaper Engine, "
                               + "pero no hay que abrirlo: WLSelector usa SteamCMD, el descargador oficial de Valve."
@@ -203,7 +203,7 @@ GridLayout {
                 }
 
                 Seccion {
-                    title: "Versión portable"; short: "Portable"; order: 1; available: Bridge.portable
+                    title: "Versión portable"; corto: "Portable"; order: 1; available: Bridge.portable
                     Hint {
                         visible: Bridge.portable
                         text: "Estás usando WLSelector desde su carpeta (por ejemplo, un pendrive): la biblioteca, los ajustes y las descargas se guardan allí."
@@ -239,7 +239,7 @@ GridLayout {
                 }
 
                 Seccion {
-                    title: "Selector rápido (HUD)"; short: "Selector rápido"; order: 2
+                    title: "Selector rápido (HUD)"; corto: "Selector rápido"; order: 2
                     Hint { text: "Carrusel a pantalla completa para cambiar de fondo al instante. ←/→ para moverte, Enter para aplicar, Esc para cerrar." }
                     Line {
                         InLine { text: "Atajo de teclado:"; beside: openNow }
@@ -286,7 +286,7 @@ GridLayout {
                 }
 
                 Seccion {
-                    title: "Vídeo: pausa, ahorro y sonido"; short: "Vídeo"; order: 3; available: page.videoDesktop
+                    title: "Vídeo: pausa, ahorro y sonido"; corto: "Vídeo"; order: 3; available: page.videoDesktop
                     Hint {
                         visible: !page.videoDesktop && Bridge.backend !== "" && Bridge.backend !== "niri"
                         text: "Los fondos de vídeo todavía no están disponibles en este escritorio (" + Bridge.backend + "): por ahora WLSelector aplica imágenes."
@@ -442,7 +442,7 @@ GridLayout {
                 }
 
                 Seccion {
-                    title: "Tu equipo y los vídeos"; short: "Tu equipo"; order: 4
+                    title: "Tu equipo y los vídeos"; corto: "Tu equipo"; order: 4
                     Hint {
                         text: "WLSelector le pregunta a cada gráfica qué formatos de vídeo decodifica ella misma (sin cargar al procesador). "
                               + "Al convertir un vídeo solo te ofrece esos formatos, con el más conveniente marcado."
@@ -508,7 +508,7 @@ GridLayout {
                 }
 
                 Seccion {
-                    title: "Escenas de Wallpaper Engine"; short: "Escenas"; order: 5
+                    title: "Escenas de Wallpaper Engine"; corto: "Escenas"; order: 5
                     Hint {
                         text: Bridge.sceneSettings.desktopLive
                               ? "En vivo, la escena se dibuja en cada momento: el reloj da la hora real y lo que reacciona al ratón o a la "
@@ -608,7 +608,7 @@ GridLayout {
                 }
 
                 Seccion {
-                    title: "Iconos del escritorio"; short: "Iconos"; order: 6; available: page.ownIcons
+                    title: "Iconos del escritorio"; corto: "Iconos"; order: 6; available: page.ownIcons
                     Casilla {
                         visible: page.ownIcons
                         text: "Usar los iconos del escritorio de WLSelector (se ven encima del fondo animado)"
@@ -645,7 +645,7 @@ GridLayout {
                 }
 
                 Seccion {
-                    title: "Colores del sistema"; short: "Colores"; order: 7
+                    title: "Colores del sistema"; corto: "Colores"; order: 7
                     Casilla {
                         id: colorsBox
                         text: "Colores del sistema según el fondo"
@@ -850,7 +850,7 @@ GridLayout {
                 }
 
                 Seccion {
-                    title: "Pendiente (aún no implementado)"; short: "Pendiente"; order: 12
+                    title: "Pendiente (aún no implementado)"; corto: "Pendiente"; order: 12
                     Hint {
                         text: "• Rotación automática de fondos\n"
                               + "• Quedarse en la bandeja del sistema para abrir el HUD más rápido"

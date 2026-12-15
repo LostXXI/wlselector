@@ -151,7 +151,7 @@ func SpawnWatcher(sub string) {
 	if sys.OtherRunning(sub) {
 		return
 	}
-	if exe, err := os.Executable(); err == nil {
+	if exe, err := sys.Self(); err == nil {
 		sys.Detach(exec.Command(exe, sub))
 	}
 }

@@ -39,6 +39,10 @@ Conexion {
         call("setVideoSettings", mode, battery, level, sound === undefined ? videoSound : sound,
              volume === undefined ? videoVolume : volume)
     }
+    // ── AppImage: integrarlo en el sistema (menú, atajo…) ──
+    property string appImageOffer: ""     // "" | "integrar" | "actualizar"
+    function integrateAppImage() { call("integrateAppImage") }
+    function dismissAppImage(forever) { call("dismissAppImage", forever) }
     // ── Versión portable: modo prueba (los fondos son solo para esta sesión) ──
     property bool portable: false
     property bool trialMode: false        // los fondos que se pongan son de prueba

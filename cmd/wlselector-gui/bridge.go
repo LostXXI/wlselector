@@ -66,7 +66,7 @@ func (r result) json() jsonv.V { v, _ := jsonv.Parse([]byte(r.out)); return v }
 
 func newBridge() *bridge {
 	b := &bridge{cli: findCLI(), currentByScreen: map[string]string{}}
-	b.exe, _ = os.Executable()
+	b.exe, _ = sys.Self()
 	return b
 }
 
