@@ -66,7 +66,8 @@ USO:
   wlselector wlr-shortcut --gui RUTA    Wayfire, sway, labwc: atajo Meta+Alt+W y arranque (en los demás, solo el arranque)
   wlselector x11-shortcut --gui RUTA    XFCE, LXQt, i3, Openbox, IceWM, JWM, bspwm, Fluxbox: atajo Meta+Alt+W y arranque
                                        (con --remove los quita, también los de sway y labwc)
-  wlselector niri-shortcut --gui RUTA   niri: atajo Meta+Alt+W y arranque de WLSelector (wlselector.kdl)
+  wlselector niri-shortcut --gui RUTA [--key Mod+Shift+S]
+                                       niri: atajo del selector (Meta+Alt+W u otro con --key) y arranque de WLSelector
   wlselector link-info <enlace>        Título, vista previa y formatos de un enlace (JSON; usa yt-dlp). También enlaces
                                        del Workshop de Steam (formato «steam»)
   wlselector link-preview <enlace>     Vista previa corta en H.264 (para vídeos AV1/H.265)

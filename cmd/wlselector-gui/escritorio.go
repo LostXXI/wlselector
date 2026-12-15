@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/LostXXI/wlselector/internal/niri"
 	"github.com/LostXXI/wlselector/internal/qml"
 	"github.com/LostXXI/wlselector/internal/sys"
 )
@@ -26,7 +27,22 @@ func (b *bridge) connectDesktop() {
 	b.Do("registerShortcut", func(a qml.Args) {
 		b.run(b.report("No se pudo registrar el atajo"), a.Str(0), "--gui", b.exe)
 	})
+	b.Do("changeNiriShortcut", func(a qml.Args) { b.changeNiriShortcut(a.Str(0)) })
 	b.Do("openHud", func(qml.Args) { sys.Detach(exec.Command(b.exe, "--hud")) })
+}
+
+// changeNiriShortcut pone otra combinación para el selector rápido en niri. El diálogo sigue abierto hasta saber si
+// niri la aceptó (niriShortcutChanged): si no, dice por qué y se puede probar otra.
+func (b *bridge) changeNiriShortcut(key string) {
+	b.run(func(r result) {
+		b.Set(map[string]any{"shortcut": niri.Human(niri.Shortcut())})
+		if r.err != nil {
+			b.Emit("niriShortcutChanged", false, r.err.Error())
+			return
+		}
+		b.notice("%s", strings.TrimSpace(r.out))
+		b.Emit("niriShortcutChanged", true, "")
+	}, "niri-shortcut", "--gui", b.exe, "--key", key)
 }
 
 // report muestra lo que dijo la CLI, o el error con ese texto delante.

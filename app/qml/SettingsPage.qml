@@ -259,7 +259,127 @@ GridLayout {
                             icon.name: "configure-shortcuts"
                             onClicked: Bridge.openShortcutSettings()
                         }
+                        Button {
+                            // niri no tiene ventana de atajos: la combinación se elige aquí y va a su configuración.
+                            visible: Bridge.backend === "niri"
+                            text: "Cambiar atajo…"
+                            icon.name: "configure-shortcuts"
+                            onClicked: niriKeyDialog.begin()
+                        }
                         Button { id: openNow; text: "Abrir ahora"; icon.name: "view-preview"; onClicked: Bridge.openHud() }
+                    }
+                    Dialogo {
+                        id: niriKeyDialog
+                        wanted: 480
+                        title: "Cambiar el atajo del selector rápido"
+                        property string key: ""         // con la sintaxis de niri (Mod+Shift+S)
+                        property string shown: ""       // como se ve (Meta+Shift+S)
+                        property string problem: ""
+                        property bool busy: false
+                        // Teclas con su nombre de XKB, que es el que entiende niri. Los signos, solo sin Mayús: con ella Qt
+                        // da otro signo, que depende de la distribución del teclado.
+                        readonly property var names: ({
+                            [Qt.Key_Space]: "space", [Qt.Key_Return]: "Return", [Qt.Key_Enter]: "KP_Enter", [Qt.Key_Tab]: "Tab",
+                            [Qt.Key_Backtab]: "Tab", [Qt.Key_Backspace]: "BackSpace", [Qt.Key_Delete]: "Delete", [Qt.Key_Insert]: "Insert",
+                            [Qt.Key_Home]: "Home", [Qt.Key_End]: "End", [Qt.Key_PageUp]: "Page_Up", [Qt.Key_PageDown]: "Page_Down",
+                            [Qt.Key_Left]: "Left", [Qt.Key_Right]: "Right", [Qt.Key_Up]: "Up", [Qt.Key_Down]: "Down", [Qt.Key_Print]: "Print",
+                            [Qt.Key_Comma]: "comma", [Qt.Key_Period]: "period", [Qt.Key_Slash]: "slash", [Qt.Key_Semicolon]: "semicolon",
+                            [Qt.Key_Apostrophe]: "apostrophe", [Qt.Key_BracketLeft]: "bracketleft", [Qt.Key_BracketRight]: "bracketright",
+                            [Qt.Key_Backslash]: "backslash", [Qt.Key_Minus]: "minus", [Qt.Key_Equal]: "equal", [Qt.Key_QuoteLeft]: "grave"
+                        })
+                        readonly property var modifierKeys: [Qt.Key_Meta, Qt.Key_Super_L, Qt.Key_Super_R, Qt.Key_Control, Qt.Key_Alt,
+                                                             Qt.Key_AltGr, Qt.Key_Shift, Qt.Key_CapsLock, Qt.Key_NumLock]
+
+                        function begin() { key = ""; shown = ""; problem = ""; busy = false; open() }
+                        function human(k) {
+                            return k.split("+").map(p => p === "Mod" ? "Meta" : p.length === 1 ? p.toUpperCase() : p).join("+")
+                        }
+                        function capture(event) {
+                            const mods = []
+                            if (event.modifiers & Qt.MetaModifier) mods.push("Mod")
+                            if (event.modifiers & Qt.ControlModifier) mods.push("Ctrl")
+                            if (event.modifiers & Qt.AltModifier) mods.push("Alt")
+                            if (event.modifiers & Qt.ShiftModifier) mods.push("Shift")
+                            const k = event.key
+                            if (modifierKeys.includes(k)) {     // solo modificadores, de momento: se ven mientras se pulsan
+                                if (!key) shown = mods.length ? human(mods.join("+")) + "+…" : ""
+                                return
+                            }
+                            let t = ""
+                            if (k >= Qt.Key_A && k <= Qt.Key_Z) t = String.fromCharCode(k)
+                            else if (k >= Qt.Key_F1 && k <= Qt.Key_F35) t = "F" + (k - Qt.Key_F1 + 1)
+                            else if (event.nativeScanCode >= 10 && event.nativeScanCode <= 19)
+                                t = String((event.nativeScanCode - 9) % 10)    // la fila de números, también con Mayús
+                            else if (names[k] && !(mods.includes("Shift") && k >= Qt.Key_Comma && k <= Qt.Key_QuoteLeft)) t = names[k]
+                            if (!t) {
+                                key = ""; shown = ""
+                                problem = "Esa tecla no se puede usar. Prueba con una letra, un número o una tecla F."
+                                return
+                            }
+                            const full = mods.concat([t]).join("+")
+                            if (!/^(F\d+|Print)$/.test(t) && !mods.some(m => m === "Mod" || m === "Ctrl" || m === "Alt")) {
+                                key = ""; shown = human(full)
+                                problem = "Tiene que llevar Meta, Ctrl o Alt: si no, esa tecla dejaría de escribir."
+                                return
+                            }
+                            key = full; shown = human(full); problem = ""
+                        }
+
+                        Texto {
+                            text: "Pulsa la combinación nueva, por ejemplo Meta+Shift+S. Tiene que llevar Meta, Ctrl o Alt "
+                                  + "(las teclas F e Imprimir pantalla valen solas). Ahora: " + Bridge.shortcut + "."
+                        }
+                        Rectangle {
+                            id: catcher
+                            Layout.fillWidth: true
+                            implicitHeight: catchText.implicitHeight + 28
+                            radius: 2
+                            focus: true
+                            activeFocusOnTab: false
+                            color: Qt.rgba(palette.text.r, palette.text.g, palette.text.b, 0.06)
+                            border.color: activeFocus ? win.accent : Qt.rgba(palette.text.r, palette.text.g, palette.text.b, 0.25)
+                            Label {
+                                id: catchText
+                                anchors.centerIn: parent
+                                text: niriKeyDialog.shown || "Pulsa las teclas…"
+                                opacity: niriKeyDialog.shown ? 1 : 0.6
+                                font.weight: Font.DemiBold
+                                font.pixelSize: win.em * 1.3
+                            }
+                            MouseArea { anchors.fill: parent; onClicked: catcher.forceActiveFocus() }
+                            Keys.onPressed: (event) => {
+                                if (event.key === Qt.Key_Escape && event.modifiers === Qt.NoModifier) return   // cierra el diálogo
+                                event.accepted = true
+                                if (!niriKeyDialog.busy) niriKeyDialog.capture(event)
+                            }
+                        }
+                        Texto {
+                            visible: niriKeyDialog.problem !== ""
+                            text: niriKeyDialog.problem
+                            color: "#e0575e"
+                        }
+                        Hint {
+                            text: "Si niri ya usa esa combinación, no llega a esta ventana: niri hace lo suyo. Elige otra."
+                        }
+                        onOpened: catcher.forceActiveFocus()
+                        footer: DialogButtonBox {
+                            Button { text: "Cancelar"; DialogButtonBox.buttonRole: DialogButtonBox.RejectRole }
+                            Button {
+                                // No cierra al pulsarlo: espera a saber si niri aceptó la combinación.
+                                text: niriKeyDialog.busy ? "Guardando…" : "Guardar"
+                                enabled: niriKeyDialog.key !== "" && !niriKeyDialog.busy
+                                DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
+                                onClicked: { niriKeyDialog.busy = true; niriKeyDialog.problem = ""; Bridge.changeNiriShortcut(niriKeyDialog.key) }
+                            }
+                        }
+                        Connections {
+                            target: Bridge
+                            function onNiriShortcutChanged(ok, message) {
+                                niriKeyDialog.busy = false
+                                if (ok) niriKeyDialog.close()
+                                else { niriKeyDialog.problem = message; catcher.forceActiveFocus() }
+                            }
+                        }
                     }
                     Line {
                         visible: page.iconsCovered

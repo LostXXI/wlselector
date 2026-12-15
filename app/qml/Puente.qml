@@ -14,7 +14,7 @@ Conexion {
     property int screenHeight: 1080
     property int fitW: 1920               // la pantalla más grande: a ella se ajustan las imágenes
     property int fitH: 1080
-    readonly property string shortcut: "Meta+Alt+W"
+    property string shortcut: "Meta+Alt+W"   // en niri, el elegido con «Cambiar atajo…»
     function fitWidth() { return fitW }
     function fitHeight() { return fitH }
     function fitSizeText() { return fitW + "×" + fitH }
@@ -60,6 +60,8 @@ Conexion {
     function openShortcutSettings() { call("openShortcutSettings") }
     function registerMateShortcut() { call("registerMateShortcut") }
     function registerNiriShortcut() { call("registerShortcut", "niri-shortcut") }
+    function changeNiriShortcut(key) { call("changeNiriShortcut", key) }   // key con la sintaxis de niri: Mod+Shift+S
+    signal niriShortcutChanged(bool ok, string message)
     function registerX11Shortcut() { call("registerShortcut", "x11-shortcut") }
     function registerWlrShortcut() { call("registerShortcut", "wlr-shortcut") }
 

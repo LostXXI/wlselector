@@ -234,6 +234,15 @@ Eso crea `~/.config/niri/wlselector.kdl` (atajo **Meta+Alt+W**, `spawn-at-startu
 fondo al iniciar sesión y una regla para que la ventana principal se abra maximizada) y añade `include "wlselector.kdl"` al final de `config.kdl`. niri lo aplica al momento.
 Para quitarlo: borra ese archivo y la línea `include`.
 
+Otra combinación: «Ajustes → Selector rápido → Cambiar atajo…», o `--key` con la sintaxis de niri
+(`niri-shortcut --gui … --key Mod+Shift+S`). Si `config.kdl` ya usa esa combinación, avisa y no la cambia. Antes de
+escribir nada, `niri validate` comprueba la configuración nueva en una copia: si niri no la acepta, se queda como estaba.
+
+Con niri anterior a 25.11 (no entiende `include`) no se crea `wlselector.kdl`: el arranque va en un bloque al final de
+`config.kdl`, entre `// >>> WLSelector…` y `// <<< WLSelector`, y el atajo dentro de tu bloque `binds`, en una línea
+que acaba en `// WLSelector: selector rápido` (niri no admite dos `binds` en el mismo archivo). El desinstalador quita
+las dos cosas.
+
 #### Cómo funciona en niri
 
 - **Pantallas**: `niri msg -j outputs`.

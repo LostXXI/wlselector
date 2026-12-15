@@ -341,7 +341,8 @@ func run(args []string) error {
 	case "wlr-shortcut":
 		return shortcut(cmd, opts, wlr.RegisterShortcut)
 	case "niri-shortcut":
-		return shortcut(cmd, opts, niri.RegisterShortcut)
+		key, _ := opts.value("--key") // «Cambiar atajo…»: otra combinación (sintaxis de niri, p. ej. Mod+Shift+S)
+		return shortcut(cmd, opts, func(cli, gui string) (string, error) { return niri.RegisterShortcut(cli, gui, key) })
 	case "gpu":
 		return gpuCommand(opts)
 	case "hw":
