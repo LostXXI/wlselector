@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"unsafe"
 
 	"github.com/LostXXI/wlselector/internal/audio"
@@ -31,6 +32,18 @@ var (
 // drawQuad dibuja el rectángulo que cubre todo el búfer activo (o lo que diga la matriz del shader).
 func drawQuad() {
 	gl.VertexAttribPointer(0, 3, glFloat, 0, 0, unsafe.Pointer(&quadPos[0]))
+	gl.EnableVertexAttribArray(0)
+	gl.VertexAttribPointer(1, 2, glFloat, 0, 0, unsafe.Pointer(&quadUV[0]))
+	gl.EnableVertexAttribArray(1)
+	gl.DrawArrays(glTriangleStrip, 0, 4)
+}
+
+// drawPixelQuad dibuja el rectángulo de un búfer de w×h en píxeles, desde su centro: el que reciben las pasadas
+// finales de los efectos, como en Wallpaper Engine (ver drawPass).
+func drawPixelQuad(w, h float32) {
+	x, y := w/2, h/2
+	pos := [...]float32{-x, -y, 0, x, -y, 0, -x, y, 0, x, y, 0}
+	gl.VertexAttribPointer(0, 3, glFloat, 0, 0, unsafe.Pointer(&pos[0]))
 	gl.EnableVertexAttribArray(0)
 	gl.VertexAttribPointer(1, 2, glFloat, 0, 0, unsafe.Pointer(&quadUV[0]))
 	gl.EnableVertexAttribArray(1)
@@ -138,19 +151,21 @@ type texture struct {
 	gl       *glTex
 	res      [4]float32 // ancho y alto de la textura, ancho y alto de la imagen dentro
 	frames   []wepkg.Frame
-	total    float64 // duración de la animación (hojas de sprites)
-	channels int     // 1 (R8) y 2 (RG88): máscaras; las partículas las leen como opacidad
-	box      box     // la parte de la imagen que no es transparente (si boxed; ver clip.go)
+	pages    []*glTex // las hojas de una animación repartida en varias imágenes (pages[0] = gl; ver Frame.Image)
+	total    float64  // duración de la animación (hojas de sprites)
+	channels int      // 1 (R8) y 2 (RG88): máscaras; las partículas las leen como opacidad
+	box      box      // la parte de la imagen que no es transparente (si boxed; ver clip.go)
 	boxed    bool
 	// rough: se lee sin suavizar o sin versiones reducidas (texturas «sin interpolación», vídeos). Al ponerla más pequeña
 	// en pantalla centellea: va por el búfer de su capa, que la suaviza al pasarla a la escena (ver direct).
 	rough bool
 }
 
-// uv da la parte de la textura que se ve en el segundo t: origen y ejes (ver basicVert).
-func (t *texture) uv(at float64) (tx, ty float32, r [4]float32) {
+// uv da la parte de la textura que se ve en el segundo t: en qué imagen (la hoja del fotograma que toca), su origen y
+// sus ejes (ver basicVert).
+func (t *texture) uv(at float64) (img *glTex, tx, ty float32, r [4]float32) {
 	if len(t.frames) == 0 || t.total <= 0 {
-		return 0, 0, [4]float32{t.res[2] / t.res[0], 0, 0, t.res[3] / t.res[1]}
+		return t.gl, 0, 0, [4]float32{t.res[2] / t.res[0], 0, 0, t.res[3] / t.res[1]}
 	}
 	at = math.Mod(at, t.total)
 	f := t.frames[len(t.frames)-1]
@@ -161,8 +176,12 @@ func (t *texture) uv(at float64) (tx, ty float32, r [4]float32) {
 		}
 		at -= float64(fr.Seconds)
 	}
-	w, h := t.res[0], t.res[1]
-	return f.X / w, f.Y / h, [4]float32{f.Width / w, f.WidthY / h, f.HeightX / w, f.Height / h}
+	img = t.gl
+	if f.Image > 0 && f.Image < len(t.pages) && t.pages[f.Image] != nil {
+		img = t.pages[f.Image]
+	}
+	w, h := float32(img.width), float32(img.height)
+	return img, f.X / w, f.Y / h, [4]float32{f.Width / w, f.WidthY / h, f.HeightX / w, f.Height / h}
 }
 
 // ── Dibujado ────────────────────────────────────────────────────────────────
@@ -182,6 +201,7 @@ type renderer struct {
 	frameNo   int                 // fotogramas dibujados (para soltar los búferes que ya no se usan)
 	clip      *[4]int32           // el recorte de los efectos de la capa que se dibuja (ver clip.go); nil: ninguno
 	clippable map[*effectUse]bool // si cada efecto se puede recortar (ver clippable)
+	passMVP   [16]float32         // g_ModelViewProjectionMatrix de la pasada que se dibuja (ver drawPass)
 	textures  map[string]*texture
 	puppets   map[*puppetDef]*gpuPuppet // mallas de las marionetas ya subidas
 	mediaTex  map[string]*texture       // las portadas de lo que suena ($mediaThumbnail…), con su número de cambio
@@ -255,6 +275,11 @@ func (r *renderer) free() {
 	for _, t := range r.textures {
 		if t != nil {
 			t.gl.free()
+			for _, p := range t.pages[min(1, len(t.pages)):] {
+				if p != nil {
+					p.free()
+				}
+			}
 		}
 	}
 	for _, t := range r.mediaTex {
@@ -356,6 +381,7 @@ func (r *renderer) texture(name, effect string) *texture {
 		v.update(r)
 		return v.tex
 	}
+	pages := decodePages(tx) // las demás hojas de una animación grande, mientras se descomprime la primera
 	pix, w, h, ch, err := tx.RGBA(0)
 	if err != nil {
 		return nil
@@ -377,11 +403,53 @@ func (r *renderer) texture(name, effect string) *texture {
 	for _, f := range tx.Frames {
 		t.total += float64(f.Seconds)
 	}
+	t.pages = uploadPages(tx, pages(), t.gl, ch)
 	if iw, ih := int(t.res[2]), int(t.res[3]); ch == 4 && len(t.frames) == 0 && iw <= w && ih <= h && len(pix) >= w*h*4 {
 		t.box, t.boxed = alphaBox(pix, w, iw, ih), true
 	}
 	r.textures[key] = t
 	return t
+}
+
+// sheetPage es una hoja de una animación ya descomprimida.
+type sheetPage struct {
+	pix         []byte
+	w, h, chans int
+	ok          bool
+}
+
+// decodePages: las animaciones grandes reparten sus fotogramas en varias hojas (Frame.Image). Empieza a descomprimir a
+// la vez las que usan, salvo la primera (cada una puede ser de 7680×6480: una tras otra tardaban segundos), y da con
+// qué esperarlas.
+func decodePages(tx *wepkg.Texture) func() []sheetPage {
+	pages := make([]sheetPage, len(tx.Images))
+	var wg sync.WaitGroup
+	for _, f := range tx.Frames {
+		if i := f.Image; i > 0 && i < len(pages) && !pages[i].ok {
+			pages[i].ok = true
+			wg.Go(func() {
+				pix, w, h, c, err := tx.RGBA(i)
+				pages[i] = sheetPage{pix, w, h, c, err == nil}
+			})
+		}
+	}
+	return func() []sheetPage { wg.Wait(); return pages }
+}
+
+// uploadPages sube las hojas de decodePages (first es la primera, ya subida). nil si solo hay una.
+func uploadPages(tx *wepkg.Texture, pages []sheetPage, first *glTex, chans int) []*glTex {
+	var out []*glTex
+	for i, p := range pages {
+		if i == 0 || !p.ok || p.chans != chans {
+			continue
+		}
+		if out == nil {
+			out = make([]*glTex, len(pages))
+			out[0] = first
+		}
+		out[i] = upload(p.pix, p.w, p.h, chans, tx.Interpolate(), tx.Clamp(), true)
+	}
+	return out
 }
 
 // render dibuja la escena en el segundo t.
@@ -632,8 +700,8 @@ func (r *renderer) drawObject(o *object) error {
 			r.s.missing("capas con archivos que faltan")
 			return nil
 		}
-		tx, ty, rot := tex.uv(r.time)
-		r.useBasic(identity, tx, ty, rot, [4]float32{1, 1, 1, 1}, tex.gl, false)
+		img, tx, ty, rot := tex.uv(r.time)
+		r.useBasic(identity, tx, ty, rot, [4]float32{1, 1, 1, 1}, img, false)
 		drawQuad()
 	}
 
@@ -756,8 +824,7 @@ func (r *renderer) drawDirect(o *object, full affine, w, h int) error {
 			r.s.missing("capas con archivos que faltan")
 			return nil
 		}
-		tex = t.gl
-		tx, ty, rot = t.uv(r.time)
+		tex, tx, ty, rot = t.uv(r.time)
 	}
 	r.frame.bind()
 	gl.Enable(glBlend)
@@ -936,8 +1003,21 @@ func (r *renderer) drawPass(e *effectUse, i int, mat *material, vals passValues,
 			gl.Uniform1i(l, int32(j))
 		}
 	}
-	r.setUniforms(plan.prog, vals, mat, res, float32(dest.tex.width), float32(dest.tex.height))
-	drawQuad()
+	w, h := float32(dest.tex.width), float32(dest.tex.height)
+	// La pasada que deja el resultado del efecto recibe, como en Wallpaper Engine, el rectángulo en píxeles de la capa
+	// y la matriz que lo lleva al búfer: los efectos que mueven sus esquinas (foliagesway, transform, spin, skew…) suman
+	// píxeles a a_Position. Las demás, y las que no usan la matriz, el rectángulo de −1 a 1.
+	pixels := dest == out && plan.prog.location("g_ModelViewProjectionMatrix") >= 0
+	r.passMVP = identity
+	if pixels {
+		r.passMVP = mat4(affine{2 / float64(w), 0, 0, 0, 2 / float64(h), 0})
+	}
+	r.setUniforms(plan.prog, vals, mat, res, w, h)
+	if pixels {
+		drawPixelQuad(w, h)
+	} else {
+		drawQuad()
+	}
 	gl.ActiveTexture(glTexture0)
 	return dest, nil
 }
@@ -1151,6 +1231,7 @@ const (
 	uTexelHalf
 	uRotation
 	uTexResolution
+	uMVP // g_ModelViewProjectionMatrix: la de la pasada (ver drawPass)
 	uIdentity
 )
 
@@ -1209,6 +1290,8 @@ func (p *program) slots() []uniformSlot {
 				continue
 			}
 			s.kind, s.n = uTexResolution, n
+		case name == "g_ModelViewProjectionMatrix":
+			s.kind = uMVP
 		case u.Type == "mat4":
 			s.kind = uIdentity
 		case u.Material != "":
@@ -1256,6 +1339,9 @@ func (r *renderer) setUniforms(p *program, vals passValues, mat *material, res [
 		case uTexResolution:
 			rr := res[s.n]
 			buf, v = [4]float64{float64(rr[0]), float64(rr[1]), float64(rr[2]), float64(rr[3])}, buf[:4]
+		case uMVP:
+			gl.UniformMatrix4fv(s.loc, 1, 0, &r.passMVP[0])
+			continue
 		case uIdentity:
 			gl.UniformMatrix4fv(s.loc, 1, 0, &identity[0])
 			continue
