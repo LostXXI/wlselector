@@ -150,7 +150,8 @@ func startVideo(m backend.Monitor, video string, st sys.State) error {
 	}
 	// La escena recibe el ratón con una capa transparente encima del fondo. Va sin ella en labwc (abre su menú con
 	// los clics sobre el escritorio) y con pcmanfm-qt: la capa quedaría encima de su escritorio y se quedaría los
-	// clics de sus iconos (no se podían abrir ni mover, y el ratón hacía cosas raras).
+	// clics de sus iconos (no se podían abrir ni mover, y el ratón hacía cosas raras). En Wayfire, sin la capa, la
+	// escena le pregunta a Wayfire dónde está el ratón (ver internal/wayfire): lo sigue, sin clics.
 	return paper.StartVideo("background", m, video, st, compositor() != "labwc" && !PcmanfmDesktop())
 }
 
