@@ -13,10 +13,12 @@
 //     ese vídeo según los Ajustes. niri no avisa a mpvpaper de que está tapado.
 //   - Estado: ~/.config/wlselector/niri.conf (`mon.<pantalla>=ruta`, `pid.<pantalla>=pid de mpvpaper`).
 //   - Al iniciar sesión: ~/.config/niri/wlselector.kdl (incluido desde config.kdl) lanza `wlselector _niri-restore`,
-//     que vuelve a poner los vídeos; y guarda el atajo Meta+Alt+W.
+//     que vuelve a poner los vídeos; y guarda el atajo del selector rápido (Meta+Alt+W o el elegido, ver atajo.go).
+//     Con niri anterior a 25.11 (sin `include`) va dentro de config.kdl.
 package niri
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -215,56 +217,156 @@ func (b Backend) Current(monitor string) (*backend.Wallpaper, error) {
 
 // ── Configuración de niri: arranque y atajo ─────────────────────────────────
 
-const includeLine = `include "wlselector.kdl"`
+const (
+	includeLine    = `include "wlselector.kdl"`
+	includeComment = "// WLSelector (fondos y atajo Meta+Alt+W)" // desinstalar.sh la busca tal cual
+)
 
-// writeConfig escribe ~/.config/niri/wlselector.kdl (arranque y atajo) y lo incluye desde config.kdl. cli es la ruta
-// de wlselector y gui la de wlselector-gui (si se conoce, añade Meta+Alt+W). niri recarga su configuración solo.
+// writeConfig pone en la configuración de niri el arranque (cli `_niri-restore`), la regla de la ventana y, si se
+// conoce gui (la ruta de wlselector-gui), el atajo del selector rápido. Con niri 25.11 o más nuevo va en
+// ~/.config/niri/wlselector.kdl, incluido desde config.kdl; con uno anterior, dentro de config.kdl (ver withLegacy).
+// niri lo comprueba antes en una copia: si no lo acepta, no se toca nada (niri rechazaría la configuración entera).
+// Devuelve el archivo con el atajo. Si config.kdl ya usa esa combinación, el atajo no se pone y se devuelve el error
+// (lo demás sí). niri recarga su configuración solo.
 func writeConfig(cli, gui string) (string, error) {
 	dir := filepath.Join(sys.ConfigHome(), "niri")
 	main := filepath.Join(dir, "config.kdl")
 	if !sys.IsFile(main) {
 		return "", backend.ErrUnavailable("no encuentro %s", main)
 	}
-	// La ventana principal se abre maximizada (ancho completo; la barra de Noctalia sigue visible). Solo esa: el
-	// selector rápido es una capa aparte y los diálogos de archivos son del portal.
-	kdl := "// WLSelector: generado automáticamente. Para quitarlo, borra este archivo y la línea\n" +
-		"// `" + includeLine + "` de config.kdl.\n\n" +
-		"spawn-at-startup \"" + cli + "\" \"_niri-restore\"\n" +
-		"\nwindow-rule {\n    match app-id=\"^wlselector$\" title=\"^WLSelector$\"\n    open-maximized true\n}\n"
-	if gui != "" {
-		kdl += "\nbinds {\n    Mod+Alt+W hotkey-overlay-title=\"WLSelector: selector rápido\" { spawn \"" + gui + "\" \"--hud\"; }\n}\n"
-	}
-	file := filepath.Join(dir, "wlselector.kdl")
-	if err := sys.WriteIfChanged(file, kdl); err != nil {
-		return "", err
-	}
-	text, err := os.ReadFile(main)
+	raw, err := os.ReadFile(main)
 	if err != nil {
 		return "", err
 	}
-	for _, l := range sys.Lines(string(text)) {
-		if strings.TrimSpace(l) == includeLine {
-			return file, nil
+	text, have := string(raw), detectFeatures()
+	key, bind, clash := Shortcut(), "", error(nil)
+	if gui != "" {
+		if theirs, used := boundKeys(text)[combo(key)]; used {
+			clash = fmt.Errorf("tu config.kdl ya usa %s (%s): elige otra combinación con «Cambiar atajo…»", Human(key), theirs)
+		} else {
+			title := ""
+			if have.title {
+				title = ` hotkey-overlay-title="WLSelector: selector rápido"`
+			}
+			bind = key + title + ` { spawn "` + gui + `" "--hud"; }`
 		}
 	}
-	// Las líneas en blanco del final (las deja quitar el bloque de NekoWall o de una instalación anterior) se cambian
-	// por una sola: así no se acumulan.
-	body := strings.TrimRight(string(text), "\n")
-	if body != "" {
-		body += "\n\n"
+	// La ventana principal se abre maximizada (ancho completo; la barra de Noctalia sigue visible). Solo esa: el
+	// selector rápido es una capa aparte y los diálogos de archivos son del portal.
+	block := "spawn-at-startup \"" + cli + "\" \"_niri-restore\"\n" +
+		"\nwindow-rule {\n    match app-id=\"^wlselector$\" title=\"^WLSelector$\"\n    open-maximized true\n}\n"
+
+	file := filepath.Join(dir, "wlselector.kdl")
+	var newMain, newFile string
+	if !have.include {
+		newMain = withLegacy(withoutInclude(stripLegacy(text)), block, bind)
+	} else {
+		newMain = withInclude(stripLegacy(text))
+		newFile = "// WLSelector: generado automáticamente. Para quitarlo, borra este archivo y la línea\n" +
+			"// `" + includeLine + "` de config.kdl.\n\n" + block
+		if bind != "" {
+			newFile += "\nbinds {\n    " + bind + "\n}\n"
+		}
 	}
-	return file, os.WriteFile(main, []byte(body+"// WLSelector (fondos y atajo Meta+Alt+W)\n"+includeLine+"\n"), 0o644)
+	oldFile, hadFile := os.ReadFile(file)
+	if newMain == text && (hadFile == nil) == (newFile != "") && string(oldFile) == newFile {
+		return shortcutFile(have, file, main), clash
+	}
+	// Si la configuración de ahora ya tenía un error (del usuario), no se puede comprobar la nueva: se escribe igual.
+	if validate(main) == nil {
+		if err := tryConfig(dir, newMain, newFile); err != nil {
+			return "", err
+		}
+	}
+	if newFile != "" {
+		err = sys.WriteIfChanged(file, newFile)
+	} else if hadFile == nil {
+		err = os.Remove(file)
+	}
+	if err != nil {
+		return "", err
+	}
+	if newMain != text {
+		err = os.WriteFile(main, []byte(newMain), 0o644) // no WriteAtomic: config.kdl puede ser un enlace (dotfiles)
+	}
+	return shortcutFile(have, file, main), errors.Join(err, clash)
 }
 
-// RegisterShortcut guarda la ruta de wlselector-gui (para el atajo) y regenera wlselector.kdl.
-func RegisterShortcut(cli, gui string) (string, error) {
+func shortcutFile(have features, file, main string) string {
+	if have.include {
+		return file
+	}
+	return main
+}
+
+// tryConfig comprueba con niri la configuración nueva en copias ocultas junto a config.kdl (así valen los include
+// del usuario, que son relativos a esa carpeta). niri no las vigila: no se entera hasta que se escriben las de verdad.
+func tryConfig(dir, main, file string) error {
+	tmpMain, tmpFile := filepath.Join(dir, ".wlselector-comprobar-config.kdl"), filepath.Join(dir, ".wlselector-comprobar.kdl")
+	defer os.Remove(tmpMain)
+	defer os.Remove(tmpFile)
+	if file != "" {
+		if err := os.WriteFile(tmpFile, []byte(file), 0o644); err != nil {
+			return err
+		}
+		main = strings.Replace(main, includeLine, `include "`+filepath.Base(tmpFile)+`"`, 1)
+	}
+	if err := os.WriteFile(tmpMain, []byte(main), 0o644); err != nil {
+		return err
+	}
+	return validate(tmpMain)
+}
+
+// withInclude añade a config.kdl la línea que incluye wlselector.kdl (si no estaba). Las líneas en blanco del final
+// (las deja quitar el bloque de NekoWall o de una instalación anterior) se cambian por una sola: así no se acumulan.
+func withInclude(text string) string {
+	for _, l := range sys.Lines(text) {
+		if strings.TrimSpace(l) == includeLine {
+			return text
+		}
+	}
+	return appendBlock(text, includeComment+"\n"+includeLine)
+}
+
+// withoutInclude la quita (niri anterior a 25.11 no la entiende).
+func withoutInclude(text string) string {
+	var out []string
+	for _, l := range strings.Split(text, "\n") {
+		if t := strings.TrimSpace(l); t != includeLine && t != includeComment {
+			out = append(out, l)
+		}
+	}
+	return strings.Join(out, "\n")
+}
+
+// RegisterShortcut guarda la ruta de wlselector-gui y, si key no está vacío, el atajo nuevo; luego regenera la
+// configuración de niri. Si niri no acepta el atajo nuevo, se queda el de antes.
+func RegisterShortcut(cli, gui, key string) (string, error) {
 	st := sys.ReadState(statePath())
+	before := st["key"]
+	if key != "" {
+		if err := CheckKey(key); err != nil {
+			return "", err
+		}
+		st["key"] = key
+	}
 	st["gui"] = gui
 	if err := st.Write(statePath()); err != nil {
 		return "", err
 	}
 	file, err := writeConfig(cli, gui)
-	return fmt.Sprintf("Atajo Meta+Alt+W registrado en %s (niri lo aplica al momento)", file), err
+	if err != nil && key != "" {
+		st["key"] = before // la combinación nueva no quedó puesta: se vuelve a la anterior
+		if before == "" {
+			delete(st, "key")
+		}
+		st.Write(statePath())
+		writeConfig(cli, gui)
+	}
+	if err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("Atajo %s registrado en %s (niri lo aplica al momento)", Human(Shortcut()), file), nil
 }
 
 // ── Pausa del vídeo ─────────────────────────────────────────────────────────

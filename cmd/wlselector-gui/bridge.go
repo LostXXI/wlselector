@@ -16,6 +16,7 @@ import (
 	"strings"
 
 	"github.com/LostXXI/wlselector/internal/jsonv"
+	"github.com/LostXXI/wlselector/internal/niri"
 	"github.com/LostXXI/wlselector/internal/qml"
 	"github.com/LostXXI/wlselector/internal/steam"
 	"github.com/LostXXI/wlselector/internal/sys"
@@ -242,6 +243,9 @@ func (b *bridge) loadStatus() {
 			b.currentByScreen[m.Get("name").StrOr("")] = m.Get("current", "id").StrOr("")
 		}
 		b.Set(map[string]any{"backend": backend, "dbPath": o.Get("db").StrOr(""), "thumbsDir": o.Get("thumbs_dir").StrOr("")})
+		if backend == "niri" {
+			b.Set(map[string]any{"shortcut": niri.Human(niri.Shortcut())})
+		}
 		b.showTarget()
 		if changed {
 			b.loadDesktopIcons()

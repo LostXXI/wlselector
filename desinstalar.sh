@@ -366,6 +366,10 @@ for n in WLSelector:wlselector NekoWall:nekowall; do
         hacer rm -f "$CONF/niri/${n#*:}.kdl"
     fi
 done
+# niri anterior a 25.11 (sin include): el bloque al final de config.kdl y la línea del atajo dentro de «binds».
+if grep -qE '^// >>> WLSelector|// WLSelector: selector rápido$' "$CONF/niri/config.kdl" 2>/dev/null; then
+    hacer sed -i '/^\/\/ >>> WLSelector/,/^\/\/ <<< WLSelector$/d; /\/\/ WLSelector: selector rápido$/d' "$CONF/niri/config.kdl"
+fi
 for f in "$CONF"/autostart/*.desktop; do
     if grep -qE '^X-(WLSelector|NekoWall)-Otro-Gestor=true' "$f" 2>/dev/null && preguntar "¿Volver a activar $(basename "$f" .desktop) al iniciar sesión?"; then
         hacer sed -i -E '/^X-(WLSelector|NekoWall)-Otro-Gestor=true$/d; /^Hidden=true$/d' "$f"
