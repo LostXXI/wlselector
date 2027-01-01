@@ -917,5 +917,18 @@
  "Novedades": "新機能",
  "Reiniciar WLSelector": "WLSelector を再起動",
  "Descarga la versión nueva desde GitHub, comprueba que llegó entera y la pone en lugar de la que tienes": "新しいバージョンを GitHub からダウンロードし、完全に届いたことを確認して今のものと置き換えます",
- "La versión %s ya está instalada, pero falta terminar de integrarla: sigue los pasos en la terminal.": "バージョン %s はインストール済みですが、統合を完了する必要があります。ターミナルの手順に従ってください。"
+ "La versión %s ya está instalada, pero falta terminar de integrarla: sigue los pasos en la terminal.": "バージョン %s はインストール済みですが、統合を完了する必要があります。ターミナルの手順に従ってください。",
+ "Wallpaper Engine en tu equipo": "このパソコンの Wallpaper Engine",
+ "Encontrado en tu Steam: ": "Steam で見つかりました: ",
+ ". Las escenas usan sus archivos; WLSelector no los copia ni los cambia.": "。シーンはそのファイルを使います。WLSelector はコピーも変更もしません。",
+ "Las escenas usan el de esta carpeta: ": "シーンはこのフォルダーのものを使います: ",
+ ". WLSelector no copia ni cambia sus archivos.": "。WLSelector はそのファイルをコピーも変更もしません。",
+ "Las escenas usan el que instaló WLSelector. Si ya lo tienes instalado en otro sitio, puedes elegir su carpeta.": "シーンは WLSelector がインストールしたものを使います。ほかの場所にインストール済みなら、そのフォルダーを選べます。",
+ "No se encontró: ni en tu Steam ni instalado por WLSelector. Si lo tienes en otra carpeta (otro disco, por ejemplo), elígela.": "見つかりません: Steam にも、WLSelector がインストールしたものもありません。ほかのフォルダー(別のドライブなど)にあるなら選んでください。",
+ "Elegir la carpeta de Wallpaper Engine…": "Wallpaper Engine のフォルダーを選ぶ…",
+ "La carpeta de Wallpaper Engine (la que tiene assets dentro)": "Wallpaper Engine のフォルダー(中に assets があるもの)",
+ "Buscarlo solo": "自動で探す",
+ "Tus proyectos de Wallpaper Engine: ": "あなたの Wallpaper Engine プロジェクト: ",
+ "Tus fondos del Workshop en Steam: ": "Steam ワークショップの壁紙: ",
+ "Añadir a la biblioteca": "ライブラリに追加"
 }

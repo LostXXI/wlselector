@@ -41,10 +41,22 @@ func configVDF() string { return filepath.Join(steamDir(), "config", "config.vdf
 // ContentDir es donde SteamCMD deja los fondos descargados (una carpeta por número del Workshop).
 func ContentDir() string { return filepath.Join(steamDir(), "steamapps", "workshop", "content", AppID) }
 
-// EngineAssets es la carpeta assets de Wallpaper Engine instalado con SteamCMD ("" si no está). Las escenas la
-// necesitan: sus shaders base y los efectos que trae Wallpaper Engine están ahí (WLSelector no los distribuye). Primero
-// la que guarda WLSelector (ver InstallEngine); después, una instalación entera de antes.
+// EngineAssets es la carpeta assets de Wallpaper Engine ("" si no hay). Las escenas la necesitan: sus shaders base y
+// los efectos que trae Wallpaper Engine están ahí (WLSelector no los distribuye). Primero la carpeta que eligió el
+// usuario, luego el que instaló WLSelector y si no, el del cliente de Steam (ver EngineSource).
 func EngineAssets() string {
+	if _, dir := EngineSource(); dir != "" {
+		if d := ownAssets(); d != "" && filepath.Dir(d) == dir {
+			return d
+		}
+		return filepath.Join(dir, "assets")
+	}
+	return ""
+}
+
+// ownAssets es la carpeta assets del Wallpaper Engine que instaló WLSelector con SteamCMD ("" si no está): la que
+// guarda WLSelector (ver InstallEngine) o una instalación entera de antes.
+func ownAssets() string {
 	for _, d := range []string{
 		OwnAssets(),
 		filepath.Join(steamDir(), "steamapps", "common", "wallpaper_engine", "assets"),

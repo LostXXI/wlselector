@@ -167,9 +167,58 @@ GridLayout {
                             onClicked: steamLoginDialog.begin()
                         }
                         Button {
-                            visible: Bridge.steam.engine === true && Bridge.engineJob.running !== true
+                            visible: Bridge.steam.engineSource === "own" && Bridge.engineJob.running !== true
                             text: Tr.t("Borrar Wallpaper Engine (") + Bridge.steam.engineMB + Tr.t(" MB)")
                             onClicked: removeEngineDialog.open()
+                        }
+                    }
+
+                    // Wallpaper Engine que ya está en el equipo: el del cliente de Steam o una carpeta elegida.
+                    Texto { text: Tr.t("Wallpaper Engine en tu equipo"); font.weight: Font.DemiBold; Layout.topMargin: 10 }
+                    Hint {
+                        text: Bridge.steam.engineSource === "steam"
+                              ? Tr.t("Encontrado en tu Steam: ") + Bridge.steam.engineDir + Tr.t(". Las escenas usan sus archivos; WLSelector no los copia ni los cambia.")
+                              : Bridge.steam.engineSource === "custom"
+                              ? Tr.t("Las escenas usan el de esta carpeta: ") + Bridge.steam.engineDir + Tr.t(". WLSelector no copia ni cambia sus archivos.")
+                              : Bridge.steam.engineSource === "own"
+                              ? Tr.t("Las escenas usan el que instaló WLSelector. Si ya lo tienes instalado en otro sitio, puedes elegir su carpeta.")
+                              : Tr.t("No se encontró: ni en tu Steam ni instalado por WLSelector. Si lo tienes en otra carpeta (otro disco, por ejemplo), elígela.")
+                    }
+                    RowLayout {
+                        spacing: 8
+                        Button {
+                            text: Tr.t("Elegir la carpeta de Wallpaper Engine…")
+                            icon.name: "folder-open"
+                            onClicked: engineFolderDialog.open()
+                            FolderDialog {
+                                id: engineFolderDialog
+                                title: Tr.t("La carpeta de Wallpaper Engine (la que tiene assets dentro)")
+                                onAccepted: Bridge.setEngineFolder(String(selectedFolder))
+                            }
+                        }
+                        Button {
+                            visible: Bridge.steam.engineSource === "custom"
+                            text: Tr.t("Buscarlo solo")
+                            onClicked: Bridge.setEngineFolder("")
+                        }
+                    }
+                    Repeater {
+                        // Carpetas de fondos que ya hay en el equipo y no están en la biblioteca.
+                        model: (Bridge.steam.engineFolders || []).filter(f => !Bridge.libraryFolders.some(l => l.path === f.path))
+                        delegate: RowLayout {
+                            required property var modelData
+                            Layout.fillWidth: true
+                            spacing: 8
+                            Hint {
+                                Layout.fillWidth: true
+                                text: (modelData.kind === "projects" ? Tr.t("Tus proyectos de Wallpaper Engine: ")
+                                                                     : Tr.t("Tus fondos del Workshop en Steam: ")) + modelData.path
+                            }
+                            Button {
+                                text: Tr.t("Añadir a la biblioteca")
+                                icon.name: "list-add"
+                                onClicked: Bridge.importPaths([modelData.path])
+                            }
                         }
                     }
                     Dialogo {

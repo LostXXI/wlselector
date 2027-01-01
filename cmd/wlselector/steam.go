@@ -30,9 +30,20 @@ func steamCommand(o options) error {
 	}
 	switch what {
 	case "status":
+		source, engineDir := steam.EngineSource()
+		// Carpetas de fondos que ya están en el equipo: los proyectos del editor de Wallpaper Engine y el Workshop del
+		// cliente de Steam (la ventana ofrece añadirlas a la biblioteca).
+		found := []map[string]string{}
+		for _, d := range steam.EngineProjects() {
+			found = append(found, map[string]string{"path": d, "kind": "projects"})
+		}
+		for _, d := range steam.SystemWorkshops() {
+			found = append(found, map[string]string{"path": d, "kind": "workshop"})
+		}
 		st := map[string]any{"installed": steam.Installed(), "account": steam.Account(), "loggedIn": steam.LoggedIn(),
 			"adult": steam.AdultAllowed(), "has32bit": steam.Has32Bit(), "dir": steam.Dir(),
-			"engine": steam.EngineAssets() != "", "engineFull": steam.FullEngine(), "engineMB": steam.EngineBytes() >> 20}
+			"engine": steam.EngineAssets() != "", "engineFull": steam.FullEngine(), "engineMB": steam.EngineBytes() >> 20,
+			"engineSource": source, "engineDir": engineDir, "engineCustom": steam.CustomEngine(), "engineFolders": found}
 		if o.has("--json") {
 			printJSON(st)
 			return nil
@@ -46,6 +57,10 @@ func steamCommand(o options) error {
 			fmt.Println("Sin sesión de Steam: `wlselector steam login TU_CUENTA`.")
 		}
 		switch {
+		case source == "custom":
+			fmt.Printf("Wallpaper Engine: el de la carpeta elegida (%s).\n", engineDir)
+		case source == "steam":
+			fmt.Printf("Wallpaper Engine: el de tu Steam (%s).\n", engineDir)
 		case steam.FullEngine():
 			fmt.Printf("Wallpaper Engine: instalado entero (%d MB); `wlselector steam engine trim` deja solo lo que usan las escenas.\n", steam.EngineBytes()>>20)
 		case steam.EngineAssets() != "":
@@ -117,6 +132,22 @@ func engineCommand(o options) error {
 		what = a[1]
 	}
 	switch what {
+	case "use":
+		dir := ""
+		switch {
+		case len(a) >= 3:
+			dir = a[2]
+		case !o.has("--auto"):
+			return errors.New("uso: wlselector steam engine use CARPETA (la de Wallpaper Engine o su carpeta assets) | --auto")
+		}
+		root, err := steam.SetCustomEngine(dir)
+		if err != nil {
+			return err
+		}
+		if root == "" {
+			return say("Wallpaper Engine se vuelve a buscar solo", nil)
+		}
+		return say("Las escenas usan Wallpaper Engine de "+root, nil)
 	case "install":
 		last := ""
 		err := steam.InstallEngine(context.Background(), func(st steam.EngineState) {
@@ -134,7 +165,7 @@ func engineCommand(o options) error {
 	case "remove":
 		return say("Wallpaper Engine borrado: las escenas no se podrán dibujar hasta volver a instalarlo", steam.RemoveEngine())
 	}
-	return errors.New("uso: wlselector steam engine install|trim|remove")
+	return errors.New("uso: wlselector steam engine install|use CARPETA|trim|remove")
 }
 
 // engineLine es una línea de avance de la instalación de Wallpaper Engine.

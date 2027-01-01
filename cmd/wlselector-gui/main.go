@@ -214,6 +214,13 @@ func chooseStyle() (dark bool) {
 		// fondo de pantalla oscurecido detrás. Salvo que se pida claro.
 		qml.ImportPath(qml.Dir)
 		qml.Style("WLEstilo")
+		// Los cuadros de Qt para elegir archivos o carpetas (cuando el escritorio no da los suyos, como en Wayfire sin
+		// portal) tienen versiones para los estilos de Qt, pero no para WLEstilo: Qt 6.8 (el del AppImage) caía en la
+		// básica, con la barra de la ruta en blanco aunque los colores sean oscuros, y el texto no se leía. Con este
+		// selector usan la de Fusion, el estilo del que parte WLEstilo (el Qt 6.11 de Void ya lo hacía solo).
+		if os.Getenv("QT_FILE_SELECTORS") == "" {
+			sys.SetOwnEnv("QT_FILE_SELECTORS", "Fusion")
+		}
 		if i := qml.GetInfo(); os.Getenv("WLSELECTOR_LIGHT") != "" || i.LightAsked {
 			return false
 		}
