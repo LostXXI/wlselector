@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
 
-// Package workshop busca y descarga fondos de Wallhaven (wallhaven.cc, API pública sin clave).
+// Package workshop busca y descarga fondos de Wallhaven (wallhaven.cc) y de yande.re (yandere.go), las dos con su
+// API pública sin clave. Cada sitio es un «site»; la búsqueda por páginas, la caché y las descargas son comunes.
 //
-//   - Siempre contenido apto (purity=100, SFW): no hay opción para cambiarlo.
-//   - Las descargas van a la carpeta propia (Imágenes/WLSelector) como «wallhaven-<id>.<ext>»; como esa carpeta está
-//     vigilada, aparecen solas en la biblioteca.
-//   - No se conecta a nada hasta que el usuario abre la página Workshop.
+//   - Siempre contenido apto (en Wallhaven purity=100; en yande.re rating:s y sin etiquetas insinuantes): no hay
+//     opción para cambiarlo.
+//   - Las descargas van a la carpeta propia (Imágenes/WLSelector) como «wallhaven-<id>.<ext>» o «yandere-<id>.<ext>»;
+//     como esa carpeta está vigilada, aparecen solas en la biblioteca.
+//   - No se conecta a nada hasta que el usuario abre la página de ese sitio.
 package workshop
 
 import (
@@ -38,10 +40,26 @@ type UI interface {
 	Append(rows []map[string]any)
 }
 
+// site es lo que cambia de un sitio a otro.
+type site struct {
+	name   string // para los mensajes: «Wallhaven»
+	prefix string // de los archivos descargados: «wallhaven» → wallhaven-<id>.jpg
+	api    string
+	url    func(q query, api string, page int) string
+	// parse lee una página de resultados: las filas y, si el sitio lo dice, la página que es, la última y el total.
+	parse func(data []byte, page int) (rows []map[string]any, current, last, total int, seed string)
+	host  func(u *url.URL) bool // de dónde se puede descargar
+	// resolve, si lo hay, convierte lo que escribe el usuario en lo que busca el sitio (en yande.re, etiquetas). Se
+	// llama fuera del hilo principal; "" y nil es que no hay nada con ese nombre.
+	resolve func(api, text string) (string, error)
+	tags    func(api, id string) (tags []any, uploader string, err error) // nil si las etiquetas vienen con los resultados
+}
+
 // Workshop es el estado de la búsqueda y las descargas. Solo se toca desde el hilo principal.
 type Workshop struct {
 	ui   UI
 	post func(func()) // ejecuta en el hilo principal
+	site *site
 	api  string
 	// retry es la espera entre reintentos: Wallhaven a veces responde 502/503 un rato, y cuando falla, falla rápido.
 	retry time.Duration
@@ -55,6 +73,8 @@ type Workshop struct {
 	generation            int // descarta respuestas de búsquedas anteriores
 	// La página siguiente a la que se ve se pide por adelantado, para que al bajar ya esté.
 	ahead map[int]*fetch
+	seen  map[string]bool   // ids ya en la rejilla: «Aleatorio» puede repetir fondos de una página a otra
+	named map[string]string // lo que escribió el usuario → lo que se busca (resolve)
 }
 
 // fetch es una página pedida.
@@ -65,10 +85,28 @@ type fetch struct {
 	wanted bool // el usuario ya llegó a ella: mostrarla al llegar
 }
 
-func New(ui UI, post func(func())) *Workshop {
-	w := &Workshop{ui: ui, post: post, api: "https://wallhaven.cc/api/v1", retry: 500 * time.Millisecond, progress: map[string]int{}, ahead: map[int]*fetch{}}
+// New es el Workshop de Wallhaven.
+func New(ui UI, post func(func())) *Workshop { return newWorkshop(ui, post, wallhaven) }
+
+func newWorkshop(ui UI, post func(func()), s *site) *Workshop {
+	w := &Workshop{ui: ui, post: post, site: s, api: s.api, retry: 500 * time.Millisecond, progress: map[string]int{},
+		ahead: map[int]*fetch{}, seen: map[string]bool{}, named: map[string]string{}}
 	w.cleanup()
 	return w
+}
+
+var wallhaven = &site{
+	name: "Wallhaven", prefix: "wallhaven", api: "https://wallhaven.cc/api/v1",
+	url: func(q query, api string, page int) string { return q.url(api, page) },
+	parse: func(data []byte, page int) ([]map[string]any, int, int, int, string) {
+		root, _ := jsonv.Parse(data)
+		meta := root.Get("meta")
+		current := int(meta.Get("current_page").NumOr(float64(page)))
+		return parseResults(root.Get("data")), current, int(meta.Get("last_page").NumOr(float64(current))),
+			meta.Get("total").Int(), meta.Get("seed").StrOr("")
+	},
+	host: func(u *url.URL) bool { return allowedHost(u) },
+	tags: wallhavenTags,
 }
 
 // ── Búsquedas ───────────────────────────────────────────────────────────────
@@ -112,9 +150,43 @@ func (w *Workshop) Search(text, sorting, categories, atLeast string) {
 	w.q = query{strings.TrimSpace(text), sorting, categories, atLeast, ""}
 	w.page, w.lastPage, w.count = 0, 0, 0
 	w.ahead = map[int]*fetch{}
+	w.seen = map[string]bool{}
 	w.generation++
 	w.ui.Clear()
 	w.ui.Set(map[string]any{"searched": false, "total": 0, "count": 0, "error": "", "loading": false})
+	if w.site.resolve == nil || w.q.text == "" {
+		w.show(1)
+		return
+	}
+	if name, ok := w.named[w.q.text]; ok {
+		w.searchAs(name)
+		return
+	}
+	w.ui.Set(map[string]any{"loading": true})
+	gen, text := w.generation, w.q.text
+	go func() {
+		name, err := w.site.resolve(w.api, text)
+		w.post(func() {
+			if gen != w.generation {
+				return
+			}
+			if err != nil {
+				w.ui.Set(map[string]any{"loading": false, "error": w.errorText(err)})
+				return
+			}
+			w.named[text] = name
+			w.searchAs(name)
+		})
+	}()
+}
+
+// searchAs sigue una búsqueda con lo que dio resolve: nada con ese nombre es una búsqueda sin resultados.
+func (w *Workshop) searchAs(name string) {
+	if name == "" {
+		w.ui.Set(map[string]any{"searched": true, "loading": false})
+		return
+	}
+	w.q.text = name
 	w.show(1)
 }
 
@@ -144,7 +216,8 @@ func (w *Workshop) request(page int) {
 	}
 	f := &fetch{}
 	w.ahead[page] = f
-	gen, address, cache := w.generation, w.q.url(w.api, page), w.q.cacheFile(w.api, page)
+	gen, address := w.generation, w.site.url(w.q, w.api, page)
+	cache := cacheFile(address, w.q.sorting)
 	if f.data = readCache(cache, w.q.sorting == "recent"); f.data != nil {
 		f.done = true
 		return
@@ -173,20 +246,24 @@ func (w *Workshop) arrived(page int) {
 	f := w.ahead[page]
 	delete(w.ahead, page)
 	if f.err != nil {
-		w.ui.Set(map[string]any{"loading": false, "error": errorText(f.err)})
+		w.ui.Set(map[string]any{"loading": false, "error": w.errorText(f.err)})
 		return
 	}
-	root, _ := jsonv.Parse(f.data)
-	meta := root.Get("meta")
-	rows := parseResults(root.Get("data"))
-	w.page = int(meta.Get("current_page").NumOr(float64(page)))
-	w.lastPage = int(meta.Get("last_page").NumOr(float64(w.page)))
+	all, current, last, total, seed := w.site.parse(f.data, page)
+	var rows []map[string]any
+	for _, r := range all {
+		if id, _ := r["wp"].(map[string]any)["id"].(string); !w.seen[id] {
+			w.seen[id] = true
+			rows = append(rows, r)
+		}
+	}
+	w.page, w.lastPage = current, last
 	w.count += len(rows)
-	if s, ok := meta.Get("seed").Str(); ok {
-		w.q.seed = s
+	if seed != "" {
+		w.q.seed = seed
 	}
 	w.ui.Append(rows)
-	w.ui.Set(map[string]any{"searched": true, "total": meta.Get("total").Int(), "count": w.count})
+	w.ui.Set(map[string]any{"searched": true, "total": total, "count": w.count})
 	if w.page < w.lastPage {
 		w.request(w.page + 1) // la siguiente, por adelantado
 	}
@@ -217,25 +294,32 @@ func parseResults(data jsonv.V) []map[string]any {
 
 // FetchTags pide las etiquetas y el autor. Son un extra: si falla, el panel funciona igual.
 func (w *Workshop) FetchTags(id string) {
-	if !validID.MatchString(id) {
+	if !validID.MatchString(id) || w.site.tags == nil {
 		return
 	}
-	address := w.api + "/w/" + id
+	api := w.api
 	go func() {
-		data, err := get(address, 5, w.retry)
-		if err != nil {
-			return
+		tags, uploader, err := w.site.tags(api, id)
+		if err == nil {
+			w.post(func() { w.ui.Emit("tagsReady", id, tags, uploader) })
 		}
-		d, _ := jsonv.Parse(data)
-		d = d.Get("data")
-		tags := []any{}
-		for _, t := range d.Get("tags").List() {
-			if t.Get("purity").StrOr("") == "sfw" {
-				tags = append(tags, t.Get("name").StrOr(""))
-			}
-		}
-		w.post(func() { w.ui.Emit("tagsReady", id, tags, d.Get("uploader", "username").StrOr("")) })
 	}()
+}
+
+func wallhavenTags(api, id string) ([]any, string, error) {
+	data, err := get(api+"/w/"+id, 5, 500*time.Millisecond)
+	if err != nil {
+		return nil, "", err
+	}
+	d, _ := jsonv.Parse(data)
+	d = d.Get("data")
+	tags := []any{}
+	for _, t := range d.Get("tags").List() {
+		if t.Get("purity").StrOr("") == "sfw" {
+			tags = append(tags, t.Get("name").StrOr(""))
+		}
+	}
+	return tags, d.Get("uploader", "username").StrOr(""), nil
 }
 
 // ── Red ─────────────────────────────────────────────────────────────────────
@@ -321,19 +405,20 @@ func temporary(err error) bool {
 	return true
 }
 
-func errorText(err error) string {
+func (w *Workshop) errorText(err error) string {
 	var s statusError
 	var d *net.DNSError
 	var o *net.OpError
+	name := w.site.name
 	switch {
 	case errors.As(err, &s) && s == 429:
-		return "Wallhaven pide esperar un momento (demasiadas búsquedas seguidas). Prueba en un minuto."
+		return name + " pide esperar un momento (demasiadas búsquedas seguidas). Prueba en un minuto."
 	case errors.As(err, &s) && s >= 500:
-		return fmt.Sprintf("Wallhaven no responde ahora mismo (%v). Prueba más tarde.", s)
+		return fmt.Sprintf("%s no responde ahora mismo (%v). Prueba más tarde.", name, s)
 	case errors.Is(err, context.DeadlineExceeded):
-		return "Wallhaven tardó demasiado en responder."
+		return name + " tardó demasiado en responder."
 	case errors.As(err, &d), errors.As(err, &o):
-		return "Sin conexión con Wallhaven. Revisa tu internet."
+		return "Sin conexión con " + name + ". Revisa tu internet."
 	}
 	return err.Error()
 }
@@ -343,15 +428,19 @@ func errorText(err error) string {
 // validID: el nombre del archivo sale de la respuesta y no debe poder escribir fuera de la carpeta.
 var validID = regexp.MustCompile(`^[A-Za-z0-9]{1,16}$`)
 
-var fileID = regexp.MustCompile(`^wallhaven-([A-Za-z0-9]{1,16})(?:[^A-Za-z0-9]|$)`)
-
-// idOfPath: «…/wallhaven-1pqgxg (1920x1080).jpg» → «1pqgxg».
-func idOfPath(path string) string {
-	if m := fileID.FindStringSubmatch(filepath.Base(path)); m != nil {
+// idOfPath: «…/wallhaven-1pqgxg (1920x1080).jpg» → «1pqgxg» (con el prefijo «wallhaven»).
+func idOfPath(prefix, path string) string {
+	base := filepath.Base(path)
+	if !strings.HasPrefix(base, prefix+"-") {
+		return ""
+	}
+	if m := fileID.FindStringSubmatch(base[len(prefix)+1:]); m != nil {
 		return m[1]
 	}
 	return ""
 }
+
+var fileID = regexp.MustCompile(`^([A-Za-z0-9]{1,16})(?:[^A-Za-z0-9]|$)`)
 
 // SetFolder es la carpeta de las descargas.
 func (w *Workshop) SetFolder(dir string) { w.folder = dir }
@@ -363,7 +452,7 @@ func (w *Workshop) SetLibraryPaths(paths []string) {
 	ids := []any{}
 	for _, p := range paths {
 		// Si hay varios (original y copia ajustada), vale el primero.
-		if id := idOfPath(p); id != "" && w.downloaded[id] == "" {
+		if id := idOfPath(w.site.prefix, p); id != "" && w.downloaded[id] == "" {
 			w.downloaded[id] = p
 			ids = append(ids, id)
 		}
@@ -371,7 +460,7 @@ func (w *Workshop) SetLibraryPaths(paths []string) {
 	w.ui.Set(map[string]any{"downloaded": ids})
 }
 
-// FileFor es la ruta en la biblioteca de un fondo de Wallhaven, o "".
+// FileFor es la ruta en la biblioteca de un fondo de este sitio, o "".
 func (w *Workshop) FileFor(id string) string { return w.downloaded[id] }
 
 func (w *Workshop) setProgress(id string, pct int) {
@@ -394,7 +483,7 @@ func (w *Workshop) Download(id, address string, applyAfter bool) {
 	}
 	fail := func(msg string) { w.ui.Emit("downloadFailed", id, msg) }
 	u, err := url.Parse(address)
-	if err != nil || !allowedHost(u) {
+	if err != nil || !w.site.host(u) {
 		fail("enlace de descarga no válido")
 		return
 	}
@@ -410,14 +499,14 @@ func (w *Workshop) Download(id, address string, applyAfter bool) {
 	if ext != "png" && ext != "jpeg" {
 		ext = "jpg"
 	}
-	dest := filepath.Join(w.folder, "wallhaven-"+id+"."+ext)
+	dest := filepath.Join(w.folder, w.site.prefix+"-"+id+"."+ext)
 	w.setProgress(id, 0)
 	go func() {
 		err := fetchFile(address, dest, func(pct int) { w.post(func() { w.setProgress(id, pct) }) })
 		w.post(func() {
 			w.setProgress(id, -1)
 			if err != nil {
-				fail(errorText(err))
+				fail(w.errorText(err))
 			} else {
 				w.ui.Emit("downloadFinished", id, dest, applyAfter)
 			}
@@ -480,11 +569,11 @@ func ThumbsDir() string { return filepath.Join(sys.CacheDir(), "workshop") }
 func searchesDir() string { return filepath.Join(sys.CacheDir(), "busquedas") }
 
 // cacheFile es dónde se guarda una página, o "" si no se guarda.
-func (q query) cacheFile(api string, page int) string {
-	if q.sorting == "random" {
+func cacheFile(address, sorting string) string {
+	if sorting == "random" {
 		return ""
 	}
-	return filepath.Join(searchesDir(), fmt.Sprintf("%x", sha1.Sum([]byte(q.url(api, page))))[:20]+".json")
+	return filepath.Join(searchesDir(), fmt.Sprintf("%x", sha1.Sum([]byte(address)))[:20]+".json")
 }
 
 func readCache(file string, expires bool) []byte {

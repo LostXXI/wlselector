@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
 
-// «Workshop»: buscar y descargar fondos de Wallhaven. La lógica está en Go (internal/workshop).
+// «Workshop» (Wallhaven) y «Yandere» (yande.re): buscar y descargar fondos. La lógica está en Go (internal/workshop).
 import QtQuick
 
 Conexion {

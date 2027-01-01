@@ -46,6 +46,17 @@ uso desde la terminal y notas de desarrollo. Para instalar, mira el [README](../
   `~/.cache/wlselector/workshop` (máx. 200 MB) y si Wallhaven falla (502/503) se reintenta cada medio segundo.
   **Cada día a las 23:59** se borran las búsquedas y las miniaturas guardadas (si WLSelector estaba cerrado, al
   abrirlo). Las descargas no se tocan.
+- **yande.re** (Workshop → yande.re): ilustraciones de anime con la API pública de Moebooru (`post.xml` y
+  `tag.json`, sin cuenta ni clave), en la misma página que Wallhaven y con lo mismo: orden (populares, recientes, top
+  del mes; sin «aleatorio», porque su orden al azar no devuelve nada en cuanto hay una etiqueta), «Para mi
+  pantalla», panel con la imagen grande (la versión «sample», no el original de hasta 30 MB), etiquetas, autor y
+  puntuación, caché y descargas como `<carpeta propia>/yandere-<id>.jpg|png` (el archivo original). Se busca por
+  etiquetas en inglés: lo que escribes se convierte en la etiqueta más usada que lo contiene como palabra entera
+  («miku» → `hatsune_miku`, «genshin impact» → `genshin_impact`); varias, separadas por comas. **Solo contenido
+  apto**, sin opción para cambiarlo: `rating:s` y, además, sin las etiquetas de lo que yande.re aún cuenta como apto
+  pero no lo es para todos (ropa interior, transparencias, bañadores…; la lista está en `internal/workshop/yandere.go`).
+  Se quitan en la búsqueda y otra vez al leer los resultados. Aun así, el «apto» de yande.re es más permisivo que el
+  de Wallhaven. Las miniaturas se recortan por arriba (las ilustraciones suelen ser verticales).
 - **Descargar con enlace** (botón azul en la cabecera de la Biblioteca): descarga un fondo desde un enlace (YouTube, Reddit, X, Vimeo, una página
   con un vídeo incrustado o un enlace directo a un vídeo o imagen) con **yt-dlp**. La ventana tiene la vista
   previa fija a la izquierda (miniatura y, con ▶, el vídeo en baja calidad sin descargarlo; necesita
@@ -675,7 +686,7 @@ necesitaría tu sesión web de Steam, y nunca la pide.
   equipo no se toca: se copia su vídeo.
 - **Contenido para adultos:** los fondos clasificados como *Questionable* o *Mature* están bloqueados al principio, como
   en Steam: no se descargan y su miniatura no se enseña. Se activa en *Ajustes → Steam y Wallpaper Engine* confirmando que eres
-  mayor de edad (o con `wlselector steam adult on`). Solo afecta a Steam: el Workshop de Wallhaven sigue siendo solo apto.
+  mayor de edad (o con `wlselector steam adult on`). Solo afecta a Steam: Wallhaven y yande.re siguen siendo solo aptos.
 - **Escenas:** son imágenes por capas con efectos (olas, pulso, viento en el pelo, rayos de luz…) que Wallpaper Engine
   dibuja en tiempo real. WLSelector las dibuja con su propio motor (`internal/scene`) y las graba en un **vídeo en bucle de
   30 s** a la altura elegida (o la de la escena, hasta 2160p), con un fundido de 2 s entre el final y el principio para
@@ -888,7 +899,7 @@ Todo es Go, salvo el QML y un puente pequeño con Qt en C++, `internal/qml/puent
 - `internal/steam`: SteamCMD (instalar, iniciar sesión leyendo sus preguntas, descargar del Workshop de Wallpaper Engine),
   la búsqueda en la página pública del Workshop, la API pública de los fondos y `project.json`.
 - `internal/hw`: tarjetas gráficas (integrada/dedicada), lo que decodifica cada una (VA-API con purego) y a qué formato convertir.
-- `internal/workshop`: búsquedas en Wallhaven, caché y descargas.
+- `internal/workshop`: búsquedas en Wallhaven y yande.re (`yandere.go`), caché y descargas.
 - `internal/icons`: iconos del escritorio (modelo común, pcmanfm-qt y Caja). `internal/caja`: colocación y dibujo como Caja.
 - `cmd/wlselector`: la CLI (y `media.go`: ffprobe/ffmpeg).
 - `cmd/wlselector-gui`: la interfaz. Llama a la CLI con `--json` en segundo plano, así la ventana nunca se bloquea.

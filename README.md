@@ -16,7 +16,7 @@ Reddit…) y lo descarga en la calidad que elijas.
 >
 > - **No hace falta Windows ni abrir Wallpaper Engine:** WLSelector inicia sesión en Steam, instala Wallpaper Engine con
 >   SteamCMD (el descargador oficial de Valve) y se queda solo con lo que necesitan las escenas (unos 90 MB).
-> - **Sin Wallpaper Engine** puedes usar todo lo demás: tus imágenes y vídeos, el buscador de Wallhaven y los enlaces
+> - **Sin Wallpaper Engine** puedes usar todo lo demás: tus imágenes y vídeos, los buscadores de Wallhaven y yande.re y los enlaces
 >   (YouTube, Reddit…).
 
 > **Antes se llamaba NekoWall.** Si lo tenías instalado, al instalar WLSelector se muda solo: tus ajustes, tu
@@ -273,8 +273,9 @@ fondos en dos carruseles: vídeos en horizontal e imágenes en vertical.
 - **No copia tus archivos**: solo recuerda dónde están.
 - **Tiene su propia carpeta** (`~/Pictures/WLSelector`) y **vigila tus carpetas**: si copias o borras
   fondos en ellas, la biblioteca se actualiza sola.
-- **Workshop**: busca y descarga fondos de [Wallhaven](https://wallhaven.cc) sin salir de WLSelector (solo
-  contenido apto). Se guardan en su carpeta y aparecen solos en la biblioteca.
+- **Workshop**: busca y descarga fondos de [Wallhaven](https://wallhaven.cc) e ilustraciones de
+  [yande.re](https://yande.re) sin salir de WLSelector (solo contenido apto). Se guardan en su carpeta y aparecen
+  solos en la biblioteca.
 - **Instalador de fondos con enlaces** («Descargar con enlace», el botón azul de la Biblioteca): pega un
   enlace de YouTube, Reddit, una página con vídeo o un archivo directo, mira la vista previa y elige la
   calidad (de menor a mayor). Se descarga sin audio, o con él si marcas «Con audio».

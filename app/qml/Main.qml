@@ -697,14 +697,15 @@ ApplicationWindow {
                     onRemoveRequested: (w) => { removeDialog.target = w; removeDialog.open() }
                     Component.onCompleted: focusGrid()
                 }
-                // Workshop, con la distribución de Skwd-wall (como Ajustes): a la izquierda de dónde (Wallhaven o el de
-                // Steam, con sus vistas debajo); a la derecha, en un panel con borde fino, lo elegido.
+                // Workshop, con la distribución de Skwd-wall (como Ajustes): a la izquierda de dónde (Wallhaven, yande.re o el
+                // de Steam, con sus vistas debajo); a la derecha, en un panel con borde fino, lo elegido.
                 GridLayout {
                     id: shops
-                    property int source: 0                   // 0 Wallhaven · 1 Steam
+                    property int source: 0                   // 0 Wallhaven · 1 Steam · 2 yande.re (el orden de la pila)
                     property string steamView: "video"       // video | scene | mine
                     readonly property var entries: [
                         { text: Tr.t("Wallhaven"), source: 0, view: "", child: false },
+                        { text: "yande.re", source: 2, view: "", child: false },
                         { text: Tr.t("Steam"), source: 1, view: "", child: false },
                         { text: Tr.t("Vídeos"), source: 1, view: "video", child: true },
                         { text: Tr.t("Escenas"), source: 1, view: "scene", child: true },
@@ -714,7 +715,7 @@ ApplicationWindow {
                         source = e.source
                         if (e.view !== "") steamView = e.view
                     }
-                    function isOn(e) { return e.source === source && (e.view === "" ? e.source === 0 : e.view === steamView) }
+                    function isOn(e) { return e.source === source && (e.view === "" ? e.source !== 1 : e.view === steamView) }
                     columns: win.narrow ? 1 : 2
                     columnSpacing: 18
                     rowSpacing: 10
@@ -724,7 +725,7 @@ ApplicationWindow {
                         Layout.fillWidth: true
                         spacing: 6
                         Repeater {
-                            model: shops.entries.filter(e => e.source === 0 || e.child)
+                            model: shops.entries.filter(e => e.source !== 1 || e.child)
                             FilterChip {
                                 id: shopChip
                                 required property var modelData
@@ -760,7 +761,7 @@ ApplicationWindow {
                                     leftInset: shopItem.modelData.child ? 16 : 0
                                     leftPadding: shopItem.modelData.child ? 34 : 18
                                     text: shopItem.modelData.text
-                                    icon.source: shopItem.modelData.child ? "" : win.iconUrl(shopItem.modelData.source === 1 ? "steam" : "workshop")
+                                    icon.source: shopItem.modelData.child ? "" : win.iconUrl(["workshop", "steam", "ilustraciones"][shopItem.modelData.source])
                                     font.weight: shopItem.modelData.child ? Font.Normal : Font.DemiBold
                                     highlighted: shops.isOn(shopItem.modelData)
                                     onClicked: shops.pick(shopItem.modelData)
@@ -793,6 +794,11 @@ ApplicationWindow {
                             SteamPage {
                                 mine: shops.steamView === "mine"
                                 type: shops.steamView === "scene" ? "scene" : "video"
+                            }
+                            WorkshopPage {
+                                shop: Yandere
+                                yandere: true
+                                onNotify: (text, isError) => win.notify(text, isError)
                             }
                         }
                     }

@@ -198,7 +198,7 @@ GridLayout {
                     }
                     Hint {
                         text: Tr.t("Desactivado al principio, como en Steam. Mientras esté desactivado, esos fondos no se descargan y su ")
-                              + Tr.t("vista previa no se muestra. Solo afecta al Workshop de Steam: Wallhaven sigue mostrando solo contenido apto para todos.")
+                              + Tr.t("vista previa no se muestra. Solo afecta al Workshop de Steam: Wallhaven y yande.re siguen mostrando solo contenido apto para todos.")
                     }
                 }
 
