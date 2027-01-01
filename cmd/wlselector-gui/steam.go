@@ -60,6 +60,21 @@ func (b *bridge) connectSteam() {
 			b.loadSteam()
 		}, "steam", "engine", "remove")
 	})
+	// La carpeta de Wallpaper Engine elegida a mano ("" vuelve a buscarla sola).
+	b.Do("setEngineFolder", func(a qml.Args) {
+		args := []string{"steam", "engine", "use", "--auto"}
+		if dirs := localPaths([]string{a.Str(0)}); a.Str(0) != "" && len(dirs) > 0 {
+			args = []string{"steam", "engine", "use", dirs[0]}
+		}
+		b.run(func(r result) {
+			if r.err != nil {
+				b.problem("%v", r.err)
+			} else {
+				b.notice("%s", strings.TrimSpace(r.out))
+			}
+			b.loadSteam()
+		}, args...)
+	})
 	b.Do("steamLogout", func(qml.Args) {
 		b.run(func(r result) {
 			if r.err != nil {

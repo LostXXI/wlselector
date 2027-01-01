@@ -206,8 +206,11 @@ Conexion {
     // ── Steam (Workshop de Wallpaper Engine) ──
     // installed: SteamCMD descargado; account: cuenta; loggedIn: sesión guardada; adult: contenido para adultos permitido
     // engine: Wallpaper Engine listo para las escenas; engineFull: instalado entero (se puede recortar); engineMB: lo que ocupa
+    // engineSource: de dónde salen sus archivos (custom: la carpeta elegida · own: el que instaló WLSelector · steam: el del
+    // cliente de Steam); engineDir: esa carpeta; engineFolders: [{ path, kind: projects | workshop }] carpetas de fondos
+    // que ya hay en el equipo (los proyectos de su editor y el Workshop del cliente de Steam)
     property var steam: ({ installed: false, account: "", loggedIn: false, adult: false, has32bit: true,
-                           engine: false, engineFull: false, engineMB: 0 })
+                           engine: false, engineFull: false, engineMB: 0, engineSource: "", engineDir: "", engineFolders: [] })
     signal steamLoginStep(string step, string message)   // password | emailCode | appCode | phone | working | done | failed
     // Instalación de Wallpaper Engine: running; phase (preparing | downloading | verifying | trimming | done | failed |
     // cancelled); pct (0–100); doneMB y totalMB (0 si no se sabe); error
@@ -218,6 +221,7 @@ Conexion {
     function cancelEngine() { call("cancelEngine") }
     function trimEngine() { call("trimEngine") }
     function removeEngine() { call("removeEngine") }
+    function setEngineFolder(folder) { call("setEngineFolder", folder) }    // "" vuelve a buscarlo solo
     signal steamLoginNeeded()
     function loadSteam() { call("loadSteam") }
     function steamLogin(user, password) { call("steamLogin", user, password) }

@@ -528,7 +528,7 @@ func (l *Library) SyncFolders() (SyncReport, error) {
 			return rep, dbErr(err)
 		}
 		for _, p := range inside {
-			if sys.Exists(p) {
+			if sys.Exists(p) && !notAWallpaper(p, dir) {
 				continue
 			}
 			n, err := l.changed("DELETE FROM wallpapers WHERE path = ?1", p)
@@ -760,12 +760,18 @@ func collectFiles(dir string, rep *ImportReport) []string {
 	var out []string
 	var walk func(string)
 	walk = func(d string) {
-		if IsScene(d) { // una escena es un solo fondo: su project.json (la vista previa y lo demás no se listan)
+		// La carpeta de un proyecto de Wallpaper Engine (del Workshop o de su editor, como projects/myprojects) es un
+		// solo fondo: su escena o su vídeo. Su preview.jpg, sus texturas y lo demás no son fondos y no se listan.
+		if _, ok := readProject(d); ok {
 			if found := guard.Programs(d); len(found) > 0 { // un .exe escondido: no se añade
 				rep.Errors = append(rep.Errors, FileError{d, guard.Describe(found)})
 				return
 			}
-			out = append(out, filepath.Join(d, backend.SceneFile))
+			if f := projectWallpaper(d); f != "" {
+				out = append(out, f)
+			} else {
+				rep.Unsupported++ // una web, un programa, un preset…: WLSelector no los pone
+			}
 			return
 		}
 		ents, err := os.ReadDir(d)
@@ -790,21 +796,62 @@ func collectFiles(dir string, rep *ImportReport) []string {
 	return out
 }
 
-// IsScene dice si la carpeta es una escena de Wallpaper Engine: un project.json de tipo «scene» con su scene.pkg (o el
-// scene.json que indica).
-func IsScene(dir string) bool {
+// project es lo que dice el project.json de un proyecto de Wallpaper Engine.
+type project struct {
+	Type string `json:"type"` // scene, video, web, application…
+	File string `json:"file"` // el archivo principal: scene.json, el vídeo, index.html…
+}
+
+// readProject lee el project.json de la carpeta (ok = false si no tiene o no se entiende).
+func readProject(dir string) (project, bool) {
+	var p project
 	b, err := os.ReadFile(filepath.Join(dir, backend.SceneFile))
-	if err != nil {
+	if err != nil || json.Unmarshal(bytes.TrimPrefix(b, []byte("\ufeff")), &p) != nil {
+		return project{}, false
+	}
+	return p, true
+}
+
+// IsScene dice si la carpeta es una escena de Wallpaper Engine: un project.json de tipo «scene» con su scene.pkg, el
+// archivo que indica o su scene.json (los proyectos del editor van en archivos sueltos).
+func IsScene(dir string) bool {
+	p, ok := readProject(dir)
+	if !ok || !strings.EqualFold(p.Type, "scene") {
 		return false
 	}
-	var p struct {
-		Type string `json:"type"`
-		File string `json:"file"`
+	return sys.IsFile(filepath.Join(dir, "scene.pkg")) || sys.IsFile(filepath.Join(dir, "scene.json")) ||
+		p.File != "" && sys.IsFile(filepath.Join(dir, filepath.Base(p.File)))
+}
+
+// projectWallpaper es el fondo de la carpeta de un proyecto de Wallpaper Engine: su project.json si es una escena, su
+// vídeo si es de vídeo; "" si no es ninguno de los dos.
+func projectWallpaper(dir string) string {
+	p, _ := readProject(dir)
+	switch {
+	case IsScene(dir):
+		return filepath.Join(dir, backend.SceneFile)
+	case strings.EqualFold(p.Type, "video") && p.File != "":
+		f := filepath.Join(dir, filepath.Base(p.File))
+		if sys.IsFile(f) && backend.KindOf(f) == backend.Video {
+			return f
+		}
 	}
-	if json.Unmarshal(bytes.TrimPrefix(b, []byte("\ufeff")), &p) != nil || !strings.EqualFold(p.Type, "scene") {
-		return false
+	return ""
+}
+
+// notAWallpaper dice si el archivo está dentro de la carpeta de un proyecto de Wallpaper Engine sin ser su fondo (su
+// preview.jpg, una textura…), sin subir más allá de top. Las bibliotecas de antes los tenían como imágenes.
+func notAWallpaper(path, top string) bool {
+	top = strings.TrimRight(top, "/")
+	for d := filepath.Dir(path); len(d) >= len(top) && strings.HasPrefix(d, top); d = filepath.Dir(d) {
+		if _, ok := readProject(d); ok {
+			return projectWallpaper(d) != path
+		}
+		if d == top || d == "/" {
+			break
+		}
 	}
-	return sys.IsFile(filepath.Join(dir, "scene.pkg")) || p.File != "" && sys.IsFile(filepath.Join(dir, filepath.Base(p.File)))
+	return false
 }
 
 // kindOf es el tipo de fondo de un archivo; un project.json solo cuenta si su carpeta es una escena.

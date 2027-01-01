@@ -26,7 +26,10 @@ uso desde la terminal y notas de desarrollo. Para instalar, mira el [README](../
   cambiar: lo que copies aparece solo y lo que borres desaparece. Lo que quitas a mano no vuelve.
 - **Carpetas de la biblioteca** (*Ajustes → Biblioteca*): la lista de carpetas con cuántos fondos tiene cada una, para
   abrirlas, añadir otra o quitarla. Quitar una carpeta la deja de revisar y quita sus fondos de la biblioteca (los
-  archivos no se tocan; los que también están en otra carpeta añadida se quedan).
+  archivos no se tocan; los que también están en otra carpeta añadida se quedan). Si el escritorio no da su propio
+  cuadro para elegir carpetas (Wayfire sin portal, por ejemplo), sale el de Qt, con el diseño de Fusion y los colores
+  de WLSelector (`QT_FILE_SELECTORS=Fusion`; antes, con el Qt 6.8 del AppImage, la barra de la ruta salía en blanco y
+  no se leía).
 - **Gestor de archivos** (*Ajustes → Biblioteca*): con cuál se abren las carpetas desde WLSelector (botones «Abrir» y
   «Mostrar en la carpeta», y las carpetas de los iconos del escritorio). «Automático» usa el predeterminado del sistema;
   la lista son los gestores instalados (los programas que abren carpetas y se presentan como gestor de archivos).
@@ -706,6 +709,18 @@ necesitaría tu sesión web de Steam, y nunca la pide.
   el Workshop se descarga igual). Una instalación entera de antes se recorta con **Liberar espacio** (o
   `wlselector steam engine trim`); *Ajustes* también permite borrarlo. Desde la terminal:
   `wlselector steam engine install|trim|remove`.
+- **Wallpaper Engine que ya tienes:** si está instalado con el cliente de Steam (en cualquiera de sus bibliotecas, las
+  de otro disco incluidas, y también el Steam de Flatpak o Snap), las escenas usan su carpeta `assets` sin instalar nada
+  ni iniciar sesión; WLSelector solo la lee (no la copia, no la cambia, y «Borrar Wallpaper Engine» no la toca). Si está
+  en otra carpeta, *Ajustes → Steam y Wallpaper Engine → Elegir la carpeta de Wallpaper Engine…* (vale la suya o su
+  carpeta `assets`; `wlselector steam engine use CARPETA`, y `use --auto` para volver a buscarlo solo). Orden: la carpeta
+  elegida, el que instaló WLSelector y el del cliente de Steam. Esa misma sección ofrece añadir a la biblioteca los
+  proyectos propios de Wallpaper Engine (`projects/myprojects`, los del editor) y los fondos del Workshop a los que estás
+  suscrito en el cliente de Steam.
+- **Proyectos de Wallpaper Engine en una carpeta de la biblioteca:** cada uno es un solo fondo: su escena (también las
+  del editor, en archivos sueltos con `scene.json`) o su vídeo. Su `preview.jpg`/`preview.gif`, sus texturas y lo demás
+  no entran; los que no son escena ni vídeo (web, programas, presets) se saltan. Las vistas previas que añadió una
+  versión anterior se quitan al revisar la carpeta.
 - **Solo queda el vídeo:** tras descargar, el vídeo se mueve a la carpeta propia (y se convierte si elegiste otro tamaño o
   formato) y la carpeta que dejó SteamCMD se borra. El fondo funciona sin conexión. Una suscripción que ya estaba en el
   equipo no se toca: se copia su vídeo.

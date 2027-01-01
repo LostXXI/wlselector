@@ -917,5 +917,18 @@
  "Novedades": "What's new",
  "Reiniciar WLSelector": "Restart WLSelector",
  "Descarga la versión nueva desde GitHub, comprueba que llegó entera y la pone en lugar de la que tienes": "Downloads the new version from GitHub, checks it arrived complete and puts it in place of yours",
- "La versión %s ya está instalada, pero falta terminar de integrarla: sigue los pasos en la terminal.": "Version %s is already installed, but its integration still has to be finished: follow the steps in the terminal."
+ "La versión %s ya está instalada, pero falta terminar de integrarla: sigue los pasos en la terminal.": "Version %s is already installed, but its integration still has to be finished: follow the steps in the terminal.",
+ "Wallpaper Engine en tu equipo": "Wallpaper Engine on your computer",
+ "Encontrado en tu Steam: ": "Found in your Steam: ",
+ ". Las escenas usan sus archivos; WLSelector no los copia ni los cambia.": ". Scenes use its files; WLSelector doesn't copy or change them.",
+ "Las escenas usan el de esta carpeta: ": "Scenes use the one in this folder: ",
+ ". WLSelector no copia ni cambia sus archivos.": ". WLSelector doesn't copy or change its files.",
+ "Las escenas usan el que instaló WLSelector. Si ya lo tienes instalado en otro sitio, puedes elegir su carpeta.": "Scenes use the one WLSelector installed. If you already have it installed somewhere else, you can choose its folder.",
+ "No se encontró: ni en tu Steam ni instalado por WLSelector. Si lo tienes en otra carpeta (otro disco, por ejemplo), elígela.": "Not found: neither in your Steam nor installed by WLSelector. If you have it in another folder (another drive, for example), choose it.",
+ "Elegir la carpeta de Wallpaper Engine…": "Choose the Wallpaper Engine folder…",
+ "La carpeta de Wallpaper Engine (la que tiene assets dentro)": "The Wallpaper Engine folder (the one with assets inside)",
+ "Buscarlo solo": "Find it automatically",
+ "Tus proyectos de Wallpaper Engine: ": "Your Wallpaper Engine projects: ",
+ "Tus fondos del Workshop en Steam: ": "Your Steam Workshop wallpapers: ",
+ "Añadir a la biblioteca": "Add to library"
 }
