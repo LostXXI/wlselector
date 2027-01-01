@@ -151,6 +151,7 @@ ApplicationWindow {
     Connections {
         target: Bridge
         function onTrialEnded(quit) { if (quit) { win.trialAsked = true; win.close() } }
+        function onQuitRequested() { Qt.quit() }     // «Reiniciar WLSelector» tras actualizar
     }
     Dialogo {
         id: trialCloseDialog
@@ -599,6 +600,81 @@ ApplicationWindow {
                     visible: win.narrow && win.pageIndex === 0  // con barra lateral, está abajo en ella
                     highlighted: true
                     onClicked: Bridge.openHud()
+                }
+            }
+
+            // Versión nueva en GitHub (cmd/wlselector-gui/actualizar.go): actualizar el AppImage integrado.
+            Rectangle {
+                id: updateBanner
+                readonly property string state: Bridge.updateState
+                visible: (state === "available" && !Bridge.updateDismissed) || state === "downloading" || state === "installing"
+                         || state === "done" || state === "terminal" || (state === "error" && Bridge.updateVersion !== "")
+                Layout.fillWidth: true
+                Layout.margins: win.narrow ? 10 : 16
+                Layout.bottomMargin: 0
+                implicitHeight: updateRow.implicitHeight + 16
+                radius: 2
+                readonly property bool failed: state === "error" || state === "terminal"
+                color: failed ? Qt.rgba(0.88, 0.34, 0.37, 0.10) : Qt.rgba(win.accent.r, win.accent.g, win.accent.b, 0.10)
+                border.color: failed ? Qt.rgba(0.88, 0.34, 0.37, 0.6) : Qt.rgba(win.accent.r, win.accent.g, win.accent.b, 0.5)
+                RowLayout {
+                    id: updateRow
+                    anchors { fill: parent; margins: 8; leftMargin: 12 }
+                    spacing: 10
+                    Texto {
+                        text: updateBanner.failed ? "⚠" : "◆"; size: 1.1; Layout.fillWidth: false
+                        color: updateBanner.failed ? "#e0575e" : win.accent
+                    }
+                    Texto {
+                        text: {
+                            const v = "WLSelector " + Bridge.updateVersion
+                            switch (updateBanner.state) {
+                            case "downloading": return Tr.t("Descargando ") + v + "…  " + Bridge.updateProgress + " %"
+                            case "installing": return Tr.t("Instalando ") + v + "…"
+                            case "done": return "<b>" + v + Tr.t(" instalado.</b> Reinicia WLSelector para usarlo (el fondo que tienes puesto sigue igual).")
+                            case "error": case "terminal": return Bridge.updateError
+                            }
+                            return "<b>" + Tr.t("Hay una versión nueva: ") + v + "</b>"
+                                   + (Bridge.updateTest ? Tr.t(" (de prueba)") : "") + Tr.t(". Tienes la ") + Bridge.updateCurrent + "."
+                        }
+                    }
+                    ProgressBar {
+                        visible: updateBanner.state === "downloading"
+                        from: 0; to: 100; value: Bridge.updateProgress
+                        Layout.preferredWidth: win.em * 10
+                    }
+                    BusyIndicator {
+                        running: updateBanner.state === "installing"
+                        visible: running
+                        Layout.preferredHeight: 24
+                        Layout.preferredWidth: 24
+                    }
+                    Button {
+                        text: Tr.t("Novedades")
+                        flat: true
+                        visible: updateBanner.state === "available" && Bridge.updatePage !== ""
+                        onClicked: Qt.openUrlExternally(Bridge.updatePage)
+                        ToolTip.visible: hovered
+                        ToolTip.text: Tr.t("Abre en el navegador la página de esta versión en GitHub")
+                    }
+                    Button {
+                        text: updateBanner.state === "done" ? Tr.t("Reiniciar WLSelector")
+                            : updateBanner.state === "error" ? Tr.t("Reintentar") : Tr.t("Actualizar")
+                        highlighted: true
+                        visible: updateBanner.state === "available" || updateBanner.state === "done"
+                                 || updateBanner.state === "error"
+                        onClicked: updateBanner.state === "done" ? Bridge.restartApp()
+                                 : updateBanner.state === "error" ? Bridge.checkUpdate() : Bridge.installUpdate()
+                        ToolTip.visible: hovered && updateBanner.state === "available"
+                        ToolTip.text: Tr.t("Descarga la versión nueva desde GitHub, comprueba que llegó entera y la pone en lugar de la que tienes")
+                    }
+                    ToolButton {
+                        text: "✕"
+                        visible: updateBanner.state === "available" || updateBanner.failed || updateBanner.state === "done"
+                        onClicked: updateBanner.state === "available" ? Bridge.dismissUpdate() : Bridge.updateState = ""
+                        ToolTip.visible: hovered
+                        ToolTip.text: Tr.t("Ahora no")
+                    }
                 }
             }
 

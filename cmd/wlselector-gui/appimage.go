@@ -47,22 +47,9 @@ func appImageOffer() string {
 
 func (b *bridge) connectAppImage() {
 	b.Do("integrateAppImage", func(qml.Args) {
-		img := sys.AppImage()
-		if img == "" {
-			return
+		if img := sys.AppImage(); img != "" {
+			b.integrateIn(img)
 		}
-		t := apps.Terminal("")
-		if t == "" {
-			b.problem("No encontré una terminal. Abre una y ejecuta:  %s --integrar", img)
-			return
-		}
-		args := apps.InTerminal(t, img, "--integrar", "--ventana")
-		if !apps.Start(os.Getenv("HOME"), args[0], args[1:]...) {
-			b.problem("No se pudo abrir %s. Abre una terminal y ejecuta:  %s --integrar", t, img)
-			return
-		}
-		b.notice("Sigue los pasos en la terminal. Cuando termine, abre WLSelector desde el menú de aplicaciones o con Meta+Alt+W.")
-		b.Set(map[string]any{"appImageOffer": ""})
 	})
 	b.Do("dismissAppImage", func(a qml.Args) {
 		if a.Bool(0) { // «No volver a preguntar»
@@ -72,6 +59,22 @@ func (b *bridge) connectAppImage() {
 		}
 		b.Set(map[string]any{"appImageOffer": ""})
 	})
+}
+
+// integrateIn abre una terminal que integra ese AppImage (install.sh --appimage, que puede pedir la contraseña).
+func (b *bridge) integrateIn(img string) {
+	t := apps.Terminal("")
+	if t == "" {
+		b.problem("No encontré una terminal. Abre una y ejecuta:  %s --integrar", img)
+		return
+	}
+	args := apps.InTerminal(t, img, "--integrar", "--ventana")
+	if !apps.Start(os.Getenv("HOME"), args[0], args[1:]...) {
+		b.problem("No se pudo abrir %s. Abre una terminal y ejecuta:  %s --integrar", t, img)
+		return
+	}
+	b.notice("Sigue los pasos en la terminal. Cuando termine, abre WLSelector desde el menú de aplicaciones o con Meta+Alt+W.")
+	b.Set(map[string]any{"appImageOffer": ""})
 }
 
 func (b *bridge) loadAppImage() { b.Set(map[string]any{"appImageOffer": appImageOffer()}) }

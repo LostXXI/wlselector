@@ -50,6 +50,26 @@ Conexion {
     property string appImageOffer: ""     // "" | "integrar" | "actualizar"
     function integrateAppImage() { call("integrateAppImage") }
     function dismissAppImage(forever) { call("dismissAppImage", forever) }
+
+    // ── Actualizaciones del AppImage integrado (cmd/wlselector-gui/actualizar.go) ──
+    property bool updateSupported: false   // hay un AppImage integrado que actualizar
+    property bool updateCheck: true        // buscar al abrir la ventana
+    property bool updatePrerelease: false  // contar también las versiones de prueba
+    property string updateCurrent: ""
+    property string updateState: ""        // "" | checking | available | downloading | installing | done | uptodate | error | terminal
+    property string updateVersion: ""
+    property string updatePage: ""
+    property string updateNotes: ""
+    property bool updateTest: false        // la nueva es de prueba
+    property int updateProgress: 0
+    property string updateError: ""
+    property bool updateDismissed: false   // «Ahora no»: el aviso no sale hasta la próxima vez que se abra
+    signal quitRequested()
+    function checkUpdate() { call("checkUpdate") }
+    function setUpdateOptions(check, prerelease) { call("setUpdateOptions", check, prerelease) }
+    function installUpdate() { call("installUpdate") }
+    function dismissUpdate() { call("dismissUpdate") }
+    function restartApp() { call("restartApp") }
     // ── Versión portable: modo prueba (los fondos son solo para esta sesión) ──
     property bool portable: false
     property bool trialMode: false        // los fondos que se pongan son de prueba

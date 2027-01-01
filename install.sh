@@ -14,6 +14,9 @@
 #   ./install.sh --uninstall     desinstala WLSelector y los paquetes que instaló este script (los que ya tenías, no);
 #                                es lo mismo que ./desinstalar.sh o, una vez instalado, wlselector-desinstalar
 #   ./install.sh --yes  (-y)     responde «sí» a todo (sin preguntas)
+#   WLSelector.AppImage --integrar --actualizar
+#                                tras una actualización (la hace WLSelector): vuelve a integrar sin preguntas, sin
+#                                instalar paquetes y diciendo «no» a lo opcional (no pone ni quita nada que no estuviera)
 #   ./install.sh --dry-run       muestra lo que haría, sin instalar ni cambiar nada
 #   ./install.sh --help  (-h)    muestra esta ayuda
 #
@@ -88,6 +91,7 @@ APPIMAGE_MODO=0
 ESCRITORIO=""
 SOLO_DEPS=0
 SI=0
+ACTUALIZAR=0
 SIMULAR=0
 QUITAR=0
 for a in "$@"; do
@@ -101,6 +105,7 @@ for a in "$@"; do
         # (los nombres en español siguen funcionando, por compatibilidad)
         --deps-only|--solo-dependencias) SOLO_DEPS=1 ;;
         --yes|-y|--si|--sí) SI=1 ;;
+        --actualizar|--update) ACTUALIZAR=1 ;;
         --dry-run|--simular) SIMULAR=1 ;;
         --uninstall|--desinstalar) QUITAR=1 ;;
         --appimage) APPIMAGE_MODO=1 ;;
@@ -112,6 +117,7 @@ if [ "$APPIMAGE_MODO" = 1 ]; then
     { [ -n "${APPIMAGE:-}" ] && [ -x "$DIR/usr/bin/wlselector" ]; } || error "--appimage es para el AppImage: úsalo así:  WLSelector.AppImage --integrar"
     PRECOMPILADO=1
 fi
+[ "$ACTUALIZAR" = 0 ] || [ "$APPIMAGE_MODO" = 1 ] || error "--actualizar es para el AppImage: WLSelector.AppImage --integrar --actualizar"
 # Con --yes, los gestores de paquetes tampoco preguntan.
 SIN_PREGUNTAR_PACMAN=""
 SIN_PREGUNTAR_APT=""
@@ -140,6 +146,13 @@ hacer() {
 }
 
 preguntar() { # preguntar "¿Texto?" → 0 = sí
+    # Al actualizar (--actualizar), sin preguntas: sí a lo que deja el AppImage nuevo en su sitio, no a todo lo demás.
+    if [ "$ACTUALIZAR" = 1 ]; then
+        case "$1" in
+            "¿Copiar WLSelector a ~/Applications"*|"¿Seguir sin ellos?"*) return 0 ;;
+            *) printf '%s → no (actualización)\n' "$1"; return 1 ;;
+        esac
+    fi
     [ "$SI" = 1 ] && return 0
     [ "$SIMULAR" = 1 ] && { printf '%s [S/n] (simulado: sí)\n' "$1"; return 0; }
     printf '%s [S/n] ' "$1"
@@ -148,7 +161,7 @@ preguntar() { # preguntar "¿Texto?" → 0 = sí
 }
 
 preguntar_no() { # como preguntar, pero por defecto NO (también con --yes)
-    [ "$SI" = 1 ] && return 1
+    [ "$SI" = 1 ] || [ "$ACTUALIZAR" = 1 ] && return 1
     [ "$SIMULAR" = 1 ] && { printf '%s [s/N] (simulado: no)\n' "$1"; return 1; }
     printf '%s [s/N] ' "$1"
     read -r r || r=n
@@ -240,8 +253,8 @@ elif command -v sudo >/dev/null 2>&1; then
     ROOT=sudo
 elif command -v doas >/dev/null 2>&1; then
     ROOT=doas
-elif [ "$GESTOR" = otro ]; then
-    ROOT=sudo        # (no se usa: con otros sistemas no se instalan paquetes)
+elif [ "$GESTOR" = otro ] || [ "$ACTUALIZAR" = 1 ]; then
+    ROOT=sudo        # (no se usa: con otros sistemas, y al actualizar, no se instalan paquetes)
 else
     [ "$GESTOR" != apt ] || error "no encontré sudo. Instálalo y date permiso (como root: su -c 'apt-get install sudo && adduser $(id -un) sudo'), cierra sesión y vuelve a entrar."
     error "no encontré sudo ni doas para instalar paquetes."
@@ -390,6 +403,12 @@ if [ "$TRAE_PROGRAMAS" = 1 ]; then
     ARCH_AUR=""
     SIN_REPO=""
 fi
+# Al actualizar no se instalan paquetes: los que hacían falta ya se instalaron al integrarlo la primera vez.
+if [ "$ACTUALIZAR" = 1 ]; then
+    PAQUETES=""
+    ARCH_AUR=""
+    SIN_REPO=""
+fi
 
 paso "Escritorio: $NOMBRE · paquetes con: $GESTOR · permisos con: $ROOT$( [ "$PRECOMPILADO" = 1 ] && { [ "$APPIMAGE_MODO" = 1 ] && echo ' · AppImage' || echo ' · versión precompilada'; })$( [ "$SIMULAR" = 1 ] && echo ' · MODO SIMULACIÓN')"
 
@@ -440,7 +459,7 @@ if [ "$ESCRITORIO" = wlroots ] || [ "$ESCRITORIO" = niri ] || [ "$ESCRITORIO" = 
     TEMAS=$(for d in /usr/share/icons/* "$HOME/.local/share/icons"/* "$HOME/.icons"/*; do
                 [ -f "$d/index.theme" ] && { [ -d "$d/scalable" ] || [ -d "$d/48x48" ] || [ -d "$d/32x32" ]; } && basename "$d"
             done 2>/dev/null | grep -vx 'hicolor\|default\|locolor' | head -1)
-    if [ -z "$TEMAS" ]; then
+    if [ -z "$TEMAS" ] && [ "$ACTUALIZAR" = 0 ]; then
         aviso "no hay ningún tema de iconos instalado: se instalará Adwaita (para los iconos de archivos y carpetas)."
         instalar_paquetes adwaita-icon-theme || aviso "no se pudo instalar adwaita-icon-theme"
     fi
@@ -1042,7 +1061,7 @@ paso "WLSelector $("$BIN/wlselector" --version 2>/dev/null | sed 's/^WLSelector 
 echo "   • Ábrelo desde el menú (WLSelector) o con:  $BIN/wlselector-gui"
 echo "   • $ATAJOS"
 echo "   • Primer paso: «Añadir → Carpeta…» con tus fondos."
-[ "$APPIMAGE_MODO" = 0 ] || echo "   • El AppImage quedó en $IMG. Para actualizar, abre el nuevo y pulsa «Integrar este»."
+[ "$APPIMAGE_MODO" = 0 ] || echo "   • El AppImage quedó en $IMG. Se actualiza solo: WLSelector avisa cuando hay una versión nueva (Ajustes → Actualizaciones)."
 case ":$PATH:" in
     *":$BIN:"*) ;;
     # (Debian, Ubuntu…: ~/.profile ya lo añade si la carpeta existe, y ahora existe)
