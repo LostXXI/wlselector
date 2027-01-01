@@ -120,8 +120,9 @@ Recuento de las 80 escenas descargadas (qué usa cada una, mirando su `scene.jso
 - [x] E4. Lo pequeño que falta: refracción de partículas, partículas en fila y estelas de cuerda, rayos de luz,
   vídeos dentro de la escena, pasadas «copy» de los efectos.
 - [x] E6. **Sonidos de la escena** (23 de 80 traen música o ambiente propio: lluvia, lofi, reproductores hechos con
-  scripts): capas «sound» en bucle, al azar o una vez, con su volumen; siguen el ajuste de sonido de los vídeos
-  (apagado de serie) y se pausan con la escena. Scripts: `play`, `pause`, `stop`, `isPlaying`, `volume`.
+  scripts): capas «sound» en bucle, al azar o una vez, con su volumen; tienen su propio ajuste (Ajustes → Escenas →
+  «Reproducir la música y los sonidos de las escenas», con volumen; sin elegir, el del sonido de los vídeos) y se
+  pausan con la escena. Scripts: `play`, `pause`, `stop`, `isPlaying`, `volume`.
 - [x] E7. **Paralaje a la escala de WE y lo que faltaba del sonido** (Lost: «faltan las que reaccionan con sonido y
   las que se mueven con el mouse dando un efecto 3D»):
   - El paralaje movía las capas 5 veces menos que Wallpaper Engine: ahora profundidad × cantidad × influencia ×

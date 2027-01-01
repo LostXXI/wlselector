@@ -216,7 +216,7 @@ func (a *app) sceneProps(dir, key string) error {
 	features := scene.Features(dir) // qué enciende cada interruptor (reloj, reproductor…): su nombre no siempre lo dice
 	for _, p := range props {
 		if features[p.Name] == "" && p.Type == "bool" {
-			if f := scene.FeatureOfName(p.Name, p.Label); f != "" {
+			if f := scene.FeatureOfName(p.Name, p.Label+" "+p.Original); f != "" {
 				features[p.Name] = f
 			}
 		}
@@ -233,7 +233,8 @@ func (a *app) sceneProps(dir, key string) error {
 		list := []any{}
 		for _, p := range props {
 			_, changed := user[p.Name]
-			list = append(list, map[string]any{"name": p.Name, "type": p.Type, "label": p.Label, "feature": features[p.Name], "default": p.Value,
+			list = append(list, map[string]any{"name": p.Name, "type": p.Type, "label": p.Label, "original": p.Original,
+				"feature": features[p.Name], "default": p.Value,
 				"value": vals[p.Name], "changed": changed, "editable": p.Editable(), "shown": p.Shown(vals), "condition": p.Condition,
 				"min": p.Min, "max": p.Max, "step": p.Step, "precision": p.Precision, "options": p.Options})
 		}
@@ -542,11 +543,10 @@ func liveScene(o options) error {
 	return sc.RunLive(shm, fps, stop)
 }
 
-// sceneSounds hace sonar la música y los sonidos que trae la escena con el sonido y el volumen de los vídeos (los de
-// Ajustes; apagado de serie), al día mientras se ve. Devuelve con qué pararlos. Sin mpv, la escena no suena.
+// sceneSounds hace sonar la música y los sonidos que trae la escena si está encendido en Ajustes (ver playing), al
+// día mientras se ve. Devuelve con qué pararlos. Sin mpv, la escena no suena.
 func sceneSounds(sc *scene.Scene) func() {
-	load, _, _, ok := videoSettings(detectBackend())
-	if !sc.HasSounds() || !ok {
+	if !sc.HasSounds() {
 		return func() {}
 	}
 	p := audio.NewPlayer()
@@ -555,7 +555,7 @@ func sceneSounds(sc *scene.Scene) func() {
 		return func() {}
 	}
 	sc.Player = p
-	apply := func() { s := load(); p.SetLevel(s.Sound, s.Volume) }
+	apply := func() { p.SetLevel(loadSceneSettings().playing()) }
 	apply()
 	done := make(chan struct{})
 	go func() {
@@ -744,6 +744,28 @@ type sceneSettings struct {
 	CameraZoom int  `json:"cameraZoom"`
 	// GPU: con qué gráfica se dibujan: gpu.PreferAuto (la dedicada si hay dos) o gpu.PreferIntegrated
 	GPU string `json:"gpu"`
+	// Play: suenan la música y los sonidos que traen las escenas, a PlayVolume %. Sin elegir (nil), como el sonido de
+	// los vídeos (lo que se usaba antes de tener su propio ajuste).
+	Play       *bool `json:"play,omitempty"`
+	PlayVolume *int  `json:"playVolume,omitempty"`
+}
+
+// playing dice si suenan la música y los sonidos de las escenas, y a qué volumen.
+func (s sceneSettings) playing() (on bool, volume int) {
+	on, volume = false, 50
+	if s.Play == nil || s.PlayVolume == nil {
+		if load, _, _, ok := videoSettings(detectBackend()); ok {
+			v := load()
+			on, volume = v.Sound, v.Volume
+		}
+	}
+	if s.Play != nil {
+		on = *s.Play
+	}
+	if s.PlayVolume != nil {
+		volume = min(max(*s.PlayVolume, 0), 100)
+	}
+	return on, volume
 }
 
 // sceneDevice es la gráfica con la que se dibujan las escenas (ver gpu.ForScenes): el motor de escenas la pide al
@@ -782,7 +804,7 @@ func (a *app) sceneLive() bool {
 }
 
 // sceneSettingsCmd es `wlselector scene settings [--live on|off] [--fps N] [--quality 0.25-1] [--sound on|off]
-// [--media on|off] [--camera on|off] [--camera-zoom 105-130] [--gpu auto|integrada]`.
+// [--media on|off] [--camera on|off] [--camera-zoom 105-130] [--gpu auto|integrada] [--play on|off] [--play-volume 0-100]`.
 func (a *app) sceneSettingsCmd(o options) error {
 	s := loadSceneSettings()
 	changed, err := s.readOptions(o)
@@ -798,7 +820,8 @@ func (a *app) sceneSettingsCmd(o options) error {
 	live := canLive && scener.LiveScenes()
 	if a.json {
 		used, dedicated := sceneGPUs()
-		printJSON(map[string]any{"live": s.Live, "fps": s.FPS, "quality": s.Quality, "sound": s.Sound, "media": s.Media, "desktopLive": live,
+		play, volume := s.playing()
+		printJSON(map[string]any{"play": play, "playVolume": volume, "live": s.Live, "fps": s.FPS, "quality": s.Quality, "sound": s.Sound, "media": s.Media, "desktopLive": live,
 			"oldGpu": gpu.Old(), "camera": s.Camera, "cameraZoom": s.CameraZoom, "gpu": s.GPU, "gpuUsed": used,
 			"hasDedicated": dedicated})
 		return nil
@@ -807,8 +830,8 @@ func (a *app) sceneSettingsCmd(o options) error {
 	return nil
 }
 
-// readOptions cambia los ajustes que se pasan (--live, --sound, --media, --camera on|off, --camera-zoom, --fps y
-// --quality). changed: se cambió alguno.
+// readOptions cambia los ajustes que se pasan (--live, --sound, --media, --camera, --play on|off, --camera-zoom,
+// --play-volume, --fps y --quality). changed: se cambió alguno.
 func (s *sceneSettings) readOptions(o options) (changed bool, err error) {
 	for _, t := range []struct {
 		name string
@@ -819,6 +842,17 @@ func (s *sceneSettings) readOptions(o options) (changed bool, err error) {
 			return false, err
 		}
 		changed = changed || set
+	}
+	play, volume := s.playing()
+	if set, err := o.toggle("--play", &play); err != nil {
+		return false, err
+	} else if set {
+		s.Play, changed = &play, true
+	}
+	if set, err := o.between("--play-volume", 0, 100, &volume); err != nil {
+		return false, err
+	} else if set {
+		s.PlayVolume, changed = &volume, true
 	}
 	for _, t := range []struct {
 		name   string
@@ -874,6 +908,11 @@ func (s sceneSettings) describe(live bool) string {
 	music := "saben qué suena en los reproductores"
 	if !s.Media {
 		music = "sin saber qué suena"
+	}
+	if on, v := s.playing(); on {
+		music += fmt.Sprintf(" · con su música (%d %%)", v)
+	} else {
+		music += " · sin su música"
 	}
 	cam := "cámara quieta"
 	if s.Camera {

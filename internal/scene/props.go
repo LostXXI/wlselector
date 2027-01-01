@@ -24,7 +24,8 @@ type Property struct {
 	Name      string   `json:"name"`
 	Type      string   `json:"type"` // bool, color, slider, combo, textinput, group, text, scenetexture, file…
 	Label     string   `json:"label"`
-	Value     any      `json:"value"` // la del autor: bool, «r g b», número o texto
+	Original  string   `json:"original,omitempty"` // lo que escribió el autor, si Label es una traducción
+	Value     any      `json:"value"`              // la del autor: bool, «r g b», número o texto
 	Min       float64  `json:"min,omitempty"`
 	Max       float64  `json:"max,omitempty"`
 	Step      float64  `json:"step,omitempty"`
@@ -36,8 +37,9 @@ type Property struct {
 
 // Option es una entrada de una lista (combo).
 type Option struct {
-	Label string `json:"label"`
-	Value string `json:"value"`
+	Label    string `json:"label"`
+	Original string `json:"original,omitempty"`
+	Value    string `json:"value"`
 }
 
 // Values son los valores de las propiedades por nombre.
@@ -61,15 +63,17 @@ func ReadProperties(dir string) ([]Property, error) {
 	}
 	var p struct {
 		General struct {
-			Properties map[string]map[string]any `json:"properties"`
+			Properties   map[string]map[string]any    `json:"properties"`
+			Localization map[string]map[string]string `json:"localization"`
 		} `json:"general"`
 	}
 	if err := json.Unmarshal(trimBOM(b), &p); err != nil {
 		return nil, fmt.Errorf("project.json: %w", err)
 	}
 	var out []Property
+	loc := localized(p.General.Localization)
 	for name, m := range p.General.Properties {
-		if pr := readProperty(name, m); pr.Type != "text" || pr.Label != "" {
+		if pr := readProperty(name, m, loc); pr.Type != "text" || pr.Label != "" {
 			out = append(out, pr)
 		}
 	}
@@ -83,9 +87,10 @@ func ReadProperties(dir string) ([]Property, error) {
 }
 
 // readProperty lee una propiedad del project.json, con su valor en el tipo que le toca.
-func readProperty(name string, m map[string]any) Property {
+func readProperty(name string, m map[string]any, loc map[string]string) Property {
 	pr := Property{Name: name, Type: strings.ToLower(str(m["type"])), Value: m["value"], Condition: strings.TrimSpace(str(m["condition"])),
-		Label: propertyLabel(str(m["text"])), Order: int(number(m["order"]))}
+		Order: int(number(m["order"]))}
+	pr.Label, pr.Original = propertyLabel(str(m["text"]), loc)
 	switch pr.Type {
 	case "":
 		pr.Type = "text" // solo texto (a menudo enlaces del autor)
@@ -102,7 +107,7 @@ func readProperty(name string, m map[string]any) Property {
 		pr.Value = colorText(m["value"])
 	case "combo":
 		pr.Value = valueText(m["value"])
-		pr.Options = comboOptions(m["options"])
+		pr.Options = comboOptions(m["options"], loc)
 	case "textinput":
 		pr.Value = str(m["value"])
 	}
@@ -110,12 +115,13 @@ func readProperty(name string, m map[string]any) Property {
 }
 
 // comboOptions lee las opciones de una lista desplegable.
-func comboOptions(v any) []Option {
+func comboOptions(v any, loc map[string]string) []Option {
 	list, _ := v.([]any)
 	var out []Option
 	for _, o := range list {
 		if om, ok := o.(map[string]any); ok {
-			out = append(out, Option{Label: propertyLabel(str(om["label"])), Value: valueText(om["value"])})
+			label, orig := propertyLabel(str(om["label"]), loc)
+			out = append(out, Option{Label: label, Original: orig, Value: valueText(om["value"])})
 		}
 	}
 	return out
@@ -269,12 +275,27 @@ var weLabels = map[string]string{
 	"ui_editor_properties_text":         "Texto",
 }
 
-// propertyLabel deja el texto de una propiedad legible: traduce las etiquetas de Wallpaper Engine y quita el HTML (los
-// autores ponen enlaces e imágenes de donaciones: no se carga nada, solo queda el texto).
-func propertyLabel(s string) string {
-	if t, ok := weLabels[strings.ToLower(strings.TrimSpace(s))]; ok {
-		return t
+// propertyLabel deja el texto de una propiedad legible y en español (ver traducir.go): las traducciones de la escena
+// (loc), las etiquetas de Wallpaper Engine o lo que escribió el autor traducido; y quita el HTML (los autores ponen
+// enlaces e imágenes de donaciones: no se carga nada, solo queda el texto). original es el texto del autor si label es
+// una traducción suya (vacío si no).
+func propertyLabel(s string, loc map[string]string) (label, original string) {
+	if t, ok := lookup(loc, strings.TrimSpace(s)); ok {
+		s = t
+	} else if t, ok := weLabels[strings.ToLower(strings.TrimSpace(s))]; ok {
+		return t, ""
 	}
+	s = cleanLabel(s)
+	if strings.Contains(s, "\n") || len([]rune(s)) > 60 { // un texto largo (créditos, avisos) no es una opción
+		return s, ""
+	}
+	if t, ok := toSpanish(s); ok && t != s {
+		return t, s
+	}
+	return s, ""
+}
+
+func cleanLabel(s string) string {
 	s = tagRe.ReplaceAllString(s, "\n")
 	s = anyTag.ReplaceAllString(s, "")
 	s = html.UnescapeString(s)

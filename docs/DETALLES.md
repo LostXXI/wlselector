@@ -723,9 +723,16 @@ necesitaría tu sesión web de Steam, y nunca la pide.
     en 16, 32 y 64 bandas, de graves a agudos, escaladas a lo fuerte que sonó hace poco). Se puede apagar en *Ajustes →
     Escenas → Reaccionar al sonido* o con `wlselector scene settings --sound off`.
     La **música y los sonidos que traen** algunas escenas (lluvia, truenos, reproductores hechos con scripts) suenan
-    con mpv, con el mismo ajuste que el sonido de los vídeos (apagado de serie) y su volumen, que se puede cambiar con
-    la escena puesta; se pausan cuando la escena deja de verse. Los archivos se sacan del paquete a
+    con mpv si está encendido *Ajustes → Escenas → Reproducir la música y los sonidos de las escenas* (con su volumen;
+    `wlselector scene settings --play on --play-volume 40`), en todos los escritorios y sin depender de lo que pone
+    los vídeos de fondo. Mientras no se elige, sigue al sonido de los vídeos (apagado de serie). Se puede cambiar con
+    la escena puesta (llega en 2 s); se pausan cuando la escena deja de verse. Los archivos se sacan del paquete a
     `$XDG_RUNTIME_DIR/wlselector/sonidos-*` (en memoria) solo si van a sonar, y se borran al quitar la escena.
+    Las **opciones de cada escena** salen en español: primero las traducciones que trae la propia escena (muchas
+    traen «es-419» o «es-es» en su `localization`), y si no, las de Wallpaper Engine o lo que escribió el autor en
+    inglés o en chino, traducido con un diccionario de lo que suelen decir («显示时钟 / Show Clock» → «Mostrar reloj»,
+    «鼠标轨迹总开关» → «Activar estela del ratón (general)»). Lo que no se entiende entero se deja como está, y con el
+    ratón encima se ve el texto del autor.
     Los **clics** (botones, menús y ventanas que se arrastran en algunas escenas) llegan con el botón izquierdo solo
     cuando se pulsa sobre el escritorio: un clic sobre una ventana o un panel no toca la escena (en X11 se mira qué
     hay bajo el ratón; en Wayland y en Plasma lo dice el propio escritorio). Responden las capas que esperan esos
