@@ -100,8 +100,16 @@ vuelve a integrar sin preguntas (`--integrar --actualizar`: no instala paquetes 
 Actualizaciones**: buscar al abrir (activado), incluir las versiones de prueba (activado hasta la 1.0, porque hasta
 entonces todas lo son) y **Buscar ahora**. Solo lee la lista pública de versiones: no envía nada tuyo.
 
+**Importante:** las casillas de *Ajustes → Actualizaciones* vienen activadas. Si desmarcas «Incluir las versiones de
+prueba», no te llegará ninguna versión hasta la 1.0.
+
 A mano, como antes: descarga el AppImage nuevo y ábrelo: la ventana dice **«Este AppImage no es el integrado»** →
-**Integrar este**. Desde la terminal: `./WLSelector-nuevo.AppImage --integrar`.
+**Integrar este**. Desde la terminal: `./WLSelector-nuevo.AppImage --integrar`. Hace falta hacerlo así:
+
+- **Una vez, si tienes una versión anterior a la 0.3.7**, que aún no traía el actualizador. Desde ahí se actualiza solo.
+- **Si nunca lo integraste** (lo abres siempre desde Descargas): sin integrar no hay un archivo fijo que cambiar. Con
+  integrarlo una vez basta.
+- En la **versión portable** no hay actualizador: copia el AppImage nuevo al pendrive en lugar del viejo.
 
 ## 6. Desinstalar
 

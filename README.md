@@ -224,9 +224,26 @@ carpeta personal ni tu cuenta de Steam.
 
 ## Actualizar o desinstalar
 
-**Actualizar:** dentro de la carpeta `wlselector`, ejecuta `git pull` y después `./install.sh`.
+### Actualizar
 
-**Icono propio:** guarda tu imagen como `~/.local/share/icons/hicolor/256x256/apps/wlselector.png` y vuelve a ejecutar
+Depende de cómo lo tengas:
+
+| Cómo lo tienes | Qué hacer |
+| --- | --- |
+| **AppImage integrado, 0.3.7 o posterior** | Nada: al abrir WLSelector, si hay una versión nueva, sale arriba **«Hay una versión nueva»** → **Actualizar**. La descarga, comprueba que llegó entera y la pone en su sitio; luego **Reiniciar WLSelector**. Tu biblioteca, tus ajustes y tu fondo se quedan. También en *Ajustes → Actualizaciones → Buscar ahora* |
+| **AppImage integrado, anterior a la 0.3.7** | Una sola vez a mano: descarga el AppImage nuevo de [Releases](https://github.com/LostXXI/wlselector/releases), `chmod +x` (o *Propiedades → Ejecutable*), ábrelo y pulsa **Integrar este** en el aviso de arriba. Desde ahí se actualiza solo |
+| **AppImage sin integrar** (lo abres desde Descargas) | No se actualiza solo: no hay un archivo fijo que cambiar. Pulsa **Integrar** una vez y desde ahí sí |
+| **Versión portable** (pendrive) | Copia el AppImage nuevo al pendrive en lugar del viejo |
+| **Desde el código** (`install.sh`) | En la carpeta `wlselector`: `git pull` y después `./install.sh` |
+
+En *Ajustes → Actualizaciones* hay dos casillas, **«Buscar actualizaciones al abrir WLSelector»** e **«Incluir las
+versiones de prueba»**, y las dos vienen activadas. Hasta la 1.0 todas las versiones son de prueba: si desmarcas la segunda, no te llegará ninguna hasta
+entonces. WLSelector solo lee la lista pública de versiones de GitHub: no envía nada tuyo. Más detalles en
+[WLSelector en AppImage](docs/APPIMAGE.md#5-actualizar).
+
+### Icono propio
+
+Guarda tu imagen como `~/.local/share/icons/hicolor/256x256/apps/wlselector.png` y vuelve a ejecutar
 `./install.sh`: el menú, el escritorio y la barra de tareas usan tu icono en vez del genérico de fondos.
 
 ### Actualizar desde NekoWall
@@ -248,7 +265,9 @@ el repositorio viejo al nuevo). El instalador lo ve y muda lo tuyo:
 
 La versión portable muda sus ajustes, su biblioteca y su SteamCMD (la carpeta `datos`) la primera vez que la abres.
 
-**Desinstalar:** en cualquier carpeta,
+### Desinstalar
+
+En cualquier carpeta,
 
 ```bash
 wlselector-desinstalar
