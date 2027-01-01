@@ -182,10 +182,10 @@ public:
     bool showing() const { return m_showing; }
     QString error() const { return m_error; }
 
-    void setScene(const QString &s) { if (s != m_scene) { m_scene = s; emit sceneChanged(); m_restart.start(); } }
-    void setCli(const QString &s) { if (s != m_cli) { m_cli = s; emit cliChanged(); m_restart.start(); } }
-    void setFps(int f) { f = qBound(1, f, 144); if (f != m_fps) { m_fps = f; emit fpsChanged(); m_restart.start(); } }
-    void setQuality(double q) { q = qBound(0.25, q, 1.0); if (q != m_quality) { m_quality = q; emit qualityChanged(); m_restart.start(); } }
+    void setScene(const QString &s) { if (s != m_scene) { m_scene = s; emit sceneChanged(); schedule(); } }
+    void setCli(const QString &s) { if (s != m_cli) { m_cli = s; emit cliChanged(); schedule(); } }
+    void setFps(int f) { f = qBound(1, f, 144); if (f != m_fps) { m_fps = f; emit fpsChanged(); schedule(); } }
+    void setQuality(double q) { q = qBound(0.25, q, 1.0); if (q != m_quality) { m_quality = q; emit qualityChanged(); schedule(); } }
     void setPaused(bool p) { if (p != m_paused) { m_paused = p; emit pausedChanged(); writeFlags(); } }
 
 signals:
@@ -200,7 +200,7 @@ signals:
 protected:
     void geometryChange(const QRectF &n, const QRectF &o) override {
         QQuickItem::geometryChange(n, o);
-        if (n.size() != o.size()) m_restart.start();
+        if (n.size() != o.size()) schedule();
     }
     void itemChange(ItemChange c, const ItemChangeData &d) override {
         QQuickItem::itemChange(c, d);
@@ -210,7 +210,7 @@ protected:
             if (m_window) m_window->removeEventFilter(this);
             m_window = d.window;
             if (m_window) m_window->installEventFilter(this);
-            m_restart.start();
+            schedule();
         }
     }
     bool eventFilter(QObject *o, QEvent *e) override {
@@ -304,6 +304,11 @@ protected:
     }
 
 private:
+    // schedule (re)lanza el dibujado en cuanto dejen de cambiar sus valores. Si ya está en marcha, espera un poco (al
+    // arrastrar el tamaño o cambiar varias opciones no se relanza por cada una); la primera vez, casi nada: al crear
+    // el fondo, Plasma pone todos sus valores seguidos y antes se esperaban 300 ms con la pantalla en negro.
+    void schedule() { m_restart.start(m_proc ? 300 : 30); }
+
     // start lanza (o relanza) el proceso que dibuja, al tamaño del fondo en píxeles reales.
     void start() {
         stop();

@@ -235,8 +235,10 @@ func (it *Item) readTags(tags []string) (notWallpaper bool) {
 	for _, t := range tags {
 		tag := strings.TrimSpace(t)
 		switch low := strings.ToLower(tag); {
-		case low == "video" || low == "scene" || low == "web" || low == "application" || low == "preset":
+		case low == "video" || low == "scene" || low == "web" || low == "application":
 			it.Type = low
+		case low == "preset": // una marca, no un tipo: el preset de una escena es una escena
+			it.Preset = true
 		case low == "everyone" || low == "questionable" || low == "mature":
 			it.Rating = tag
 		case low == "asset":
@@ -250,7 +252,7 @@ func (it *Item) readTags(tags []string) (notWallpaper bool) {
 		}
 	}
 	it.Adult = it.Rating == "Questionable" || it.Rating == "Mature"
-	return notWallpaper || it.Type == "preset"
+	return notWallpaper || it.Preset && it.Type != "scene"
 }
 
 // fill completa la dirección del fondo y su miniatura pequeña: Steam la reduce a 480×480 (~35 KB en vez de ~500 KB).

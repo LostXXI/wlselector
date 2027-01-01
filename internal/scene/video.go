@@ -52,8 +52,7 @@ type videoTex struct {
 
 // openVideo prepara el vídeo de una textura. nil si no se puede (sin ffmpeg, por ejemplo).
 func (r *renderer) openVideo(tx *wepkg.Texture) *videoTex {
-	ff, err := exec.LookPath("ffmpeg")
-	if err != nil || len(tx.Images) == 0 || len(tx.Images[0]) == 0 {
+	if len(tx.Images) == 0 || len(tx.Images[0]) == 0 {
 		return nil
 	}
 	mip := tx.Images[0][0]
@@ -62,6 +61,16 @@ func (r *renderer) openVideo(tx *wepkg.Texture) *videoTex {
 		return nil
 	}
 	vw, vh := float64(cmpOr(mip.Width, tx.ImageWidth)), float64(cmpOr(mip.Height, tx.ImageHeight))
+	return r.openVideoFile(file, vw, vh, tx.Interpolate(), tx.Clamp())
+}
+
+// openVideoFile prepara un vídeo de la caché (ver videoFile) de vw×vh (0: no se sabe) como textura. smooth y clamp:
+// cómo se lee (suavizado, sin repetirse por los bordes). nil si no se puede.
+func (r *renderer) openVideoFile(file string, vw, vh float64, smooth, clamp bool) *videoTex {
+	ff, err := exec.LookPath("ffmpeg")
+	if err != nil {
+		return nil
+	}
 	if vw <= 0 || vh <= 0 {
 		vw, vh = float64(r.w), float64(r.h)
 	}
@@ -91,7 +100,7 @@ func (r *renderer) openVideo(tx *wepkg.Texture) *videoTex {
 		return nil
 	}
 	v.cmd, v.out = cmd, tgt
-	tgt.tex.params(tx.Interpolate(), tx.Clamp(), false)
+	tgt.tex.params(smooth, clamp, false)
 	v.planes = [3]*glTex{upload(nil, w, h, 1, false, true, false), upload(nil, w/2, h/2, 1, true, true, false),
 		upload(nil, w/2, h/2, 1, true, true, false)}
 	v.k = [3]float32{0.299, 0.587, 0.114} // BT.601; en alta definición, BT.709 (lo que supone mpv)

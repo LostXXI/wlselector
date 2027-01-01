@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"image/color"
 	"image/draw"
 	_ "image/gif" // imágenes incrustadas en las texturas
 	_ "image/jpeg"
@@ -210,9 +211,7 @@ func (t *Texture) RGBA(n int) (pix []byte, width, height, channels int, err erro
 			return nil, 0, 0, 0, fmt.Errorf("imagen de la textura: %w", err)
 		}
 		b := img.Bounds()
-		rgba := image.NewNRGBA(image.Rect(0, 0, b.Dx(), b.Dy()))
-		draw.Draw(rgba, rgba.Bounds(), img, b.Min, draw.Src)
-		return rgba.Pix, b.Dx(), b.Dy(), 4, nil
+		return toNRGBA(img), b.Dx(), b.Dy(), 4, nil
 	}
 	switch t.Format {
 	case RGBA8888:
@@ -226,6 +225,63 @@ func (t *Texture) RGBA(n int) (pix []byte, width, height, channels int, err erro
 		return pix, m.Width, m.Height, 4, err
 	}
 	return nil, 0, 0, 0, fmt.Errorf("formato de textura desconocido (%d)", t.Format)
+}
+
+// toNRGBA da los píxeles RGBA sin premultiplicar de la imagen. Los tipos que dan PNG y JPG van sin image/draw, que
+// para NRGBA pasa píxel a píxel por colores de 16 bits (era casi un tercio de lo que tarda en abrirse una escena).
+func toNRGBA(img image.Image) []byte {
+	b := img.Bounds()
+	w, h := b.Dx(), b.Dy()
+	switch m := img.(type) {
+	case *image.NRGBA:
+		if m.Stride == w*4 && len(m.Pix) == w*h*4 {
+			return m.Pix
+		}
+		out := make([]byte, w*h*4)
+		for y := range h {
+			copy(out[y*w*4:(y+1)*w*4], m.Pix[m.PixOffset(b.Min.X, b.Min.Y+y):])
+		}
+		return out
+	case *image.RGBA: // PNG sin transparencia (todo opaco: premultiplicar no cambia nada)
+		opaque := true
+		for y := b.Min.Y; y < b.Max.Y && opaque; y++ {
+			row := m.Pix[m.PixOffset(b.Min.X, y):][:w*4]
+			for i := 3; i < len(row); i += 4 {
+				if row[i] != 255 {
+					opaque = false
+					break
+				}
+			}
+		}
+		if opaque {
+			out := make([]byte, w*h*4)
+			for y := range h {
+				copy(out[y*w*4:(y+1)*w*4], m.Pix[m.PixOffset(b.Min.X, b.Min.Y+y):])
+			}
+			return out
+		}
+	case *image.YCbCr, *image.Gray: // JPG y PNG en grises: siempre opacos; image/draw los pasa rápido a RGBA
+		rgba := image.NewRGBA(image.Rect(0, 0, w, h))
+		draw.Draw(rgba, rgba.Bounds(), img, b.Min, draw.Src)
+		return rgba.Pix
+	case *image.Paletted: // PNG con paleta: cada color, una vez
+		var lut [256][4]byte
+		for i, c := range m.Palette {
+			n := color.NRGBAModel.Convert(c).(color.NRGBA)
+			lut[i] = [4]byte{n.R, n.G, n.B, n.A}
+		}
+		out := make([]byte, w*h*4)
+		for y := range h {
+			row := m.Pix[m.PixOffset(b.Min.X, b.Min.Y+y):][:w]
+			for x, idx := range row {
+				copy(out[(y*w+x)*4:], lut[idx][:])
+			}
+		}
+		return out
+	}
+	rgba := image.NewNRGBA(image.Rect(0, 0, w, h))
+	draw.Draw(rgba, rgba.Bounds(), img, b.Min, draw.Src)
+	return rgba.Pix
 }
 
 // maxSide es el lado más grande que se acepta en una textura (el de las gráficas actuales).

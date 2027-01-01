@@ -53,6 +53,9 @@ type Scene struct {
 	usesSound bool // alguna partícula reacciona al sonido (los shaders y scripts lo avisan al dibujar)
 	// Storage es el archivo donde se guarda el localStorage de los scripts ("" = solo mientras se dibuja).
 	Storage string
+	// StillOut es dónde guardar un fotograma en vivo (al segundo de empezar), para ponerlo debajo la próxima vez
+	// ("" = no se guarda).
+	StillOut string
 	// Player hace sonar los sonidos que trae la escena (en vivo: audio.Player). Sin él no suenan, pero los scripts
 	// los siguen viendo como si sonaran.
 	Player *audio.Player

@@ -7,8 +7,11 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"image"
+	"image/png"
 	"math"
 	"os"
+	"path/filepath"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -211,6 +214,7 @@ func (s *Scene) RunLive(shm *Shm, fps int, stop <-chan struct{}) error {
 	sceneTime := 2.0 // como en el bucle: empieza con las partículas ya en marcha
 	last := time.Now()
 	beat, beatAt := shm.Beat(), time.Now()
+	drawn := 0 // fotogramas dibujados (ver saveStill)
 	for {
 		select {
 		case <-stop:
@@ -233,6 +237,9 @@ func (s *Scene) RunLive(shm *Shm, fps int, stop <-chan struct{}) error {
 		l.SetPointer(shm.Pointer())
 		l.Draw(sceneTime, shm.Back())
 		shm.Publish()
+		if drawn++; drawn == fps { // al segundo: los vídeos de dentro ya tienen imagen
+			l.saveStill(s.StillOut)
+		}
 		if d := frame - time.Since(now); d > 0 {
 			time.Sleep(d)
 		}
@@ -241,3 +248,33 @@ func (s *Scene) RunLive(shm *Shm, fps int, stop <-chan struct{}) error {
 
 // String para los mensajes.
 func (s *Shm) String() string { return fmt.Sprintf("%s (%d×%d)", s.path, s.W, s.H) }
+
+// saveStill guarda lo que se acaba de dibujar en path (PNG) para poner debajo de la escena la próxima vez que se abra
+// (así no hay que dibujarla antes de mostrarla, y queda con las opciones de ahora). La gráfica se lee aquí; el PNG se
+// escribe aparte, sin frenar la escena. Nada si path es "".
+func (l *Live) saveStill(path string) {
+	if path == "" {
+		return
+	}
+	w, h := l.r.frame.tex.width, l.r.frame.tex.height
+	pix := make([]byte, w*h*4)
+	l.r.frame.read(pix)
+	go func() {
+		for i := 3; i < len(pix); i += 4 {
+			pix[i] = 255
+		}
+		os.MkdirAll(filepath.Dir(path), 0o755)
+		tmp := path + ".tmp"
+		f, err := os.Create(tmp)
+		if err != nil {
+			return
+		}
+		enc := png.Encoder{CompressionLevel: png.BestSpeed}
+		err = enc.Encode(f, &image.NRGBA{Pix: pix, Stride: w * 4, Rect: image.Rect(0, 0, w, h)})
+		if f.Close() != nil || err != nil {
+			os.Remove(tmp)
+			return
+		}
+		os.Rename(tmp, path)
+	}()
+}

@@ -29,6 +29,7 @@ type Item struct {
 	Preview    string `json:"preview"`    // imagen o GIF de vista previa
 	Size       int64  `json:"size"`       // bytes
 	Type       string `json:"type"`       // video, scene, web, application… ("" si no lo dice)
+	Preset     bool   `json:"preset"`     // es un preset: los ajustes (y a veces imágenes) de otro fondo, del que depende
 	Rating     string `json:"rating"`     // Everyone, Questionable o Mature
 	Width      int    `json:"width"`      // de la etiqueta de resolución («3840 x 2160»), 0 si no la tiene
 	Height     int    `json:"height"`     //
@@ -164,6 +165,9 @@ func parseDetails(body []byte, keepOther bool) ([]Item, error) {
 		}
 		if it.readTags(tags) {
 			it.Reason = "Es un ajuste o un recurso para otros fondos, no un fondo."
+			if it.Preset {
+				it.Reason = "Es un ajuste para otro fondo que no es una escena: WLSelector solo usa los de escenas."
+			}
 		}
 		if d.Banned != 0 {
 			it.Reason = "Steam retiró este fondo"
@@ -185,8 +189,6 @@ func (it *Item) check(adultAllowed bool) {
 		it.Reason = "Es un fondo web (una página): WLSelector no puede usarlo."
 	case it.Type == "application":
 		it.Reason = "Es un programa de Windows: WLSelector no puede usarlo."
-	case it.Type == "preset":
-		it.Reason = "Es un ajuste para otro fondo, no un fondo."
 	}
 	it.Compatible = it.Reason == ""
 }
@@ -215,6 +217,7 @@ type Project struct {
 	Title, Type, File string
 	Rating            string // Everyone, Questionable o Mature ("" si no lo dice)
 	Preview           string // la imagen o el GIF de vista previa, en la carpeta ("" si no está)
+	Dependency        string // un preset: el número del fondo del que depende ("" si no es un preset)
 }
 
 // ReadProject lee project.json de la carpeta de un fondo.
@@ -229,6 +232,7 @@ func ReadProject(dir string) (Project, error) {
 		File  string `json:"file"`
 		Age   string `json:"contentrating"`
 		Prev  string `json:"preview"`
+		Dep   string `json:"dependency"`
 	}
 	data = []byte(strings.TrimPrefix(string(data), "\ufeff"))
 	if err := json.Unmarshal(data, &p); err != nil {
@@ -238,7 +242,11 @@ func ReadProject(dir string) (Project, error) {
 	if f := filepath.Join(dir, filepath.Base(p.Prev)); p.Prev != "" && sys.IsFile(f) {
 		prev = f
 	}
-	return Project{Title: p.Title, Type: strings.ToLower(p.Type), File: p.File, Rating: p.Age, Preview: prev}, nil
+	dep := ""
+	if id, ok := IDFromURL(p.Dep); ok {
+		dep = id
+	}
+	return Project{Title: p.Title, Type: strings.ToLower(p.Type), File: p.File, Rating: p.Age, Preview: prev, Dependency: dep}, nil
 }
 
 // VideoFile es el vídeo de un fondo de tipo vídeo: el que dice project.json o, si no, el primero que haya.

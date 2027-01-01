@@ -327,11 +327,17 @@ func (d *download) withSteam(bar progress) (string, error) {
 		return "", errNeedEngine
 	}
 	dir := local
-	renderBar := wholeBar
+	renderBar, baseBar := wholeBar, progress{90, 0}
+	if it.Preset { // un preset pesa poco: casi todo es bajar su fondo base
+		baseBar = progress{15, 75}
+	}
 	if dir == "" {
 		dlBar := bar
 		if it.Type == "scene" { // después se comprueba qué piezas no se dibujan
 			dlBar, renderBar = progress{0, 90}, progress{90, 10}
+			if it.Preset {
+				dlBar = progress{0, 15}
+			}
 		}
 		dlBar.report(0)
 		if dir, err = steam.Download(id, it.Size, dlBar.report); err != nil {
@@ -348,6 +354,9 @@ func (d *download) withSteam(bar progress) (string, error) {
 	}
 	if (p.Rating == "Questionable" || p.Rating == "Mature") && !steam.AdultAllowed() { // sin conexión, lo dice project.json
 		return "", errors.New("contenido para adultos (" + p.Rating + "): actívalo en Ajustes → Steam y Wallpaper Engine para usarlo")
+	}
+	if p.Dependency != "" {
+		return d.presetScene(dir, id, baseBar, renderBar)
 	}
 	if p.Type == "scene" {
 		return d.keepScene(dir, local != "", renderBar)
@@ -370,6 +379,87 @@ func (d *download) withSteam(bar progress) (string, error) {
 	}
 	os.Chmod(dest, 0o644) // Steam los deja como ejecutables
 	return dest, nil
+}
+
+// presetScene usa un preset: baja (o toma del equipo) el fondo del que depende, con las mismas comprobaciones que
+// cualquier fondo, y deja en tmpDir una escena con los dos juntos (ver steam.PresetProject).
+func (d *download) presetScene(presetDir, presetID string, baseBar, renderBar progress) (string, error) {
+	p, err := steam.ReadProject(presetDir)
+	if err != nil {
+		return "", err
+	}
+	baseID := p.Dependency
+	baseDir := steam.LocalDir(baseID)
+	bi, err := steam.Details(baseID)
+	switch {
+	case err != nil && baseDir == "":
+		return "", fmt.Errorf("no se pudo consultar el fondo del que depende este preset: %w", err)
+	case err == nil && (!bi.Compatible || bi.Type != "scene"):
+		why := bi.Reason
+		if why == "" {
+			why = "no es una escena"
+		}
+		return "", fmt.Errorf("este preset es para «%s», que no se puede usar: %s", bi.Title, why)
+	}
+	if baseDir == "" {
+		baseBar.report(0)
+		if baseDir, err = steam.Download(baseID, bi.Size, baseBar.report); err != nil {
+			return "", fmt.Errorf("no se pudo bajar el fondo del que depende este preset: %w", err)
+		}
+		defer os.RemoveAll(baseDir)
+	}
+	bp, err := steam.ReadProject(baseDir)
+	if err != nil {
+		return "", err
+	}
+	if found := guard.Programs(baseDir); len(found) > 0 {
+		return "", errors.New("el fondo base del preset " + guard.Describe(found))
+	}
+	if (bp.Rating == "Questionable" || bp.Rating == "Mature") && !steam.AdultAllowed() {
+		return "", errors.New("el fondo base del preset es contenido para adultos (" + bp.Rating + "): actívalo en Ajustes → Steam y Wallpaper Engine para usarlo")
+	}
+	if bp.Type != "scene" {
+		return "", errors.New("este preset es para un fondo que no es una escena: WLSelector solo usa los de escenas")
+	}
+	merged := filepath.Join(d.tmpDir, "preset")
+	if err := copyDir(baseDir, merged); err != nil {
+		return "", err
+	}
+	// Los archivos del preset (sus imágenes en «files/», su vista previa) encima de los del base.
+	ents, err := os.ReadDir(presetDir)
+	if err != nil {
+		return "", err
+	}
+	for _, e := range ents {
+		if e.Name() == "project.json" {
+			continue
+		}
+		from, to := filepath.Join(presetDir, e.Name()), filepath.Join(merged, e.Name())
+		if e.IsDir() {
+			err = copyDir(from, to)
+		} else if e.Type().IsRegular() {
+			err = copyFile(from, to)
+		}
+		if err != nil {
+			return "", err
+		}
+	}
+	baseJSON, err := os.ReadFile(filepath.Join(baseDir, "project.json"))
+	if err != nil {
+		return "", err
+	}
+	presetJSON, err := os.ReadFile(filepath.Join(presetDir, "project.json"))
+	if err != nil {
+		return "", err
+	}
+	project, err := steam.PresetProject(baseJSON, presetJSON, presetID)
+	if err != nil {
+		return "", err
+	}
+	if err := os.WriteFile(filepath.Join(merged, "project.json"), project, 0o644); err != nil {
+		return "", err
+	}
+	return d.keepScene(merged, false, renderBar)
 }
 
 var errNeedEngine = errors.New("para convertir escenas hace falta Wallpaper Engine instalado con SteamCMD (sus shaders; " +

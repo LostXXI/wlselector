@@ -118,6 +118,17 @@ if [ -z "$H" ]; then mal "WLSelector no copió los programas del fondo"; else
     $H/ffmpeg -v error -f lavfi -i testsrc2=s=320x240:d=1 -c:v libx264 -y /tmp/p.mp4 && $H/ffmpeg -v error -i /tmp/p.mp4 -f null - \
         && echo "   ok  ffmpeg crea y decodifica H.264" || mal "ffmpeg no crea o no decodifica H.264"
     $H/mpv --no-config --vo=null --ao=null --frames=10 /tmp/p.mp4 >/tmp/mpv.log 2>&1 && echo "   ok  mpv reproduce el vídeo" || mal "mpv: $(tail -3 /tmp/mpv.log)"
+    # mpvpaper usa el EGL de Mesa de la distribución, que pide la Wayland con la que se compiló: la del sistema si es
+    # la 1.20 o más nueva (la de dentro, si no). Sin pantalla no se puede abrir EGL: se mira cuál carga.
+    wl=$(LD_DEBUG=libs $H/mpvpaper -h 2>&1 | grep -o "calling init: [^ ]*libwayland-client[^ ]*" | head -1)
+    sis=""; for d in /usr/lib/x86_64-linux-gnu /usr/lib64 /usr/lib /lib/x86_64-linux-gnu /lib64; do
+        [ -e "$d/libwayland-client.so.0" ] && { grep -q wl_proxy_marshal_flags "$d/libwayland-client.so.0" && sis=$d; break; }; done
+    case "$wl" in
+        *appimage/herramientas*) [ -z "$sis" ] && echo "   ok  mpvpaper: Wayland de dentro (la del sistema es antigua o no hay)" \
+            || mal "mpvpaper usa la Wayland de dentro, pero la del sistema ($sis) vale: el EGL de Mesa puede no arrancar" ;;
+        "") mal "mpvpaper: no se ve qué Wayland carga" ;;
+        *) echo "   ok  mpvpaper: Wayland del sistema (${wl#calling init: })" ;;
+    esac
 fi
 # 5. Escenas, con el Mesa de la distribución por software (sin gráfica en el contenedor).
 if [ -d /prueba/escena ] && [ -d /prueba/we-assets ]; then

@@ -171,7 +171,7 @@ func (b Backend) Apply(w *backend.Wallpaper, monitor string) error {
 			return err
 		}
 	} else {
-		if f := pause.StillFrame(w.Path); f != "" {
+		if f := paper.StillOf(w.Path); f != "" {
 			setImage(f, only)
 		}
 		for _, t := range targets {

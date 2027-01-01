@@ -10,7 +10,8 @@ import (
 )
 
 // Eventos del ratón de SceneScript (documentación de Wallpaper Engine, «Cursor events»): llegan a las capas de imagen
-// y de texto por su rectángulo (también las partes transparentes); un script recibe los de su capa. Con el botón
+// y de texto por su rectángulo (también las partes transparentes), y a las de color sólido (en «Pixels», la barra de
+// título por la que se arrastra cada ventana es una); un script recibe los de su capa. Con el botón
 // pulsado sobre una capa, solo ella recibe cursorMove (aunque el ratón salga) hasta soltarlo; al soltar, cursorUp
 // llega a la capa de debajo y a la pulsada, y cursorClick si son la misma.
 var cursorEvents = []string{"cursorEnter", "cursorLeave", "cursorMove", "cursorDown", "cursorUp", "cursorClick"}
@@ -61,7 +62,7 @@ func (sc *scripting) hitTest(x, y float64, handlers map[*object][]*scriptRun) (*
 	objs := sc.r.s.objects
 	for i := len(objs) - 1; i >= 0; i-- {
 		o := objs[i]
-		if handlers[o] == nil || o.noClicks || o.kind != "image" && o.kind != "text" || o.size[0] <= 0 || o.size[1] <= 0 {
+		if handlers[o] == nil || o.noClicks || o.kind != "image" && o.kind != "text" && o.kind != "solid" || o.size[0] <= 0 || o.size[1] <= 0 {
 			continue
 		}
 		inv, ok := sc.r.world(o, 0).mul(o.quad()).inverse()

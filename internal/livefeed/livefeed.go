@@ -112,10 +112,25 @@ func MpvOptions() []string {
 	return []string{"untimed", "cache=no", "demuxer-readahead-secs=0", "demuxer-max-bytes=32MiB", "hwdec=no"}
 }
 
-// Still es una imagen fija de la escena para poner debajo de ella (~/.cache/wlselector/frame-<id>.png), dibujada con
-// las opciones elegidas. "" si no se pudo.
+// StillPath es dónde va la imagen fija de la escena (~/.cache/wlselector/frame-<id>.png). La escena en vivo la
+// vuelve a guardar al segundo de empezar (con las opciones de ese momento).
+func StillPath(scene string) string {
+	return filepath.Join(sys.CacheDir(), "frame-"+backend.IDForPath(scene)+".png")
+}
+
+// CachedStill es la imagen fija de la escena si ya está hecha ("" si no): para poner algo debajo sin esperar a
+// dibujarla (la primera vez, la escena en vivo la deja hecha para la siguiente).
+func CachedStill(scene string) string {
+	if out := StillPath(scene); sys.Fresh(out, scene) {
+		return out
+	}
+	return ""
+}
+
+// Still es una imagen fija de la escena para poner debajo de ella, dibujada con las opciones elegidas si aún no
+// estaba. "" si no se pudo.
 func Still(scene string) string {
-	out := filepath.Join(sys.CacheDir(), "frame-"+backend.IDForPath(scene)+".png")
+	out := StillPath(scene)
 	if sys.Fresh(out, scene) {
 		return out
 	}

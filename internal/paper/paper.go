@@ -101,6 +101,16 @@ func StartVideo(layer string, m backend.Monitor, video string, st sys.State, mou
 	return nil
 }
 
+// StillOf es la imagen fija que va debajo de un vídeo o de una escena. De una escena, solo si ya está hecha: dibujarla
+// antes hacía esperar casi un segundo la primera vez, y la escena en vivo la guarda sola para la próxima (mientras,
+// debajo queda el fondo de antes).
+func StillOf(video string) string {
+	if livefeed.Is(video) {
+		return livefeed.CachedStill(video)
+	}
+	return pause.StillFrame(video)
+}
+
 // MonitorNamed es la pantalla con ese nombre (solo el nombre si no está en la lista).
 func MonitorNamed(mons []backend.Monitor, name string) backend.Monitor {
 	if m := backend.Find(mons, name); m != nil {

@@ -24,6 +24,7 @@ import (
 	"github.com/LostXXI/wlselector/internal/core"
 	"github.com/LostXXI/wlselector/internal/gnome"
 	"github.com/LostXXI/wlselector/internal/gpu"
+	"github.com/LostXXI/wlselector/internal/livefeed"
 	"github.com/LostXXI/wlselector/internal/media"
 	"github.com/LostXXI/wlselector/internal/plasma"
 	"github.com/LostXXI/wlselector/internal/scene"
@@ -61,7 +62,13 @@ func (a *app) cmdScene(o options) error {
 		}
 		user := loadSceneValues(key)
 		if o.has("--replace") { // solo quedan las que se dan (las demás, como las dejó el autor)
-			user = scene.Values{}
+			kept := scene.Values{}
+			for _, p := range props { // menos las que la ventana aún no sabe cambiar (una imagen elegida aquí)
+				if v, ok := user[p.Name]; ok && p.HasValue() && !p.Editable() {
+					kept[p.Name] = v
+				}
+			}
+			user = kept
 		}
 		for _, kv := range args[2:] {
 			name, value, ok := strings.Cut(kv, "=")
@@ -192,7 +199,7 @@ func saveSceneValues(key string, v scene.Values) error {
 
 func findProperty(props []scene.Property, name string) (scene.Property, bool) {
 	for _, p := range props {
-		if p.Name == name && p.Editable() {
+		if p.Name == name && p.HasValue() {
 			return p, true
 		}
 	}
@@ -256,7 +263,7 @@ func (a *app) sceneProps(dir, key string) error {
 		switch {
 		case p.Type == "group":
 			fmt.Printf("\n%s\n", p.Label)
-		case !p.Editable():
+		case !p.HasValue():
 			if p.Type != "text" {
 				fmt.Printf("  %s (%s: aún no se puede cambiar)\n", p.Label, p.Type)
 			}
@@ -298,6 +305,11 @@ func describeValue(p scene.Property, v any) string {
 			return "on"
 		}
 		return "off"
+	case "scenetexture": // un archivo de la carpeta de la escena, o la imagen del autor
+		if v == "" || v == nil {
+			return "(la del autor)  · archivo de la carpeta de la escena"
+		}
+		return fmt.Sprintf("%v  · archivo de la carpeta de la escena", v)
 	}
 	return fmt.Sprintf("%v", v)
 }
@@ -528,6 +540,7 @@ func liveScene(o options) error {
 	}
 	defer sc.Close()
 	sc.Storage = sceneStorageFile(sceneKey(dir))
+	sc.StillOut = livefeed.StillPath(path) // para ponerla debajo la próxima vez, sin esperar a dibujarla
 	if settings.Sound {
 		a := audio.New()
 		defer a.Close()
@@ -625,6 +638,7 @@ func fifoSceneLive(path, dir, fifo string, w, h, fps, screenW, screenH int, o op
 	}
 	defer sc.Close()
 	sc.Storage = sceneStorageFile(sceneKey(dir))
+	sc.StillOut = livefeed.StillPath(path) // para ponerla debajo la próxima vez, sin esperar a dibujarla
 	settings := loadSceneSettings()
 	if settings.Sound {
 		a := audio.New()

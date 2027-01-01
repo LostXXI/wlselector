@@ -141,8 +141,30 @@ func newScripting(r *renderer) (*scripting, error) {
 			sc.problem(d, err)
 		}
 	}
+	sc.applyUserProperties()
 	sc.mediaEvents()
 	return sc, nil
+}
+
+// applyUserProperties avisa a cada script, cuando ya arrancaron todos, con todas las opciones de la escena (Wallpaper
+// Engine lo hace al empezar y luego solo con las que cambian; aquí la escena se vuelve a abrir al cambiarlas). Con ello,
+// p. ej., una capa decide si se ve. Va después de todos los init porque un script puede usar lo que otro dejó en
+// «shared». Si falla, se avisa, pero el script sigue (su update no depende de esto).
+func (sc *scripting) applyUserProperties() {
+	for _, run := range sc.runs {
+		if run.failed || run.exports == nil {
+			continue
+		}
+		apply, ok := goja.AssertFunction(run.exports.Get("applyUserProperties"))
+		if !ok {
+			continue
+		}
+		sc.current = run
+		if err := sc.guard(func() error { _, err := apply(goja.Undefined(), sc.userProperties()); return err }); err != nil {
+			sc.problem(run.def, err)
+		}
+		sc.current = nil
+	}
 }
 
 func (sc *scripting) problem(d *scriptDef, err error) {
@@ -842,7 +864,7 @@ func (sc *scripting) start(run *scriptRun) error {
 	defer func() { sc.current = nil }()
 	d := run.def
 	body, names := module(d.src)
-	names = append(names, "update", "init", "scriptProperties", "mediaStatusChanged", "mediaPropertiesChanged",
+	names = append(names, "update", "init", "applyUserProperties", "scriptProperties", "mediaStatusChanged", "mediaPropertiesChanged",
 		"mediaThumbnailChanged", "mediaPlaybackChanged", "mediaTimelineChanged")
 	names = append(names, cursorEvents...)
 	wrapper := "(function(thisLayer, thisObject, __mod){\n" + body + exportsObject(names) + "})"

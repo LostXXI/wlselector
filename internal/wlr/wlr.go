@@ -170,7 +170,7 @@ func stillUnder(video string, targets []string, all bool, st sys.State) {
 	if PcmanfmDesktop() {
 		return
 	}
-	if f := pause.StillFrame(video); f != "" {
+	if f := paper.StillOf(video); f != "" {
 		setImage(f, targets, all, st)
 	}
 }
