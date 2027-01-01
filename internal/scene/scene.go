@@ -81,7 +81,8 @@ type object struct {
 	alpha       prop
 	color       prop
 	brightness  prop
-	visible     bool
+	visible     bool // se dibuja
+	off         bool // la escena la oculta (su autor, una opción o un script): también a las que cuelgan de ella
 	noClicks    bool // «solid»: false: no recibe eventos del ratón (los de debajo, sí)
 	sound       *soundLayer
 	shape       bool // capa de forma: un cuadrado transparente donde dibujan sus efectos (rayos de luz)
@@ -382,7 +383,10 @@ func (s *Scene) keepUndrawn(o map[string]json.RawMessage, sound *soundLayer) {
 	if _, ok := s.byID[id]; id == 0 || ok {
 		return
 	}
-	g := &object{id: id, visible: false, kind: "group"}
+	g := &object{id: id, visible: false, kind: "group"} // un grupo no se dibuja, pero oculto, oculta lo suyo
+	if v, ok := o["visible"]; ok {
+		g.off = parseProp(v, 1).at(0)[0] == 0
+	}
 	json.Unmarshal(o["name"], &g.name)
 	g.origin, g.scale, g.angles = parseProp(o["origin"], 0, 0, 0), parseProp(o["scale"], 1, 1, 1), parseProp(o["angles"], 0, 0, 0)
 	g.alpha, g.color = parseProp(o["alpha"], 1), parseProp(o["color"], 1, 1, 1)
@@ -553,6 +557,7 @@ func (s *Scene) parseLayer(o map[string]json.RawMessage, kind string) *object {
 	if v, ok := o["visible"]; ok {
 		obj.visible = parseProp(v, 1).at(0)[0] != 0
 	}
+	obj.off = !obj.visible
 	if v, ok := o["size"]; ok {
 		sz := parseProp(v, 0, 0).at(0)
 		obj.size = [2]float64{sz[0], sz[1]}

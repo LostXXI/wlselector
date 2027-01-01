@@ -22,6 +22,7 @@ import (
 	_ "github.com/mattn/go-sqlite3"
 
 	"github.com/LostXXI/wlselector/internal/backend"
+	"github.com/LostXXI/wlselector/internal/guard"
 	"github.com/LostXXI/wlselector/internal/sys"
 )
 
@@ -213,6 +214,11 @@ func (l *Library) importPath(given string, skipRecent bool) (ImportReport, error
 	isDir := sys.IsDir(path)
 	if !isDir && kindOf(path) == "" {
 		return rep, fmt.Errorf("%w: %s", ErrUnsupported, path)
+	}
+	if !isDir && kindOf(path) == backend.Scene {
+		if found := guard.Programs(filepath.Dir(path)); len(found) > 0 {
+			return rep, fmt.Errorf("%s %s", filepath.Dir(path), guard.Describe(found))
+		}
 	}
 	err = l.inTx(func(tx *sql.Tx) error {
 		files := []string{path}
@@ -755,6 +761,10 @@ func collectFiles(dir string, rep *ImportReport) []string {
 	var walk func(string)
 	walk = func(d string) {
 		if IsScene(d) { // una escena es un solo fondo: su project.json (la vista previa y lo demás no se listan)
+			if found := guard.Programs(d); len(found) > 0 { // un .exe escondido: no se añade
+				rep.Errors = append(rep.Errors, FileError{d, guard.Describe(found)})
+				return
+			}
 			out = append(out, filepath.Join(d, backend.SceneFile))
 			return
 		}

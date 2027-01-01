@@ -22,6 +22,7 @@ import (
 	"unicode"
 
 	"github.com/LostXXI/wlselector/internal/backend"
+	"github.com/LostXXI/wlselector/internal/guard"
 	"github.com/LostXXI/wlselector/internal/hw"
 	"github.com/LostXXI/wlselector/internal/jsonv"
 	"github.com/LostXXI/wlselector/internal/steam"
@@ -421,6 +422,9 @@ func (d *download) run() (string, error) {
 	result, err := fetch(bar)
 	if err != nil {
 		return "", err
+	}
+	if !sys.IsDir(result) && guard.File(result) { // un «vídeo» o una imagen que en realidad es un programa
+		return "", errors.New("lo descargado es un programa, no una imagen ni un vídeo: por seguridad, WLSelector no lo guarda")
 	}
 	stem := safeName(d.title)
 	if sys.IsDir(result) { // una escena: su carpeta, entera

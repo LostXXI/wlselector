@@ -84,7 +84,7 @@ Programas del sistema que usa WLSelector para dibujar el fondo, con su licencia:
   `~/.config/wlselector/cosmic-antes/`, devuelta al desinstalar); vídeos y escenas con mpvpaper en la capa «bottom»,
   encima de la de cosmic-bg. Atajo: a mano en sus Ajustes (se dice cómo). Formato sacado del código de cosmic-bg.
   Void no tiene COSMIC: se prueba en Fedora/Arch/Pop!_OS.
-- [ ] 4.4 Probar cada uno instalado en este PC, uno por uno **(Lost: los `sudo xbps-install`)**.
+- [ ] 4.4 Probar cada uno instalado en este PC, uno por uno **(Lost: los `sudo xbps-install`)**. Cinnamon hecho en sesión real (CachyOS de Lost); faltan Budgie y COSMIC.
 
 ## Fase 5 — `install.sh` en más distribuciones (para quien compila)
 
@@ -167,3 +167,13 @@ Programas del sistema que usa WLSelector para dibujar el fondo, con su licencia:
   15.0 y -current, Fedora, AlmaLinux y Rocky 9 y 10, CentOS Stream 10, openEuler, openSUSE Leap 15.6, Leap 16 y
   Tumbleweed, Mageia, OpenMandriva, Arch, CachyOS, Manjaro y Void. (Mageia y CachyOS, repetidas: la primera vez falló
   la red del contenedor.) En Slackware hace falta la serie `llvm` para las escenas (la trae una instalación completa).
+- 2027-01-01: **Cinnamon 6.8 en una sesión real** (CachyOS de Lost, Wayland, portátil Intel + GTX 1050 con una pantalla
+  externa): Cinnamon ya pone un fondo por pantalla (`picture-uri-list` con el conector de cada una y
+  `background-mode 'independent'`), así que se usa eso en vez de la imagen compuesta (que salía entera y encogida en
+  cada pantalla); se guarda y se devuelve lo que había. En Wayland los iconos de Nemo tapan la ventana de la escena y
+  Xwayland no sabe dónde está el ratón: se le pregunta a Cinnamon por D-Bus (`org.Cinnamon.Eval`, ~30 veces por
+  segundo). La escena se dibujó con la GTX 1050 (primera prueba real con dos gráficas). Confirmado por Lost.
+- 2027-01-01: las escenas ocultan lo que cuelga de un grupo oculto (como Wallpaper Engine); los interruptores de cada
+  escena salen con lo que hacen (reproductor de música, reloj, FPS, sonido, ratón), aunque el autor los llame
+  «newproperty24»; y no se guarda ningún fondo que traiga programas escondidos (`internal/guard`), ni texturas con
+  tamaños imposibles.

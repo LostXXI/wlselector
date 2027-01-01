@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/LostXXI/wlselector/internal/backend"
+	"github.com/LostXXI/wlselector/internal/sys"
 	"github.com/LostXXI/wlselector/internal/xvideo"
 )
 
@@ -20,19 +21,27 @@ import (
 type fake struct {
 	values map[string]string
 	dark   bool
+	list   bool // Cinnamon 6.8: picture-uri-list y background-mode
+	two    bool // dos pantallas: HDMI-1 a la derecha del portátil
 	sets   [][]string
 }
 
 func (f *fake) run(prog string, args ...string) (string, string, error) {
 	if prog == "xrandr" {
+		if f.two {
+			return "Monitors: 2\n 0: +*HDMI-1 1920/480x1080/270+1920+0  HDMI-1\n 1: +eDP-1 1920/340x1080/190+0+0  eDP-1\n", "", nil
+		}
 		return "Monitors: 1\n 0: +*eDP-1 1920/309x1080/174+0+0  eDP-1\n", "", nil
 	}
 	switch args[0] {
 	case "range":
-		if args[2] == "picture-uri-dark" && !f.dark {
+		if args[2] == "picture-uri-dark" && !f.dark ||
+			(args[2] == "picture-uri-list" || args[2] == "background-mode") && !f.list {
 			return "", "No existe la clave", &exec.ExitError{}
 		}
 		return "type s", "", nil
+	case "reset":
+		delete(f.values, args[2])
 	case "get":
 		return f.values[args[2]], "", nil
 	case "set":
@@ -104,6 +113,67 @@ func TestCinnamonSchemaWithoutDark(t *testing.T) {
 	}
 	if len(f.sets) != 1 || f.sets[0][0] != "org.cinnamon.desktop.background" || f.sets[0][1] != "picture-uri" {
 		t.Fatalf("órdenes: %v", f.sets)
+	}
+}
+
+// Cinnamon 6.8: cada pantalla su fondo en picture-uri-list (no una imagen ancha, que Cinnamon pondría entera en cada una).
+func TestCinnamonListOneBackgroundPerScreen(t *testing.T) {
+	before := "[{'picture-uri': <'file:///usr/share/backgrounds/suyo.jpg'>, 'picture-options': <'zoom'>}]"
+	f := &fake{list: true, two: true, values: map[string]string{"background-mode": "'mirror'", "picture-uri-list": before}}
+	b := newBackend(t, "cinnamon", f)
+	left, right := file(t, "alas.jpg"), file(t, "chica.jpg")
+	if err := b.Apply(left, "eDP-1"); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.Apply(right, "HDMI-1"); err != nil {
+		t.Fatal(err)
+	}
+	list := f.values["picture-uri-list"]
+	for _, want := range []string{"{'connector': <'HDMI-1'>, 'picture-uri': <'" + fileURI(right.Path) + "'>",
+		"{'connector': <'eDP-1'>, 'picture-uri': <'" + fileURI(left.Path) + "'>"} {
+		if !strings.Contains(list, want) {
+			t.Fatalf("falta %s en %s", want, list)
+		}
+	}
+	if f.values["background-mode"] != "'independent'" || f.values["picture-uri"] != "" {
+		t.Fatalf("modo %s, picture-uri %q", f.values["background-mode"], f.values["picture-uri"])
+	}
+	// Al desinstalar, su lista y su modo de antes.
+	if err := b.Reset(""); err != nil {
+		t.Fatal(err)
+	}
+	if f.values["picture-uri-list"] != before || f.values["background-mode"] != "'mirror'" {
+		t.Fatalf("no se restauró: %s / %s", f.values["picture-uri-list"], f.values["background-mode"])
+	}
+}
+
+// Si la lista de antes es la imagen compuesta de una versión anterior, al desinstalar va el fondo predeterminado.
+func TestCinnamonListForgetsOwnComposite(t *testing.T) {
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	span := "[{'picture-uri': <'" + fileURI(filepath.Join(sys.CacheDir(), "span-1.jpg")) + "'>, 'picture-options': <'zoom'>}]"
+	f := &fake{list: true, two: true, values: map[string]string{"background-mode": "'mirror'", "picture-uri-list": span}}
+	b := newBackend(t, "cinnamon", f)
+	if err := b.Apply(file(t, "a.jpg"), ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.Reset(""); err != nil {
+		t.Fatal(err)
+	}
+	if v, ok := f.values["picture-uri-list"]; ok {
+		t.Fatalf("queda %s", v)
+	}
+}
+
+// Las pantallas que aún no tienen fondo de WLSelector toman el que mostraba Cinnamon (la entrada de «mirror»).
+func TestCinnamonListFillsFromWhatItShowed(t *testing.T) {
+	f := &fake{list: true, two: true, values: map[string]string{"background-mode": "'mirror'",
+		"picture-uri-list": "[{'picture-uri': <'file:///usr/share/backgrounds/Mi%20fondo.jpg'>, 'picture-options': <'zoom'>}]"}}
+	b := newBackend(t, "cinnamon", f)
+	if err := b.Apply(file(t, "a.jpg"), "HDMI-1"); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(f.values["picture-uri-list"], "{'connector': <'eDP-1'>, 'picture-uri': <'file:///usr/share/backgrounds/Mi%20fondo.jpg'>") {
+		t.Fatal(f.values["picture-uri-list"])
 	}
 }
 

@@ -4,6 +4,7 @@
 package gnome
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/LostXXI/wlselector/internal/gvar"
@@ -27,6 +28,28 @@ func (b *Backend) Reset(original string) error {
 			}
 		}
 	}
+	// Cinnamon 6.8: la imagen original en todas las pantallas o, sin ella, su lista y su modo de antes de WLSelector.
+	if list, ok := b.conf.Get("list_before"); ok {
+		mode, _ := b.conf.Get("mode_before")
+		b.conf.Remove("list_before")
+		b.conf.Remove("mode_before")
+		if original != "" && sys.IsFile(original) {
+			list, mode = fmt.Sprintf("[{'picture-uri': <%s>, 'picture-options': <'zoom'>}]", gvar.String(fileURI(original))), "'mirror'"
+		}
+		if list == "" || list == "@aa{sv} []" {
+			if _, err := b.gsettings("reset", b.schema(), "picture-uri-list"); err != nil {
+				return err
+			}
+		} else if err := b.set("picture-uri-list", list); err != nil {
+			return err
+		}
+		if mode == "" {
+			mode = "'mirror'"
+		}
+		if err := b.set("background-mode", mode); err != nil {
+			return err
+		}
+	}
 	if back, ok := b.conf.Get("options_before"); ok && back != "spanned" && back != "" {
 		b.conf.Remove("options_before")
 		return b.set("picture-options", gvar.String(back))
@@ -35,7 +58,7 @@ func (b *Backend) Reset(original string) error {
 }
 
 // Claves que cambia WLSelector (la imagen y cómo se ajusta).
-var trialKeys = []string{"picture-uri", "picture-uri-dark", "picture-options"}
+var trialKeys = []string{"picture-uri", "picture-uri-dark", "picture-options", "picture-uri-list", "background-mode"}
 
 // RestoreScript (modo prueba): las órdenes de gsettings que dejan el fondo como está ahora.
 func (b *Backend) RestoreScript() (string, error) {

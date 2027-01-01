@@ -677,7 +677,7 @@ func (sc *scripting) get(o *object, p string) goja.Value {
 		}
 		return sc.vm.ToValue(o.text.value)
 	case "visible":
-		return sc.vm.ToValue(o.visible)
+		return sc.vm.ToValue(!o.off)
 	case "alpha":
 		return sc.vm.ToValue(o.alpha.at(sc.r.time)[0])
 	}
@@ -704,7 +704,10 @@ func (sc *scripting) set(o *object, p string, v goja.Value) {
 		}
 		return
 	case "visible":
-		o.visible = v.ToBoolean()
+		o.off = !v.ToBoolean()
+		if o.kind != "group" && o.kind != "light" { // (esos no se dibujan nunca)
+			o.visible = !o.off
+		}
 		return
 	case "alpha":
 		if f := v.ToFloat(); !math.IsNaN(f) {

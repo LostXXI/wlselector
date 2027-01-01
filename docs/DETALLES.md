@@ -614,6 +614,13 @@ necesitaría tu sesión web de Steam, y nunca la pide.
 - **Solo Wallpaper Engine:** la búsqueda va siempre al Workshop de Wallpaper Engine (app 431960) y se descarta cualquier
   resultado de otra aplicación; un enlace del Workshop de otro juego da un error. Tampoco salen los ajustes (*Preset*),
   los recursos (*Asset*), los fondos web ni los programas.
+- **Sin programas escondidos:** los fondos de tipo programa (*Application*, un `.exe`) no se pueden descargar. Además,
+  antes de guardar un fondo (del Workshop, de un enlace o de una carpeta que añades) se revisa lo que trae, también
+  dentro de su `scene.pkg`: si hay algún programa (`.exe`, `.dll`, `.bat`, `.sh`, `.desktop`… o un archivo que por
+  dentro es un ejecutable de Windows o de Linux, o un script, aunque se llame `fondo.mp4`), no se guarda y se dice por
+  qué. WLSelector nunca ejecuta nada de un fondo (las escenas solo se dibujan; sus scripts corren en un intérprete
+  aislado, sin acceso a tus archivos ni a la red: solo guardan sus propios ajustes), pero un fondo con programas no es
+  de fiar, y así nadie los abre después sin querer (con Wine, por ejemplo).
 - **Sin clave de Steam:** la búsqueda lee la página pública del Workshop (la misma que ves en el navegador), que trae los
   resultados en un bloque de datos; los detalles de cada fondo salen de la API pública de Steam. Si Valve cambia esa
   página, WLSelector lo dice («hace falta actualizar WLSelector») en vez de enseñar resultados raros.

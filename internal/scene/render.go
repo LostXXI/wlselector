@@ -492,8 +492,19 @@ func (r *renderer) render(t float64) {
 	r.bloom()
 }
 
-// hidden dice si la capa o alguna de sus capas padre es invisible por su opacidad o su escala.
+// hidden dice si alguna de sus capas o grupos padre está oculto (como en Wallpaper Engine: ocultar un grupo oculta lo
+// suyo) o si la capa es invisible por su opacidad o su tamaño.
 func (r *renderer) hidden(o *object) bool {
+	for p, depth := o.parent, 0; p != 0 && depth < 16; depth++ {
+		q := r.s.byID[p]
+		if q == nil || q == o {
+			break
+		}
+		if q.off {
+			return true
+		}
+		p = q.parent
+	}
 	if o.kind == "particle" {
 		return false
 	}

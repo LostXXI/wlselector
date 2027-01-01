@@ -106,6 +106,19 @@ func (p *Package) Read(name string) ([]byte, error) {
 	return buf, nil
 }
 
+// Head lee los primeros n bytes de un archivo del paquete (menos si es más corto).
+func (p *Package) Head(name string, n int64) ([]byte, error) {
+	e, ok := p.entries[clean(name)]
+	if !ok {
+		return nil, os.ErrNotExist
+	}
+	buf := make([]byte, min(n, e.size))
+	if _, err := p.f.ReadAt(buf, e.off); err != nil {
+		return nil, err
+	}
+	return buf, nil
+}
+
 // Close cierra el paquete.
 func (p *Package) Close() error { return p.f.Close() }
 
