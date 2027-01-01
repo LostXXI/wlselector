@@ -148,6 +148,8 @@ GESTOR=""
 if command -v xbps-install >/dev/null 2>&1; then GESTOR=xbps
 elif command -v pacman >/dev/null 2>&1; then GESTOR=pacman
 elif command -v apt-get >/dev/null 2>&1 && command -v dpkg-query >/dev/null 2>&1; then GESTOR=apt
+elif command -v dnf >/dev/null 2>&1 && command -v rpm >/dev/null 2>&1; then GESTOR=dnf
+elif command -v zypper >/dev/null 2>&1 && command -v rpm >/dev/null 2>&1; then GESTOR=zypper
 fi
 ROOT=sudo
 if command -v doas >/dev/null 2>&1 && { [ -e /etc/doas.conf ] || ! command -v sudo >/dev/null 2>&1; }; then ROOT=doas; fi
@@ -156,6 +158,7 @@ instalados() {
         pacman) pacman -Qq ;;
         apt) dpkg-query -W -f='${db:Status-Abbrev} ${Package}\n' | awk '$1 == "ii" { print $2 }' ;;
         xbps) xbps-query -l | awk '{print $2}' | sed 's/-[^-]*$//' ;;
+        dnf|zypper) rpm -qa --qf '%{NAME}\n' ;;
     esac | LC_ALL=C sort -u
 }
 
@@ -218,6 +221,12 @@ quitables() {
             echo "$p $(apt-cache rdepends --installed --no-recommends --no-suggests --no-conflicts --no-breaks --no-replaces \
                        --no-enhances "$p" 2>/dev/null | sed -n '3,$s/^[ |]*//p' | sed 's/:.*//' | tr '\n' ' ')"
         done < "$1"
+    elif [ "$GESTOR" = dnf ] || [ "$GESTOR" = zypper ]; then
+        # Los que piden el paquete o algo que da (sus bibliotecas). Antes de quitar, rpm lo comprueba otra vez.
+        while read -r p; do
+            echo "$p $(rpm -q --whatrequires "$p" --qf '%{NAME}\n' 2>/dev/null | grep -v '^no package' | tr '\n' ' ') $(rpm -q --provides "$p" 2>/dev/null \
+                | sed 's/ .*//' | while read -r cap; do rpm -q --whatrequires "$cap" --qf '%{NAME}\n' 2>/dev/null; done | grep -v '^no package' | grep -vx "$p" | sort -u | tr '\n' ' ')"
+        done < "$1"
     else
         while read -r p; do
             echo "$p $(xbps-query -X "$p" 2>/dev/null | sed 's/-[^-]*$//' | tr '\n' ' ')"
@@ -258,7 +267,7 @@ desinstalar_paquetes() {
         [ -n "$conservar" ] || break
         for p in $conservar; do grep -vxF -- "$p" "$T/estan" > "$T/otra" || true; mv "$T/otra" "$T/estan"; done
     done
-    case "$GESTOR" in pacman) QUITA=pacman ;; apt) QUITA=apt-get ;; *) QUITA=xbps-remove ;; esac
+    case "$GESTOR" in pacman) QUITA=pacman ;; apt) QUITA=apt-get ;; dnf|zypper) QUITA="rpm -e" ;; *) QUITA=xbps-remove ;; esac
     if preguntar "¿Quitarlos con $ROOT $QUITA?"; then
         LISTA=$(cat "$T/quitar")
         if [ "$GESTOR" = apt ]; then
@@ -276,6 +285,16 @@ desinstalar_paquetes() {
             # Sin -s: la lista ya trae sus dependencias, y así no se lleva nada que estuviera antes.
             # shellcheck disable=SC2086
             hacer $ROOT pacman -Rn --noconfirm $LISTA || { aviso "pacman no pudo quitarlos: no se ha borrado ninguno."; rm -rf "$T"; return 0; }
+        elif [ "$GESTOR" = dnf ] || [ "$GESTOR" = zypper ]; then
+            # rpm -e quita solo esos (dnf y zypper se llevarían también lo que queda sin usar). Antes, un ensayo: si
+            # algo de fuera de la lista los necesita, no se quita ninguno.
+            # shellcheck disable=SC2086
+            if ! FUERA=$(LC_ALL=C rpm -e --test $LISTA 2>&1); then
+                aviso "otros paquetes los necesitan: no se ha borrado ninguno."; echo "$FUERA" | head -5 | sed 's/^/      /'
+                rm -rf "$T"; return 0
+            fi
+            # shellcheck disable=SC2086
+            hacer $ROOT rpm -e $LISTA || { aviso "rpm no pudo quitarlos."; rm -rf "$T"; return 0; }
         else
             # shellcheck disable=SC2086
             hacer $ROOT xbps-remove -y $LISTA || { aviso "xbps-remove no pudo quitarlos."; rm -rf "$T"; return 0; }
@@ -345,7 +364,8 @@ fi
 # 2. Arranque y atajos.
 paso "Quitando el arranque y los atajos…"
 [ -z "$CLI" ] || hacer "$CLI" x11-shortcut --remove || true      # XFCE, LXQt, i3, Openbox, sway, labwc…
-for f in wlselector-x11 wlselector-fondo wlselector-escritorio wlselector-video wlselector \
+[ -z "$CLI" ] || hacer "$CLI" gnome-shortcut --remove || true    # GNOME, Cinnamon y Budgie
+for f in wlselector-x11 wlselector-fondo wlselector-escritorio wlselector-video wlselector-gnome-video wlselector-selector wlselector \
          nekowall-x11 nekowall-fondo nekowall-escritorio nekowall-video nekowall; do     # (y los de NekoWall)
     f="$CONF/autostart/$f.desktop"
     [ -f "$f" ] || continue

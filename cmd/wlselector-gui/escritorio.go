@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/LostXXI/wlselector/internal/gnome"
 	"github.com/LostXXI/wlselector/internal/niri"
 	"github.com/LostXXI/wlselector/internal/qml"
 	"github.com/LostXXI/wlselector/internal/sys"
@@ -29,6 +30,11 @@ func (b *bridge) connectDesktop() {
 	})
 	b.Do("changeNiriShortcut", func(a qml.Args) { b.changeNiriShortcut(a.Str(0)) })
 	b.Do("openHud", func(qml.Args) { sys.Detach(exec.Command(b.exe, "--hud")) })
+	b.Do("setHudResident", func(a qml.Args) {
+		setHudResident(a.Bool(0))
+		b.Set(map[string]any{"hudResidentSetting": hudResident()})
+	})
+	b.Set(map[string]any{"hudResidentSetting": hudResident()})
 }
 
 // changeNiriShortcut pone otra combinación para el selector rápido en niri. El diálogo sigue abierto hasta saber si
@@ -148,6 +154,9 @@ func (b *bridge) openShortcutSettings() {
 		c = exec.Command("xfce4-keyboard-settings")
 	case "lxqt":
 		c = exec.Command("lxqt-config-globalkeyshortcuts")
+	case "gnome", "cinnamon", "budgie":
+		a := gnome.SettingsCommand()
+		c = exec.Command(a[0], a[1:]...)
 	}
 	if _, err := sys.Detach(c); err != nil {
 		b.problem("No se pudo abrir la configuración de atajos")

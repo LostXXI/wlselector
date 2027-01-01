@@ -21,6 +21,7 @@ import (
 	"github.com/LostXXI/wlselector/internal/backend"
 	"github.com/LostXXI/wlselector/internal/colors"
 	"github.com/LostXXI/wlselector/internal/core"
+	"github.com/LostXXI/wlselector/internal/gnome"
 	"github.com/LostXXI/wlselector/internal/gpu"
 	"github.com/LostXXI/wlselector/internal/jsonv"
 	"github.com/LostXXI/wlselector/internal/library"
@@ -29,6 +30,7 @@ import (
 	"github.com/LostXXI/wlselector/internal/pause"
 	"github.com/LostXXI/wlselector/internal/plasma"
 	"github.com/LostXXI/wlselector/internal/sys"
+	"github.com/LostXXI/wlselector/internal/wl"
 	"github.com/LostXXI/wlselector/internal/wlr"
 	"github.com/LostXXI/wlselector/internal/x11"
 )
@@ -39,6 +41,7 @@ var help string
 func main() {
 	sys.MoveLegacy() // las carpetas de cuando se llamaba NekoWall
 	sys.AddUserBin()
+	sys.AddBundledTools()
 	if err := run(os.Args[1:]); err != nil {
 		fmt.Fprintln(os.Stderr, "error:", err)
 		os.Exit(1)
@@ -255,13 +258,16 @@ func linkOfficial(lib *library.Library, marker, dir string) {
 
 // ── Escritorio ──────────────────────────────────────────────────────────────
 
-// detectBackend elige el escritorio según el entorno; WLSELECTOR_BACKEND=mate|plasma|niri|wlroots|xfce|lxqt|x11 lo fuerza.
+// detectBackend elige el escritorio según el entorno; WLSELECTOR_BACKEND=mate|plasma|niri|wlroots|xfce|lxqt|x11|gnome|
+// cinnamon|budgie lo fuerza.
 func detectBackend() backend.Backend {
 	switch name := os.Getenv("WLSELECTOR_BACKEND"); name {
 	case "xfce", "lxqt", "x11":
 		return x11.New(name)
 	case "mate":
 		return mate.New()
+	case "gnome", "cinnamon", "budgie":
+		return gnome.New(name)
 	case "plasma":
 		return plasma.New()
 	case "niri":
@@ -276,10 +282,45 @@ func detectBackend() backend.Backend {
 		return wlr.Backend{}
 	case mate.IsCurrentDesktop():
 		return mate.New()
+	case gnome.IsCurrentDesktop():
+		return gnome.New("")
 	case x11.IsCurrentDesktop():
 		return x11.New("")
+	case plasma.IsCurrentDesktop() || os.Getenv("KDE_FULL_SESSION") != "":
+		if v := os.Getenv("KDE_SESSION_VERSION"); v != "" && v < "6" && len(v) == 1 {
+			return backend.NoDesktop{Desktop: "KDE Plasma " + v + " (hace falta Plasma 6)"}
+		}
+		return plasma.New()
 	}
-	return plasma.New()
+	return fallbackBackend()
+}
+
+// fallbackBackend es el escritorio cuando no es ninguno de los conocidos. En Wayland, si el compositor deja poner
+// capas de fondo, sirve lo de wlroots (mpvpaper y swaybg funcionan igual); en X11 sin un escritorio que dibuje su
+// propio fondo, lo de los gestores de ventanas. Los escritorios con fondo propio que WLSelector aún no sabe cambiar
+// (Deepin, Pantheon…) lo dicen al aplicar, en vez de fallar sin explicación.
+func fallbackBackend() backend.Backend {
+	own := map[string]string{"Unity": "Unity", "Deepin": "Deepin", "DDE": "Deepin", "COSMIC": "COSMIC", "Pantheon": "Pantheon",
+		"Enlightenment": "Enlightenment"}
+	name := "este escritorio"
+	for _, d := range strings.Split(os.Getenv("XDG_CURRENT_DESKTOP"), ":") {
+		if n, ok := own[d]; ok {
+			name = n
+		}
+	}
+	switch {
+	case os.Getenv("WAYLAND_DISPLAY") != "":
+		if name != "Pantheon" && wl.HasLayerShell() {
+			return wlr.Backend{}
+		}
+	case os.Getenv("DISPLAY") != "":
+		if name == "este escritorio" {
+			return x11.New("x11")
+		}
+	case sys.FirstRunning("plasmashell") != "":
+		return plasma.New() // (p. ej. por SSH, sin las variables de la sesión)
+	}
+	return backend.NoDesktop{Desktop: name}
 }
 
 // ── Órdenes ─────────────────────────────────────────────────────────────────
@@ -317,6 +358,8 @@ func run(args []string) error {
 		return nil
 	case x11.Watcher:
 		return x11.RunWatcher()
+	case gnome.Watcher:
+		return gnome.RunWatcher()
 	case "_x11-restore":
 		return x11.Restore()
 	case "_niri-restore":
@@ -340,6 +383,11 @@ func run(args []string) error {
 		return desktopIcons(cmd, opts, mate.DesktopIconsEnabled, mate.SetDesktopIcons)
 	case "wlr-shortcut":
 		return shortcut(cmd, opts, wlr.RegisterShortcut)
+	case "gnome-shortcut":
+		if opts.has("--remove") {
+			return say("Atajos quitados", gnome.Unregister())
+		}
+		return shortcut(cmd, opts, gnome.RegisterShortcut)
 	case "niri-shortcut":
 		key, _ := opts.value("--key") // «Cambiar atajo…»: otra combinación (sintaxis de niri, p. ej. Mod+Shift+S)
 		return shortcut(cmd, opts, func(cli, gui string) (string, error) { return niri.RegisterShortcut(cli, gui, key) })
@@ -355,8 +403,11 @@ func run(args []string) error {
 		return liveScene(opts)
 	case "peek":
 		toggle := mate.TogglePeek
-		if x11.IsCurrentDesktop() {
+		switch {
+		case x11.IsCurrentDesktop():
 			toggle = x11.TogglePeek
+		case gnome.IsCurrentDesktop():
+			toggle = gnome.TogglePeek
 		}
 		shown, err := toggle()
 		if shown {
@@ -975,6 +1026,8 @@ func videoSettings(b backend.Backend) (load func() pause.Settings, save func(pau
 		return mate.LoadSettings, mate.SaveSettings, b.VideoAvailable(), true
 	case x11.Backend:
 		return x11.LoadSettings, x11.SaveSettings, b.VideoAvailable(), true
+	case *gnome.Backend:
+		return gnome.LoadSettings, gnome.SaveSettings, b.VideoAvailable(), true
 	case niri.Backend:
 		return niri.LoadSettings, niri.SaveSettings, niri.VideoAvailable(), true
 	case wlr.Backend:

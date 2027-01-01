@@ -851,7 +851,7 @@ ApplicationWindow {
                 }
                 Texto {
                     text: Bridge.desktopName
-                          + (Bridge.backend ? (Bridge.videoSupported ? " · imágenes y vídeo" : " · solo imágenes") : "")
+                          + (Bridge.backend && Bridge.backend !== "ninguno" ? (Bridge.videoSupported ? " · imágenes y vídeo" : " · solo imágenes") : "")
                     opacity: 0.7
                     size: 0.9
                 }

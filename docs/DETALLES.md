@@ -7,6 +7,12 @@ uso desde la terminal y notas de desarrollo. Para instalar, mira el [README](../
 
 - **Selector rápido** (`Meta+Alt+W`): vídeos en un carrusel horizontal (←/→) e imágenes en uno vertical (↑/↓);
   Enter aplica, F marca favorito, Esc cierra. Fondo de cristal desenfocado e ilustración opcional.
+  Se queda **preparado**: al cerrarlo se oculta en vez de terminar y la siguiente pulsación solo lo vuelve a
+  mostrar (unos 25 ms, frente a 300 ms sin AppImage y 600–800 ms con él, que hay que montar). El lanzador que
+  escribe `--integrar` le avisa con `SIGUSR1` (apuntado en `$XDG_RUNTIME_DIR/wlselector-hud-<uid>.pid`) sin abrir el
+  AppImage. Al iniciar sesión lo prepara `wlselector-gui --hud --oculto` (autostart XDG `wlselector-selector.desktop`;
+  la primera pulsación, unos 80 ms). Usa unos 60 MB propios; se apaga en «Ajustes → Selector rápido» (o
+  `WLSELECTOR_HUD_RESIDENT=0`).
 - **Biblioteca**: búsqueda, filtros (animados / estáticos / favoritos), orden, miniaturas en caché,
   importar archivos o carpetas (también arrastrando), quitar con «deshacer». Los archivos **no se copian**
   ni se modifican: se indexan donde están.
@@ -661,6 +667,12 @@ necesitaría tu sesión web de Steam, y nunca la pide.
     shaders de Wallpaper Engine (GLSL con funciones de HLSL) se compilan con OpenGL 3.0 tras añadirles unas
     definiciones (`mul`, `frac`, `lerp`, `saturate`…) y arreglar lo que HLSL perdona y GLSL no. Se dibuja sin ventana
     (EGL «surfaceless» de Mesa, cargado con purego, sin cgo), así que funciona igual en X11, Wayland o sin escritorio.
+    En un equipo con dos gráficas (un portátil con la integrada y una NVIDIA, Radeon o Arc aparte), se dibuja en la
+    **dedicada** (`internal/gpu/dedicada.go` la reconoce en `/sys/class/drm`; EGL la abre con `EGL_EXT_platform_device`,
+    con Mesa y con el controlador de NVIDIA): más fluido y casi sin gastar procesador. Con nouveau no (va más lenta que la
+    integrada). Para gastar menos batería: *Ajustes → Escenas → Dibujar las escenas con la gráfica dedicada* o
+    `wlselector scene settings --gpu integrada` (`--gpu auto` vuelve a la dedicada); `WLSELECTOR_SCENE_GPU` (auto,
+    integrada o un nodo como `/dev/dri/renderD129`) manda sobre lo guardado. Si no la puede abrir, usa la de Mesa.
   - **Partículas** (`internal/scene/particles.go`, propio, a partir de la documentación pública del editor de partículas
     y de los archivos de las escenas): emisores en esfera y en caja (ritmo, ráfaga, duración, retraso), inicializadores
     (vida, tamaño, color, opacidad, velocidad, giro, velocidad angular, velocidad turbulenta; con exponente), operadores
@@ -761,7 +773,10 @@ una de esas gráficas.
 ## Limitaciones conocidas
 
 - Escritorios soportados: **KDE Plasma 6 (Wayland)**, **MATE**, **XFCE**, **LXQt** y los gestores de ventanas de X11 (i3, Openbox,
-  IceWM, JWM, bspwm, Fluxbox…), **niri** y los compositores wlroots (Wayfire, sway, labwc…). GNOME, Cinnamon y COSMIC, no.
+  IceWM, JWM, bspwm, Fluxbox…), **niri** y los compositores wlroots (Wayfire, sway, labwc…). En pruebas: **GNOME**,
+  **Cinnamon** y **Budgie** (imágenes con gsettings; vídeos y escenas con xwinwrap + mpv, en Wayland por Xwayland y sin
+  pausa automática) y **COSMIC** (imágenes en la configuración de cosmic-bg; vídeos y escenas con mpvpaper en la capa
+  «bottom», encima de la suya).
 - En MATE, con un vídeo de fondo los iconos de Caja quedan tapados (funcionan, pero no se ven): usa los iconos de
   WLSelector o Meta+Alt+D.
 - En X11 sin compositor con desenfoque el selector usa un fondo oscuro en lugar de cristal.

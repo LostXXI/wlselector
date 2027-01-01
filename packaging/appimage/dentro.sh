@@ -1,25 +1,26 @@
 #!/bin/sh
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 # Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
-# packaging/appimage/dentro.sh — lo ejecuta construir.sh DENTRO del contenedor de Debian 13 (no lo uses a mano): compila,
+# packaging/appimage/dentro.sh — lo ejecuta construir.sh DENTRO del contenedor de Ubuntu 20.04 (no lo uses a mano): compila,
 # arma build/appimage/AppDir con Qt y sus módulos, y crea dist/WLSelector-<versión>-x86_64.AppImage.
 #
 # Las bibliotecas van en usr/lib y se encuentran por RUNPATH ($ORIGIN…), no con LD_LIBRARY_PATH: así no las heredan los
 # programas del sistema que abre WLSelector. Qt encuentra sus plugins y módulos con usr/bin/qt.conf.
 # Del sistema se usan glibc, libstdc++, los drivers gráficos (OpenGL/EGL/Vulkan, DRM), Wayland, X11, fuentes, glib, D-Bus
 # y udev: tienen que ser los de la máquina (los drivers) o los hay en todos los escritorios y son compatibles hacia atrás.
+# Aparte, en usr/herramientas, los programas que dibujan el fondo (ver herramientas.sh y internal/sys/herramientas.go).
 
 set -eu
 cd /src
-[ -f /etc/debian_version ] && [ -f go.mod ] || { echo "dentro.sh va dentro del contenedor (usa construir.sh)" >&2; exit 1; }
+[ -f /etc/debian_version ] && [ -d /opt/herr ] && [ -f go.mod ] || { echo "dentro.sh va dentro del contenedor (usa construir.sh)" >&2; exit 1; }
 
 V='\033[1;32m'; N='\033[0m'
 paso() { printf '%b==>%b %s\n' "$V" "$N" "$*"; }
 
 OUT=/src/build/appimage
 APP=$OUT/AppDir
-Q=/usr/lib/x86_64-linux-gnu/qt6
-SISTEMA="/usr/lib/x86_64-linux-gnu /lib/x86_64-linux-gnu /usr/lib/x86_64-linux-gnu/libproxy"
+Q=${QT:-/opt/qt/6.8.3/gcc_64}
+SISTEMA="$Q/lib /usr/local/lib /usr/lib/x86_64-linux-gnu /lib/x86_64-linux-gnu /usr/lib/x86_64-linux-gnu/libproxy"
 export GOPATH=/src/build/go GOMODCACHE=/src/build/go/mod GOCACHE=$OUT/go-cache HOME=/tmp
 
 rm -rf "$APP"
@@ -39,8 +40,8 @@ for d in platforms wayland-shell-integration wayland-decoration-client wayland-g
          imageformats iconengines platforminputcontexts tls networkinformation; do
     [ -d "$Q/plugins/$d" ] && cp -r "$Q/plugins/$d" "$APP/usr/plugins/"
 done
-# (de las plataformas, solo Wayland y X11)
-find "$APP/usr/plugins/platforms" -name '*.so' ! -name 'libqwayland-*' ! -name 'libqxcb.so' -delete
+# (de las plataformas, solo Wayland, X11 y «offscreen», sin pantalla, para las pruebas)
+find "$APP/usr/plugins/platforms" -name '*.so' ! -name 'libqwayland-*' ! -name 'libqxcb.so' ! -name 'libqoffscreen.so' -delete
 mkdir -p "$APP/usr/qml/QtQuick" "$APP/usr/qml/Qt" "$APP/usr/qml/org/kde"
 cp -r "$Q/qml/QtQml" "$Q/qml/QtCore" "$APP/usr/qml/"
 cp -r "$Q/qml/Qt/labs" "$APP/usr/qml/Qt/"                 # (folderlistmodel: el diálogo de archivos de Qt)
@@ -67,7 +68,8 @@ del_sistema() {
         libwayland-*) return 0 ;;
         libX11.so*|libX11-xcb.so*|libxcb.so.1|libXau.so*|libXdmcp.so*|libXext.so*|libXrender.so*) return 0 ;;
         libfontconfig.so*|libfreetype.so*|libharfbuzz.so*|libexpat.so*|libz.so*) return 0 ;;
-        libglib-2.0.so*|libgobject-2.0.so*|libgio-2.0.so*|libgmodule-2.0.so*|libgthread-2.0.so*) return 0 ;;
+        # (libgthread va dentro: casi vacía desde glib 2.32, y openSUSE la tiene en un paquete aparte que puede faltar)
+        libglib-2.0.so*|libgobject-2.0.so*|libgio-2.0.so*|libgmodule-2.0.so*) return 0 ;;
         libdbus-1.so*|libudev.so*|libsystemd.so*) return 0 ;;
     esac
     return 1
@@ -97,6 +99,14 @@ while [ -s "$LISTA" ]; do
 done
 rm -f "$LISTA" "$HECHAS"
 
+# layer-shell-qt pide libOpenGL.so.0 (por cómo se enlaza con Qt) sin usar ninguna de sus funciones, y no todos los
+# sistemas la tienen (Ubuntu solo con libopengl0): se quita esa dependencia a lo que no llama a nada de OpenGL.
+find "$APP/usr" -type f | while read -r f; do
+    file -b "$f" | grep -q '^ELF' || continue
+    necesita "$f" | grep -qx 'libOpenGL.so.0' || continue
+    nm -D --undefined-only "$f" 2>/dev/null | grep -qE ' gl[A-Z]' || patchelf --remove-needed libOpenGL.so.0 "$f"
+done
+
 # RUNPATH: cada archivo, hacia usr/lib (el fondo de escenas de KDE no: lo carga Plasma con su Qt).
 paso "Ajustando las rutas de las bibliotecas…"
 find "$APP/usr/bin" "$APP/usr/lib" "$APP/usr/plugins" "$APP/usr/qml" -type f | while read -r f; do
@@ -106,6 +116,88 @@ find "$APP/usr/bin" "$APP/usr/lib" "$APP/usr/plugins" "$APP/usr/qml" -type f | w
 done
 find "$APP/usr/lib" -maxdepth 1 -type f -exec patchelf --set-rpath '$ORIGIN' {} \;
 strip --strip-unneeded "$APP/usr/lib/"*.so* 2>/dev/null || true
+
+# ── Programas del fondo (usr/herramientas) ──────────────────────────────────
+# Programas aparte, con sus bibliotecas en herramientas/lib (no se mezclan con las de Qt). WLSelector los copia a una
+# carpeta fija y los usa solo si el sistema no tiene los suyos.
+paso "Copiando los programas del fondo (mpv, mpvpaper, swaybg, xwinwrap…)…"
+HT=$APP/usr/herramientas
+mkdir -p "$HT/bin" "$HT/libexec" "$HT/lib" "$HT/LICENCIAS/ubuntu"
+cp /opt/herr/bin/* "$HT/bin/"
+for p in xdotool xprop xrandr wmctrl; do cp "$(command -v "$p")" "$HT/bin/"; done
+# Los que usan la gráfica para los vídeos (VA-API) buscan sus drivers en la carpeta de Ubuntu: un lanzador les da
+# también las de las demás distribuciones (si el usuario no puso la suya).
+for p in mpv mpvpaper ffmpeg ffprobe; do
+    mv "$HT/bin/$p" "$HT/libexec/$p"
+    {
+        echo '#!/bin/sh'
+        echo "# WLSelector (AppImage): $p con las bibliotecas que trae; ver usr/herramientas/LICENCIAS."
+        echo '[ -n "${LIBVA_DRIVERS_PATH:-}" ] || export LIBVA_DRIVERS_PATH=/usr/lib/x86_64-linux-gnu/dri:/usr/lib64/dri-nonfree:/usr/lib64/dri-freeworld:/usr/lib64/dri:/usr/lib/dri:/run/opengl-driver/lib/dri'
+        echo 'exec "$(dirname "$(readlink -f "$0")")/../libexec/'"$p"'" "$@"'
+    } > "$HT/bin/$p"
+    chmod 755 "$HT/bin/$p"
+done
+# Sus bibliotecas, menos las del sistema (como arriba). gdk-pixbuf (swaybg) va dentro: la de Ubuntu lee PNG y JPEG sin
+# cargar nada de fuera.
+del_sistema_h() {
+    case "$1" in libasound.so*) return 0 ;; esac
+    # (libsystemd va dentro si algo la pide: Void, Gentoo o Alpine no tienen systemd)
+    case "$1" in libsystemd.so*) return 1 ;; esac
+    # La de Wayland 1.23 (la de la compilación) va dentro para estos programas: lo que se compila con ella pide la 1.20 o
+    # más nueva, y Ubuntu 20.04 o Debian 11 tienen la 1.18. Es compatible hacia atrás. (libwayland-egl no: es de Mesa.)
+    case "$1" in libwayland-client.so*|libwayland-cursor.so*) return 1 ;; esac
+    del_sistema "$1"
+}
+LISTA=$(mktemp); HECHAS=$(mktemp); DEBS=$(mktemp)
+for f in "$HT/bin/"* "$HT/libexec/"*; do file -b "$f" | grep -q '^ELF' && necesita "$f"; done | sort -u > "$LISTA"
+while [ -s "$LISTA" ]; do
+    SIGUIENTE=$(mktemp)
+    while read -r lib; do
+        grep -qxF "$lib" "$HECHAS" && continue
+        echo "$lib" >> "$HECHAS"
+        del_sistema_h "$lib" && continue
+        origen=$(for d in /opt/fx/lib /opt/fx/lib/pulseaudio $SISTEMA; do [ -e "$d/$lib" ] && { readlink -f "$d/$lib"; break; }; done; true)
+        [ -n "$origen" ] || { echo "aviso: no encuentro $lib" >&2; continue; }
+        cp -L "$origen" "$HT/lib/$lib"
+        case "$origen" in /opt/*) ;; *) dpkg -S "$origen" 2>/dev/null | cut -d: -f1 >> "$DEBS" ;; esac
+        necesita "$origen" >> "$SIGUIENTE"
+    done < "$LISTA"
+    sort -u "$SIGUIENTE" > "$LISTA"
+    rm -f "$SIGUIENTE"
+done
+for p in xdotool x11-utils x11-xserver-utils wmctrl; do echo "$p" >> "$DEBS"; done
+find "$HT/bin" "$HT/libexec" -type f | while read -r f; do
+    if file -b "$f" | grep -q '^ELF'; then patchelf --set-rpath '$ORIGIN/../lib' "$f"; fi
+done
+find "$HT/lib" -type f -exec patchelf --set-rpath '$ORIGIN' {} \;
+strip --strip-unneeded "$HT/lib/"* 2>/dev/null || true
+# Licencias: las de lo compilado en herramientas.sh y, de lo que viene de Ubuntu, su paquete y su archivo de copyright.
+cp /opt/herr/licencias/* "$HT/LICENCIAS/"
+sort -u "$DEBS" | while read -r d; do
+    printf '%s %s\n' "$d" "$(dpkg-query -W -f='${Version}' "$d")"
+    cp "/usr/share/doc/$d/copyright" "$HT/LICENCIAS/ubuntu/$d.txt" 2>/dev/null || true
+done > "$HT/LICENCIAS/paquetes-ubuntu-20.04.txt"
+rm -f "$LISTA" "$HECHAS" "$DEBS"
+cat > "$HT/LICENCIAS/LEEME.txt" <<'FIN'
+Programas que lleva el AppImage de WLSelector además de WLSelector
+==================================================================
+
+Son programas aparte: WLSelector los ejecuta, pero no están enlazados con él ni se han modificado. Cada uno tiene su
+propia licencia (los archivos de esta carpeta). WLSelector los usa solo si tu sistema no tiene los suyos.
+
+Compilados desde su código (versión y commit fijos en packaging/appimage/herramientas.sh):
+  mpv 0.40.0 (GPL-2.0+), ffmpeg 7.1.1 (GPL, con x264), libplacebo 7.351.0 (LGPL-2.1+), mpvpaper 1.8 (GPL-3.0+),
+  awww 0.12.1 (GPL-3.0), lswt 2.0.0 (GPL-3.0), swaybg 1.2.2 (MIT), wlr-randr 0.5.0 (MIT), xwinwrap (MIT),
+  dav1d 1.5.5 (BSD-2-Clause), PulseAudio 17.0 (solo la biblioteca cliente, LGPL-2.1+), Wayland 1.23.1 (MIT), xcb-util-cursor 0.1.6 (MIT), layer-shell-qt 6.3.6 (LGPL), Qt 6.8.3 (LGPL-3.0; código en https://download.qt.io/archive/qt/6.8/6.8.3/).
+
+Su código, tal cual se compiló, se publica junto a cada versión del AppImage en
+https://github.com/LostXXI/wlselector/releases (archivo WLSelector-<versión>-codigo-herramientas.tar).
+
+El resto viene de los paquetes de Ubuntu 20.04 (lista en paquetes-ubuntu-20.04.txt, licencias en ubuntu/); su código
+está en https://packages.ubuntu.com y en los repositorios de fuentes de Ubuntu.
+FIN
+# La marca: cambia si cambia cualquier archivo (WLSelector copia de nuevo solo entonces).
+(cd "$HT" && find . -type f ! -name SELLO | LC_ALL=C sort | xargs sha256sum | sha256sum | cut -c1-16) > "$HT/SELLO"
 
 # ── La raíz del AppImage ────────────────────────────────────────────────────
 cp packaging/appimage/AppRun "$APP/AppRun"
@@ -120,6 +212,7 @@ ln -s usr/plasma "$APP/plasma"                       # (install.sh lo busca en p
 
 GLIBC=$(find "$APP/usr" -type f \( -name '*.so*' -o -perm -u+x \) -exec objdump -T {} + 2>/dev/null \
         | grep -o 'GLIBC_[0-9.]*' | sort -Vu | tail -n 1 | sed 's/GLIBC_//')
+echo "$GLIBC" > "$APP/GLIBC"                          # (AppRun avisa si la del sistema es más antigua)
 
 # ── Empaquetar ──────────────────────────────────────────────────────────────
 paso "Comprimiendo ($(du -sh "$APP" | cut -f1) sin comprimir)…"
@@ -132,4 +225,8 @@ cat "$OUT/runtime-x86_64" "$OUT/AppDir.squashfs" > "/src/dist/$NOMBRE"
 chmod 755 "/src/dist/$NOMBRE"
 rm -f "$OUT/AppDir.squashfs"
 (cd /src/dist && sha256sum "$NOMBRE" > "$NOMBRE.sha256")
+# El código de los programas del fondo, tal cual se compiló (se publica junto al AppImage).
+CODIGO="WLSelector-$(echo "$VERSION" | tr '+' '-')-codigo-herramientas.tar"
+tar -C /opt/herr -cf "/src/dist/$CODIGO" fuentes licencias
+(cd /src/dist && sha256sum "$CODIGO" > "$CODIGO.sha256")
 paso "Listo: dist/$NOMBRE ($(du -h "/src/dist/$NOMBRE" | cut -f1)). Necesita glibc ${GLIBC:-?} o más nueva."

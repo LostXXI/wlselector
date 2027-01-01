@@ -21,7 +21,7 @@ GridLayout {
     readonly property var current: shown.find(s => s.title === chosen) || shown[0] || null
     onCurrentChanged: scroll.contentItem.contentY = 0
     readonly property bool videoDesktop: Bridge.backend === "plasma" || Bridge.backend === "mate"
-                                         || Bridge.backend === "niri" || Bridge.backend === "wlroots" || Bridge.otherX11
+                                         || Bridge.backend === "niri" || Bridge.backend === "wlroots" || Bridge.otherX11 || Bridge.gnomeLike
     readonly property bool ownIcons: Bridge.backend === "wlroots" || Bridge.backend === "mate" || Bridge.otherX11
     // Escritorios cuyos iconos quedan debajo del vídeo
     readonly property bool iconsCovered: Bridge.backend === "mate" || Bridge.backend === "xfce" || Bridge.backend === "lxqt"
@@ -250,12 +250,13 @@ GridLayout {
                             visible: Bridge.backend !== "plasma" && Bridge.backend !== ""
                             onClicked: Bridge.backend === "niri" ? Bridge.registerNiriShortcut()
                                      : Bridge.backend === "wlroots" ? Bridge.registerWlrShortcut()
+                                     : Bridge.gnomeLike ? Bridge.registerGnomeShortcut()
                                      : Bridge.otherX11 ? Bridge.registerX11Shortcut() : Bridge.registerMateShortcut()
                         }
                         Button {
                             // Donde los atajos se escriben en un archivo no hay ventana que abrir.
                             visible: Bridge.backend !== "niri" && Bridge.backend !== "wlroots" && Bridge.backend !== "x11"
-                            text: Bridge.backend === "xfce" ? "Cambiar en Teclado…" : Bridge.backend === "lxqt" ? "Cambiar en Atajos de LXQt…" : Bridge.backend === "mate" ? "Cambiar en Atajos de teclado…" : "Cambiar en Ajustes del sistema…"
+                            text: Bridge.backend === "xfce" || Bridge.gnomeLike ? "Cambiar en Teclado…" : Bridge.backend === "lxqt" ? "Cambiar en Atajos de LXQt…" : Bridge.backend === "mate" ? "Cambiar en Atajos de teclado…" : "Cambiar en Ajustes del sistema…"
                             icon.name: "configure-shortcuts"
                             onClicked: Bridge.openShortcutSettings()
                         }
@@ -268,6 +269,12 @@ GridLayout {
                         }
                         Button { id: openNow; text: "Abrir ahora"; icon.name: "view-preview"; onClicked: Bridge.openHud() }
                     }
+                    Casilla {
+                        text: "Tenerlo preparado para que se abra al instante"
+                        checked: Bridge.hudResidentSetting
+                        onToggled: Bridge.setHudResident(checked)
+                    }
+                    Hint { text: "Queda oculto esperando el atajo desde que inicias sesión (usa unos 60 MB de memoria). Sin esto, cada vez tarda medio segundo o más en abrirse." }
                     Dialogo {
                         id: niriKeyDialog
                         wanted: 480
@@ -416,18 +423,18 @@ GridLayout {
                         text: Bridge.videoSupported
                               ? "En niri los vídeos de fondo los reproduce mpvpaper (uno por pantalla) y WLSelector los pausa según estas opciones (cada pantalla por separado). "
                                 + "Debajo queda un fotograma del vídeo, así los colores del sistema (Noctalia) siguen al fondo."
-                              : "Para fondos de vídeo en niri instala mpvpaper:  sudo xbps-install -S mpvpaper"
+                              : "Para fondos de vídeo en niri instala mpvpaper" + Bridge.installHint("mpvpaper")
                     }
                     Hint {
                         visible: Bridge.backend === "wlroots"
                         text: Bridge.videoSupported
                               ? "Los vídeos de fondo los reproduce mpvpaper (uno por pantalla) y WLSelector los pausa según estas opciones. "
                                 + "Si usas los iconos del escritorio de pcmanfm-qt, WLSelector vuelve transparente su fondo y pone el vídeo debajo: se ven sus iconos y el vídeo a la vez."
-                              : "Para fondos de vídeo instala mpvpaper (en Arch/Artix está en AUR: yay -S mpvpaper)."
+                              : "Para fondos de vídeo instala mpvpaper" + Bridge.installHint("mpvpaper") + " (en Arch/Artix está en AUR: yay -S mpvpaper)."
                     }
                     Hint {
                         visible: (Bridge.backend === "mate" || Bridge.otherX11) && !Bridge.videoPluginInstalled
-                        text: "Para fondos de vídeo en " + Bridge.desktopName + " instala mpv y xwinwrap:  sudo xbps-install mpv xwinwrap"
+                        text: "Para fondos de vídeo en " + Bridge.desktopName + " instala mpv y xwinwrap" + Bridge.installHint("mpv xwinwrap")
                     }
                     Aviso {
                         visible: Bridge.backend === "mate" && Bridge.videoPluginInstalled && !Bridge.desktopIcons
@@ -444,6 +451,17 @@ GridLayout {
                               + "Para verlos juntos, activa más abajo <b>los iconos del escritorio de WLSelector</b>. "
                               + "Sin ellos, pulsa <b>Meta+Alt+D</b> para pausar el vídeo y ver los iconos; vuelve a pulsarlo para seguir. "
                               + "Con un fondo de imagen, los iconos se ven siempre."
+                    }
+                    Hint {
+                        visible: Bridge.gnomeLike && !Bridge.videoSupported
+                        text: "Para fondos de vídeo en " + Bridge.desktopName + " instala mpv y xwinwrap" + Bridge.installHint("mpv xwinwrap")
+                              + (Bridge.sessionType === "wayland" ? ". Con Wayland van por Xwayland, así que también hace falta que la sesión lo tenga." : "")
+                    }
+                    Hint {
+                        visible: Bridge.gnomeLike && Bridge.videoSupported
+                        text: "Con un vídeo de fondo, los iconos del escritorio (Nemo, la extensión de iconos de GNOME o los de Budgie) quedan debajo. "
+                              + "Pulsa <b>Meta+Alt+D</b> para pausar el vídeo y verlos; vuelve a pulsarlo para seguir."
+                              + (Bridge.sessionType === "wayland" ? " Con Wayland, el vídeo no se pausa solo cuando hay ventanas encima." : "")
                     }
                     Hint {
                         visible: Bridge.backend === "plasma" && !Bridge.videoPluginInstalled
@@ -645,6 +663,20 @@ GridLayout {
                     Hint {
                         visible: Bridge.sceneSettings.oldGpu === true
                         text: "Tu gráfica es antigua: las escenas se ven como bucle grabado (en vivo la ahogarían)."
+                    }
+                    Casilla {
+                        visible: Bridge.sceneSettings.hasDedicated === true
+                        text: "Dibujar las escenas con la gráfica dedicada"
+                        checked: Bridge.sceneSettings.gpu !== "integrada"
+                        onToggled: Bridge.setSceneGPU(checked ? "auto" : "integrada")
+                    }
+                    Hint {
+                        visible: (Bridge.sceneSettings.gpuUsed || "") !== ""
+                        text: "Las escenas se dibujan con: " + Bridge.sceneSettings.gpuUsed + "."
+                              + (Bridge.sceneSettings.hasDedicated === true
+                                 ? " Con la dedicada van más fluidas y casi no gastan procesador; con la integrada, el portátil gasta "
+                                   + "menos batería. Se nota al volver a poner la escena."
+                                 : "")
                     }
                     RowLayout {
                         spacing: 8

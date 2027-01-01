@@ -80,7 +80,8 @@ func Has32Bit() bool {
 // ErrNo32Bit explica qué instalar si faltan las librerías de 32 bits.
 var ErrNo32Bit = errors.New("SteamCMD es un programa de 32 bits y faltan sus librerías. Instálalas y vuelve a intentarlo: " +
 	"Void: sudo xbps-install -S void-repo-multilib && sudo xbps-install -S glibc-32bit libgcc-32bit · Debian: sudo apt install lib32gcc-s1 · " +
-	"Arch: sudo pacman -S lib32-gcc-libs (con el repositorio multilib activado)")
+	"Arch: sudo pacman -S lib32-gcc-libs (con el repositorio multilib activado) · Fedora: sudo dnf install glibc.i686 libgcc.i686 · " +
+	"openSUSE: sudo zypper install glibc-32bit libgcc_s1-32bit")
 
 // command prepara SteamCMD con su carpeta propia como HOME.
 func command(ctx context.Context, args ...string) *exec.Cmd {

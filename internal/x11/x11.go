@@ -179,7 +179,7 @@ func drawer() string {
 
 func (b Backend) Apply(w *backend.Wallpaper, monitor string) error {
 	if (w.Kind == backend.Video || w.Kind == backend.Scene) && !b.VideoAvailable() {
-		return backend.ErrUnsupported("para fondos de vídeo instala `mpv` y `xwinwrap` (xbps-install mpv xwinwrap)")
+		return backend.ErrUnsupported("para fondos de vídeo instala `mpv` y `xwinwrap` (%s)", sys.InstallHint("mpv", "xwinwrap"))
 	}
 	if !sys.IsFile(w.Path) {
 		return backend.ErrNotFound(w.Path)

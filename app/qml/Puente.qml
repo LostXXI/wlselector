@@ -22,7 +22,14 @@ Conexion {
     // ── Escritorio ──
     property string backend: ""
     readonly property bool otherX11: backend === "xfce" || backend === "lxqt" || backend === "x11"   // X11 sin KDE ni MATE
-    readonly property string desktopName: ({ plasma: "KDE Plasma", mate: "MATE", xfce: "XFCE", lxqt: "LXQt", x11: "X11" })[backend] || backend
+    readonly property bool gnomeLike: backend === "gnome" || backend === "cinnamon" || backend === "budgie"   // fondo con gsettings
+    readonly property string desktopName: ({ plasma: "KDE Plasma", mate: "MATE", xfce: "XFCE", lxqt: "LXQt", x11: "X11",
+                                             gnome: "GNOME", cinnamon: "Cinnamon", budgie: "Budgie",
+                                             ninguno: "escritorio no compatible todavía" })[backend] || backend
+    property string sessionType: ""       // "wayland" o "x11"
+    property string installPrefix: ""     // la orden para instalar paquetes aquí («sudo apt install»), o ""
+    // «:  sudo apt install mpv» (o «con el gestor de paquetes de tu sistema»), para los avisos de lo que falta
+    function installHint(pkgs) { return installPrefix ? ":  " + installPrefix + " " + pkgs : " con el gestor de paquetes de tu sistema" }
     property bool videoSupported: false
     property string dbPath: ""
     property string thumbsDir: ""
@@ -64,10 +71,12 @@ Conexion {
     signal niriShortcutChanged(bool ok, string message)
     function registerX11Shortcut() { call("registerShortcut", "x11-shortcut") }
     function registerWlrShortcut() { call("registerShortcut", "wlr-shortcut") }
+    function registerGnomeShortcut() { call("registerShortcut", "gnome-shortcut") }
 
     // ── Biblioteca ──
     property var wallpapers: []
     property bool loaded: false
+    property bool hudResident: false      // el selector rápido se oculta al cerrarse en vez de terminar (ver sesion.go)
     property bool busy: false
     property string currentId: ""         // fondo de la pantalla de destino
     property int thumbVersion: 0          // cambia al regenerar las miniaturas, para volver a cargarlas
@@ -154,8 +163,9 @@ Conexion {
     function scenePreview(path, values, w, h) { call("scenePreview", path, values, w, h) }
     function saveScene(id, path, changed, applyNow) { call("saveScene", id, path, changed, applyNow) }
     property var sceneSettings: ({ live: true, fps: 30, quality: 1, sound: true, media: true, desktopLive: false, oldGpu: false,
-                                   camera: false, cameraZoom: 110 })
+                                   camera: false, cameraZoom: 110, gpu: "auto", gpuUsed: "", hasDedicated: false })
     function loadSceneSettings() { call("loadSceneSettings") }
+    function setSceneGPU(prefer) { call("setSceneGPU", prefer) }   // "auto" (la dedicada) o "integrada"
     // media, camera y cameraZoom: si no se dan, se quedan como están
     function setSceneSettings(live, fps, quality, sound, media, camera, cameraZoom) {
         call("setSceneSettings", live, fps, quality, sound, media === undefined ? sceneSettings.media !== false : media,
@@ -200,5 +210,7 @@ Conexion {
     onShowMascotChanged: call("setShowMascot", showMascot)
     function setMascotImage(url) { call("setMascotImage", String(url)) }
     function openHud() { call("openHud") }
+    property bool hudResidentSetting: true   // Ajustes: el selector rápido se queda preparado para abrirse al instante
+    function setHudResident(on) { call("setHudResident", on) }
     function hudClosing() { call("hudClosing") }
 }

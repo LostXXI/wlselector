@@ -1,14 +1,15 @@
 #!/bin/sh
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 # Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
-# install.sh — instala las dependencias de WLSelector en Void Linux / neko-void (xbps), en Arch / Artix
-# (pacman; solo con compositores wlroots) o en Debian 13 (apt; solo con KDE Plasma) y, si quieres,
-# compila e instala el programa para tu usuario. En la versión precompilada (con bin/wlselector) no compila:
+# install.sh — instala las dependencias de WLSelector en Void Linux / neko-void (xbps), Arch / Artix (pacman),
+# Debian 13 / Ubuntu 25.04 o posteriores (apt), Fedora (dnf) u openSUSE (zypper) y, si quieres, compila e instala
+# el programa para tu usuario. (Con un Qt anterior al 6.8, como en Ubuntu 24.04 o Debian 12, usa el AppImage.) En la versión precompilada (con bin/wlselector) no compila:
 # instala solo lo necesario para ejecutarlo.
 #
 #   ./install.sh                 detecta el escritorio y pregunta en cada paso
-#   ./install.sh --kde | --mate | --xfce | --lxqt | --x11 | --niri | --wlroots  fuerza el escritorio
-#                                (wlroots = Wayfire, sway, labwc, Hyprland, river…; x11 = i3, Openbox, IceWM, JWM, bspwm…)
+#   ./install.sh --kde | --mate | --gnome | --xfce | --lxqt | --x11 | --niri | --wlroots  fuerza el escritorio
+#                                (gnome = GNOME, Cinnamon y Budgie; wlroots = Wayfire, sway, labwc, Hyprland, river…;
+#                                x11 = i3, Openbox, IceWM, JWM, bspwm…)
 #   ./install.sh --deps-only     solo instala las dependencias
 #   ./install.sh --uninstall     desinstala WLSelector y los paquetes que instaló este script (los que ya tenías, no);
 #                                es lo mismo que ./desinstalar.sh o, una vez instalado, wlselector-desinstalar
@@ -41,12 +42,33 @@ WLR="mpvpaper swaybg wlr-randr lswt layer-shell-qt qt6-wayland qt6-multimedia"
 ARCH_COMUNES="git base-devel go qt6-base qt6-declarative qt6-svg xdg-utils ffmpeg glib2 yt-dlp"
 ARCH_WLR="swaybg wlr-randr layer-shell-qt qt6-wayland qt6-multimedia"
 ARCH_AUR="mpvpaper lswt"
+ARCH_KDE="qt6-wayland layer-shell-qt qqc2-desktop-style qt6-multimedia libkscreen mpv"
+ARCH_X11="mpv xorg-xprop xdotool xorg-xrandr wmctrl qt6-multimedia"
+ARCH_NIRI="awww layer-shell-qt qt6-wayland qt6-multimedia"
 # Debian 13 «trixie» (apt; por ahora solo KDE Plasma). Su Go es el 1.24: al compilar, Go descarga la versión que hace falta.
 DEB_COMUNES="git golang-go build-essential pkgconf qt6-base-dev qt6-declarative-dev qt6-svg-plugins qml6-module-qtquick
     qml6-module-qtquick-controls qml6-module-qtquick-templates qml6-module-qtquick-layouts qml6-module-qtquick-window
     qml6-module-qtquick-dialogs qml6-module-qtquick-effects qml6-module-qtqml-workerscript qml6-module-qtcore xdg-utils
     ffmpeg libglib2.0-bin yt-dlp"
 DEB_KDE="qt6-wayland qml6-module-org-kde-layershell qml6-module-org-kde-desktop qml6-module-qtmultimedia libkscreen-bin mpv"
+DEB_X11="mpv x11-utils xdotool x11-xserver-utils wmctrl qml6-module-qtmultimedia"
+DEB_NIRI="qt6-wayland qml6-module-org-kde-layershell qml6-module-qtmultimedia"
+DEB_WLR="swaybg wlr-randr qt6-wayland qml6-module-org-kde-layershell qml6-module-qtmultimedia"
+# Fedora (dnf). Su ffmpeg («ffmpeg-free») no trae todos los formatos: el completo está en RPM Fusion.
+FED_COMUNES="git golang gcc-c++ pkgconf-pkg-config qt6-qtbase-devel qt6-qtdeclarative-devel qt6-qtsvg qt6-qtimageformats
+    xdg-utils ffmpeg-free glib2 yt-dlp"
+FED_KDE="qt6-qtwayland layer-shell-qt kf6-qqc2-desktop-style qt6-qtmultimedia libkscreen mpv"
+FED_X11="mpv xprop xdotool xrandr wmctrl qt6-qtmultimedia"
+FED_NIRI="layer-shell-qt qt6-qtwayland qt6-qtmultimedia"
+FED_WLR="swaybg wlr-randr layer-shell-qt qt6-qtwayland qt6-qtmultimedia"
+FED_COLORES="matugen adw-gtk3-theme papirus-icon-theme"
+# openSUSE Tumbleweed (zypper). Su ffmpeg tampoco trae todos los formatos: el completo está en Packman.
+SUSE_COMUNES="git go gcc-c++ pkgconf qt6-quick-devel qt6-quickcontrols2-devel qt6-widgets-devel qt6-network-devel
+    qt6-svg-devel qt6-declarative-imports qt6-imageformats xdg-utils ffmpeg glib2-tools yt-dlp"
+SUSE_KDE="qt6-wayland layer-shell-qt6-imports kf6-qqc2-desktop-style qt6-multimedia-imports libkscreen6-plugin mpv"
+SUSE_X11="mpv xprop xdotool xrandr wmctrl qt6-multimedia-imports"
+SUSE_NIRI="mpvpaper awww layer-shell-qt6-imports qt6-wayland qt6-multimedia-imports"
+SUSE_WLR="mpvpaper swaybg wlr-randr lswt layer-shell-qt6-imports qt6-wayland qt6-multimedia-imports"
 # Opcional: colores del sistema según el fondo (en KDE basta matugen).
 COLORES="matugen adw-gtk3 papirus-icon-theme"
 ARCH_COLORES="matugen adw-gtk-theme papirus-icon-theme"
@@ -72,6 +94,7 @@ for a in "$@"; do
     case "$a" in
         --kde) ESCRITORIO=kde ;;
         --mate) ESCRITORIO=mate ;;
+        --gnome|--cinnamon|--budgie) ESCRITORIO=gnome ;;
         --xfce|--lxqt|--x11|--i3|--openbox|--icewm|--jwm|--bspwm|--fluxbox) ESCRITORIO=x11 ;;
         --niri) ESCRITORIO=niri ;;
         --wlroots|--wayfire|--sway|--labwc|--hyprland|--river) ESCRITORIO=wlroots ;;
@@ -81,7 +104,7 @@ for a in "$@"; do
         --dry-run|--simular) SIMULAR=1 ;;
         --uninstall|--desinstalar) QUITAR=1 ;;
         --appimage) APPIMAGE_MODO=1 ;;
-        -h|--help|--ayuda) sed -n '4,18p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -h|--help|--ayuda) sed -n '4,19p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) echo "Opción desconocida: $a (prueba --help)" >&2; exit 1 ;;
     esac
 done
@@ -92,7 +115,9 @@ fi
 # Con --yes, los gestores de paquetes tampoco preguntan.
 SIN_PREGUNTAR_PACMAN=""
 SIN_PREGUNTAR_APT=""
-if [ "$SI" = 1 ]; then SIN_PREGUNTAR_PACMAN=--noconfirm; SIN_PREGUNTAR_APT=-y; fi
+SIN_PREGUNTAR_DNF=""
+SIN_PREGUNTAR_ZYPPER=""
+if [ "$SI" = 1 ]; then SIN_PREGUNTAR_PACMAN=--noconfirm; SIN_PREGUNTAR_APT=-y; SIN_PREGUNTAR_DNF=-y; SIN_PREGUNTAR_ZYPPER=-n; fi
 
 # Desinstalar es cosa de desinstalar.sh (sirve también para la versión precompilada y la portable).
 if [ "$QUITAR" = 1 ]; then
@@ -184,17 +209,28 @@ elif command -v pacman >/dev/null 2>&1; then
     GESTOR=pacman
 elif command -v apt-get >/dev/null 2>&1 && command -v dpkg-query >/dev/null 2>&1; then
     GESTOR=apt
-    # shellcheck disable=SC1091
-    DISTRO=$(. /etc/os-release 2>/dev/null && echo "${ID:-}:${VERSION_ID:-}")
-    case "$DISTRO" in
-        debian:1[3-9]*|debian:[2-9][0-9]*|debian:) ;;          # 13 o posterior (sin número: testing / sid)
-        debian:*) error "hace falta Debian 13 o posterior: tu Debian trae un Qt demasiado antiguo para WLSelector." ;;
-        *) aviso "WLSelector está probado en Debian 13; en ${DISTRO%%:*} algunos paquetes pueden llamarse distinto." ;;
-    esac
+elif command -v dnf >/dev/null 2>&1 && command -v rpm >/dev/null 2>&1; then
+    GESTOR=dnf
+elif command -v zypper >/dev/null 2>&1 && command -v rpm >/dev/null 2>&1; then
+    GESTOR=zypper
 elif [ "$APPIMAGE_MODO" = 1 ]; then
-    GESTOR=otro      # (Fedora, openSUSE…: se dice qué programas faltan, y se instalan a mano)
+    GESTOR=otro      # (Gentoo, Alpine, Solus…: se dice qué programas faltan, y se instalan a mano)
 else
-    error "este script es para Void Linux (xbps), Arch/Artix (pacman) o Debian 13 (apt). En otro sistema instala a mano lo de docs/DETALLES.md."
+    error "este script es para Void (xbps), Arch/Artix (pacman), Debian/Ubuntu (apt), Fedora (dnf) u openSUSE (zypper). En otro sistema usa el AppImage o instala a mano lo de docs/DETALLES.md."
+fi
+# Compilar necesita Qt 6.8 o más nuevo (el AppImage trae el suyo).
+qt_del_repo() {
+    case "$GESTOR" in
+        apt) apt-cache policy qt6-base-dev 2>/dev/null | sed -n 's/ *Candidate: //p' | sed 's/^[0-9]*://; s/[-+~].*//' ;;
+        dnf) dnf -q repoquery --qf '%{version}\n' qt6-qtbase-devel 2>/dev/null | sort -V | tail -n 1 ;;
+        zypper) zypper -q --no-refresh info qt6-base-devel 2>/dev/null | sed -n 's/^Version *: //p' | sed 's/-.*//' ;;
+    esac
+}
+if [ "$PRECOMPILADO" = 0 ] && { [ "$GESTOR" = apt ] || [ "$GESTOR" = dnf ] || [ "$GESTOR" = zypper ]; }; then
+    QTV=$(qt_del_repo)
+    if [ -n "$QTV" ] && [ "$(printf '%s\n6.8\n' "$QTV" | sort -V | head -n 1)" != 6.8 ]; then
+        error "tu sistema trae Qt $QTV y WLSelector necesita Qt 6.8 o más nuevo para compilarse. Usa el AppImage (trae su propio Qt): https://github.com/LostXXI/wlselector/releases"
+    fi
 fi
 
 # doas si está configurado (lo usa neko-void), si no sudo.
@@ -229,8 +265,29 @@ instalados() {
     case "$GESTOR" in
         pacman) pacman -Qq ;;
         apt) dpkg-query -W -f='${db:Status-Abbrev} ${Package}\n' | awk '$1 == "ii" { print $2 }' ;;
+        dnf|zypper) rpm -qa --qf '%{NAME}\n' ;;
         *) xbps-query -l | awk '{print $2}' | sed 's/-[^-]*$//' ;;
     esac | LC_ALL=C sort -u
+}
+tiene_paquete() { # (también por lo que da: en openSUSE «ffmpeg» lo da ffmpeg-7)
+    case "$GESTOR" in
+        pacman) pacman -Qq "$1" || pacman -Qqg "$1" ;;
+        apt) dpkg-query -W -f='${db:Status-Abbrev}' "$1" | grep -q '^ii' ;;
+        dnf|zypper) rpm -q --whatprovides "$1" ;;
+        xbps) xbps-query "$1" ;;
+        *) false ;;
+    esac >/dev/null 2>&1
+}
+instalar_paquetes() {
+    # shellcheck disable=SC2086
+    case "$GESTOR" in
+        pacman) hacer $ROOT pacman -S --needed $SIN_PREGUNTAR_PACMAN "$@" ;;
+        apt) hacer $ROOT apt-get install $SIN_PREGUNTAR_APT "$@" ;;
+        dnf) hacer $ROOT dnf install $SIN_PREGUNTAR_DNF "$@" ;;
+        zypper) hacer $ROOT zypper $SIN_PREGUNTAR_ZYPPER install "$@" ;;
+        xbps) hacer $ROOT xbps-install -Sy "$@" ;;
+        *) false ;;
+    esac
 }
 apuntar() { # añade al registro lo instalado desde que se llamó a empezar_registro
     [ -n "$ANTES" ] && [ -f "$ANTES" ] || return 0
@@ -254,14 +311,15 @@ if [ -z "$ESCRITORIO" ]; then
     case "$(printf '%s' "${XDG_CURRENT_DESKTOP:-}" | tr '[:upper:]' '[:lower:]')" in
         *kde*) ESCRITORIO=kde ;;
         *mate*) ESCRITORIO=mate ;;
+        *gnome*|*cinnamon*|*budgie*) ESCRITORIO=gnome ;;
         *niri*) ESCRITORIO=niri ;;
-        *wayfire*|*sway*|*labwc*|*hyprland*|*river*|*wlroots*) ESCRITORIO=wlroots ;;
+        *wayfire*|*sway*|*labwc*|*hyprland*|*river*|*wlroots*|*cosmic*) ESCRITORIO=wlroots ;;
         *xfce*|*lxqt*) [ -n "${WAYLAND_DISPLAY:-}" ] || ESCRITORIO=x11 ;;
     esac
 fi
 # Si XDG_CURRENT_DESKTOP no lo dice (vacío, o p. ej. «LXQt» puesto para pcmanfm-qt), el compositor en marcha.
 if [ -z "$ESCRITORIO" ]; then
-    for c in wayfire sway labwc Hyprland river dwl; do
+    for c in wayfire sway labwc Hyprland river dwl cosmic-comp; do
         pgrep -x "$c" >/dev/null 2>&1 && { ESCRITORIO=wlroots; break; }
     done
     [ -z "$ESCRITORIO" ] && pgrep -x niri >/dev/null 2>&1 && ESCRITORIO=niri
@@ -271,30 +329,41 @@ if [ -z "$ESCRITORIO" ]; then
 fi
 if [ -z "$ESCRITORIO" ]; then
     aviso "no reconozco tu escritorio (XDG_CURRENT_DESKTOP=${XDG_CURRENT_DESKTOP:-vacío})."
-    echo "WLSelector funciona en KDE Plasma, MATE, XFCE, LXQt, gestores de ventanas de X11 (i3, Openbox, IceWM, JWM…), niri y"
-    echo "compositores wlroots (Wayfire, sway, labwc…). Elige con --kde, --mate, --xfce, --lxqt, --x11, --niri o --wlroots."
+    echo "WLSelector funciona en KDE Plasma, MATE, GNOME, Cinnamon, Budgie, XFCE, LXQt, gestores de ventanas de X11 (i3,"
+    echo "Openbox, IceWM, JWM…), niri y compositores wlroots (Wayfire, sway, labwc…). Elige con --kde, --mate, --gnome, --xfce,"
+    echo "--lxqt, --x11, --niri o --wlroots."
     exit 1
 fi
 
 case "$ESCRITORIO" in
     kde) NOMBRE="KDE Plasma"; PAQUETES="$COMUNES $KDE" ;;
     mate) NOMBRE="MATE"; PAQUETES="$COMUNES $MATE" ;;
+    gnome) NOMBRE="${XDG_CURRENT_DESKTOP:-GNOME}"; PAQUETES="$COMUNES $X11" ;;
     x11) NOMBRE="X11 (${XDG_CURRENT_DESKTOP:-gestor de ventanas})"; PAQUETES="$COMUNES $X11" ;;
     niri) NOMBRE="niri"; PAQUETES="$COMUNES $NIRI" ;;
     wlroots) NOMBRE="wlroots (${XDG_CURRENT_DESKTOP:-Wayfire/sway/labwc…})"; PAQUETES="$COMUNES $WLR" ;;
 esac
-# El AppImage no necesita el Qt del sistema: donde el script no sabe instalar lo de ese escritorio, solo se comprueba.
-if [ "$APPIMAGE_MODO" = 1 ] && { { [ "$GESTOR" = pacman ] && [ "$ESCRITORIO" != wlroots ]; } \
-                                || { [ "$GESTOR" = apt ] && [ "$ESCRITORIO" != kde ]; }; }; then
-    GESTOR=otro
-fi
-if [ "$GESTOR" = pacman ]; then
-    [ "$ESCRITORIO" = wlroots ] || error "en Arch/Artix, por ahora WLSelector solo se instala con compositores wlroots (Wayfire, sway, labwc…)."
-    PAQUETES="$ARCH_COMUNES $ARCH_WLR"
-elif [ "$GESTOR" = apt ]; then
-    [ "$ESCRITORIO" = kde ] || error "en Debian, por ahora WLSelector solo se instala con KDE Plasma."
-    PAQUETES="$DEB_COMUNES $DEB_KDE"
-fi
+# SIN_REPO: programas que esa distribución no tiene en sus repositorios (se avisa; el AppImage los trae).
+SIN_REPO=""
+case "$GESTOR:$ESCRITORIO" in
+    pacman:kde) PAQUETES="$ARCH_COMUNES $ARCH_KDE"; ARCH_AUR="" ;;
+    pacman:mate|pacman:x11|pacman:gnome) PAQUETES="$ARCH_COMUNES $ARCH_X11"; ARCH_AUR="xwinwrap-git" ;;
+    pacman:niri) PAQUETES="$ARCH_COMUNES $ARCH_NIRI"; ARCH_AUR="mpvpaper" ;;
+    pacman:wlroots) PAQUETES="$ARCH_COMUNES $ARCH_WLR" ;;
+    apt:kde) PAQUETES="$DEB_COMUNES $DEB_KDE" ;;
+    apt:mate|apt:x11|apt:gnome) PAQUETES="$DEB_COMUNES $DEB_X11"; SIN_REPO="xwinwrap" ;;
+    apt:niri) PAQUETES="$DEB_COMUNES $DEB_NIRI"; SIN_REPO="mpvpaper awww" ;;
+    apt:wlroots) PAQUETES="$DEB_COMUNES $DEB_WLR"; SIN_REPO="mpvpaper lswt" ;;
+    dnf:kde) PAQUETES="$FED_COMUNES $FED_KDE" ;;
+    dnf:mate|dnf:x11|dnf:gnome) PAQUETES="$FED_COMUNES $FED_X11"; SIN_REPO="xwinwrap" ;;
+    dnf:niri) PAQUETES="$FED_COMUNES $FED_NIRI"; SIN_REPO="mpvpaper awww" ;;
+    dnf:wlroots) PAQUETES="$FED_COMUNES $FED_WLR"; SIN_REPO="mpvpaper lswt" ;;
+    zypper:kde) PAQUETES="$SUSE_COMUNES $SUSE_KDE" ;;
+    zypper:mate|zypper:x11|zypper:gnome) PAQUETES="$SUSE_COMUNES $SUSE_X11"; SIN_REPO="xwinwrap" ;;
+    zypper:niri) PAQUETES="$SUSE_COMUNES $SUSE_NIRI" ;;
+    zypper:wlroots) PAQUETES="$SUSE_COMUNES $SUSE_WLR" ;;
+esac
+# (GNOME, Cinnamon y Budgie en Wayland usan los mismos programas de X11 que en Xorg: los vídeos van por Xwayland.)
 
 # Precompilado: sin lo de compilar (Go, gcc, git, pkg-config); las bibliotecas de Qt, sin sus cabeceras.
 if [ "$PRECOMPILADO" = 1 ]; then
@@ -302,11 +371,24 @@ if [ "$PRECOMPILADO" = 1 ]; then
         xbps) PAQUETES=$(echo $PAQUETES | sed 's/\bqt6-base-devel\b/qt6-base/; s/\bqt6-declarative-devel\b/qt6-declarative/') ;;
         apt) PAQUETES=$(echo $PAQUETES | sed 's/\bqt6-base-dev\b/libqt6widgets6 libqt6network6 qt6-qpa-plugins/; s/\bqt6-declarative-dev\b/libqt6quickcontrols2-6/') ;;
     esac
-    PAQUETES=$(for p in $PAQUETES; do case "$p" in git|go|golang-go|gcc|base-devel|build-essential|pkg-config|pkgconf) ;; *) echo "$p" ;; esac; done | tr '\n' ' ')
+    PAQUETES=$(for p in $PAQUETES; do case "$p" in git|go|golang|golang-go|gcc|gcc-c++|base-devel|build-essential|pkg-config|pkgconf|pkgconf-pkg-config) ;; *) echo "$p" ;; esac; done | tr '\n' ' ')
+    # (en Fedora y openSUSE, las bibliotecas de Qt sin sus cabeceras)
+    case "$GESTOR" in
+        dnf) PAQUETES=$(echo $PAQUETES | sed 's/\bqt6-qtbase-devel\b/qt6-qtbase-gui/; s/\bqt6-qtdeclarative-devel\b/qt6-qtdeclarative/') ;;
+        zypper) PAQUETES=$(echo $PAQUETES | sed 's/\bqt6-quick-devel\b//; s/\bqt6-quickcontrols2-devel\b//; s/\bqt6-widgets-devel\b//; s/\bqt6-network-devel\b//; s/\bqt6-svg-devel\b/libQt6Svg6/') ;;
+    esac
 fi
-# AppImage: trae Qt y sus módulos.
+# AppImage: trae Qt y sus módulos y, desde la 0.3, los programas que dibujan el fondo y ffmpeg (WLSelector usa los del
+# sistema si los hay; si no, los suyos): no hace falta instalarlos.
+TRAE_PROGRAMAS=0
+[ "$APPIMAGE_MODO" = 1 ] && [ -f "$DIR/usr/herramientas/SELLO" ] && TRAE_PROGRAMAS=1
 if [ "$APPIMAGE_MODO" = 1 ]; then
-    PAQUETES=$(for p in $PAQUETES; do case "$p" in qt6-*|qml6-*|libqt6*|layer-shell-qt|kf6-*) ;; *) echo "$p" ;; esac; done | tr '\n' ' ')
+    PAQUETES=$(for p in $PAQUETES; do case "$p" in qt6-*|qml6-*|libqt6*|libQt6*|layer-shell-qt*|kf6-*|qqc2-desktop-style) ;; *) echo "$p" ;; esac; done | tr '\n' ' ')
+fi
+if [ "$TRAE_PROGRAMAS" = 1 ]; then
+    PAQUETES=$(for p in $PAQUETES; do case "$p" in mpv|mpvpaper|awww|swaybg|wlr-randr|lswt|xwinwrap|xwinwrap-git|xdotool|xprop|xorg-xprop|xrandr|xorg-xrandr|x11-utils|x11-xserver-utils|wmctrl|ffmpeg|ffmpeg6|ffmpeg-free) ;; *) echo "$p" ;; esac; done | tr '\n' ' ')
+    ARCH_AUR=""
+    SIN_REPO=""
 fi
 
 paso "Escritorio: $NOMBRE · paquetes con: $GESTOR · permisos con: $ROOT$( [ "$PRECOMPILADO" = 1 ] && { [ "$APPIMAGE_MODO" = 1 ] && echo ' · AppImage' || echo ' · versión precompilada'; })$( [ "$SIMULAR" = 1 ] && echo ' · MODO SIMULACIÓN')"
@@ -315,6 +397,12 @@ empezar_registro
 
 # ── 1. Dependencias (Arch / Artix) ──────────────────────────────────────────
 if [ "$GESTOR" = pacman ]; then
+    # Algunos de AUR están en los repositorios de la distribución (CachyOS trae mpvpaper en el suyo): van con pacman.
+    SOLO_AUR=""
+    for p in $ARCH_AUR; do
+        if pacman -Si "$p" >/dev/null 2>&1; then PAQUETES="$PAQUETES $p"; else SOLO_AUR="$SOLO_AUR $p"; fi
+    done
+    ARCH_AUR=$SOLO_AUR
     FALTAN=""
     for p in $PAQUETES; do
         pacman -Qq "$p" >/dev/null 2>&1 || pacman -Qqg "$p" >/dev/null 2>&1 || FALTAN="$FALTAN $p"
@@ -335,12 +423,12 @@ if [ "$GESTOR" = pacman ]; then
         command -v paru >/dev/null 2>&1 && AUR=paru
         command -v yay >/dev/null 2>&1 && AUR=yay
         if [ -n "$AUR" ]; then
-            if preguntar "Faltan$FALTAN_AUR (de AUR: vídeos de fondo y su pausa). ¿Instalarlos con $AUR?"; then
+            if preguntar "Faltan$FALTAN_AUR (de AUR: para los fondos de vídeo). ¿Instalarlos con $AUR?"; then
                 # shellcheck disable=SC2086
                 hacer $AUR -S --needed $SIN_PREGUNTAR_PACMAN $FALTAN_AUR || aviso "no se pudieron instalar$FALTAN_AUR"
             fi
         else
-            aviso "faltan$FALTAN_AUR, que están en AUR (mpvpaper = vídeos de fondo; lswt = pausarlos)."
+            aviso "faltan$FALTAN_AUR, que están en AUR (para los fondos de vídeo; el AppImage de WLSelector los trae)."
             echo "      Instálalos con tu ayudante de AUR (yay -S$FALTAN_AUR) o a mano con makepkg. Sin ellos,"
             echo "      WLSelector funciona igual con imágenes."
         fi
@@ -354,11 +442,7 @@ if [ "$ESCRITORIO" = wlroots ] || [ "$ESCRITORIO" = niri ] || [ "$ESCRITORIO" = 
             done 2>/dev/null | grep -vx 'hicolor\|default\|locolor' | head -1)
     if [ -z "$TEMAS" ]; then
         aviso "no hay ningún tema de iconos instalado: se instalará Adwaita (para los iconos de archivos y carpetas)."
-        if [ "$GESTOR" = pacman ]; then
-            hacer $ROOT pacman -S --needed $SIN_PREGUNTAR_PACMAN adwaita-icon-theme || aviso "no se pudo instalar adwaita-icon-theme"
-        else
-            hacer $ROOT xbps-install -Sy adwaita-icon-theme || aviso "no se pudo instalar adwaita-icon-theme"
-        fi
+        instalar_paquetes adwaita-icon-theme || aviso "no se pudo instalar adwaita-icon-theme"
     fi
 fi
 
@@ -381,6 +465,29 @@ if [ "$GESTOR" = apt ]; then
     fi
 fi
 
+# ── 1. Dependencias (Fedora / openSUSE) ─────────────────────────────────────
+if [ "$GESTOR" = dnf ] || [ "$GESTOR" = zypper ]; then
+    FALTAN=""
+    for p in $PAQUETES; do tiene_paquete "$p" || FALTAN="$FALTAN $p"; done
+    if [ -z "$FALTAN" ]; then
+        paso "Todas las dependencias ya están instaladas."
+    else
+        paso "Faltan:$FALTAN"
+        preguntar "¿Instalarlas ahora con $ROOT $GESTOR?" || error "sin estas dependencias WLSelector no se puede compilar ni usar."
+        # shellcheck disable=SC2086
+        instalar_paquetes $FALTAN || error "no se pudieron instalar las dependencias (mira el mensaje de $GESTOR arriba)."
+    fi
+fi
+
+# Lo que no está en los repositorios de esta distribución.
+FALTAN=""
+for p in $SIN_REPO; do command -v "$p" >/dev/null 2>&1 || FALTAN="$FALTAN $p"; done
+if [ -n "$FALTAN" ]; then
+    aviso "faltan$FALTAN, que tu distribución no tiene en sus repositorios (sin ellos no hay fondos de vídeo ni escenas"
+    echo "      en este escritorio; las imágenes funcionan igual). El AppImage de WLSelector los trae dentro:"
+    echo "      https://github.com/LostXXI/wlselector/releases"
+fi
+
 # ── 1. Dependencias (otros sistemas: solo con el AppImage) ───────────────────
 # No se instala nada: se dice qué programas faltan (los nombres de los paquetes cambian de un sistema a otro).
 if [ "$GESTOR" = otro ]; then
@@ -390,8 +497,11 @@ if [ "$GESTOR" = otro ]; then
         niri) PROGS="mpvpaper awww" ;;
         *) PROGS="mpvpaper swaybg wlr-randr lswt" ;;
     esac
+    [ "$TRAE_PROGRAMAS" = 0 ] || PROGS=$(for p in $PROGS; do case "$p" in kscreen-doctor) echo "$p" ;; esac; done)
+    BASICOS="ffmpeg yt-dlp xdg-open"
+    [ "$TRAE_PROGRAMAS" = 0 ] || BASICOS="yt-dlp xdg-open"
     FALTAN=""
-    for p in ffmpeg yt-dlp xdg-open $PROGS; do command -v "$p" >/dev/null 2>&1 || FALTAN="$FALTAN $p"; done
+    for p in $BASICOS $PROGS; do command -v "$p" >/dev/null 2>&1 || FALTAN="$FALTAN $p"; done
     if [ -z "$FALTAN" ]; then
         paso "Todos los programas que necesita WLSelector ya están."
     else
@@ -455,14 +565,13 @@ fi
 [ "$ESCRITORIO" = kde ] && COLORES=matugen
 [ "$GESTOR" = apt ] && COLORES=""                 # (matugen, más abajo)
 [ "$GESTOR" = otro ] && COLORES=""
+[ "$GESTOR" = zypper ] && COLORES=""              # (openSUSE no tiene matugen)
+[ "$GESTOR" = dnf ] && { if [ "$ESCRITORIO" = kde ]; then COLORES=matugen; else COLORES="$FED_COLORES"; fi; }
 FALTAN=""
-for p in $COLORES; do
-    if [ "$GESTOR" = pacman ]; then pacman -Qq "$p"; else xbps-query "$p"; fi >/dev/null 2>&1 || FALTAN="$FALTAN $p"
-done
+for p in $COLORES; do tiene_paquete "$p" || FALTAN="$FALTAN $p"; done
 if [ -n "$FALTAN" ] && preguntar_no "¿Instalar también lo que hace falta para que los colores del sistema sigan al fondo? (opcional:$FALTAN)"; then
     # shellcheck disable=SC2086
-    if [ "$GESTOR" = pacman ]; then hacer $ROOT pacman -S --needed $FALTAN; else hacer $ROOT xbps-install -Sy $FALTAN; fi \
-        || aviso "no se pudieron instalar$FALTAN (WLSelector funciona igual sin ellos)."
+    instalar_paquetes $FALTAN || aviso "no se pudieron instalar$FALTAN (WLSelector funciona igual sin ellos)."
 fi
 if [ "$GESTOR" = apt ] && ! command -v matugen >/dev/null 2>&1 && [ ! -x "$HOME/.local/bin/matugen" ]; then
     if [ "$(uname -m)" != x86_64 ]; then
@@ -495,6 +604,12 @@ if [ "$(uname -m)" = x86_64 ] && ! tiene_32bit \
                 aviso "lib32-gcc-libs está en el repositorio multilib, que no tienes activado. Actívalo en /etc/pacman.conf"
                 echo "      (quita el # de las líneas [multilib] e Include) e instálalo con: sudo pacman -Sy lib32-gcc-libs"
             fi ;;
+        dnf)
+            instalar_paquetes glibc.i686 libgcc.i686 \
+                || aviso "no se pudieron instalar: los fondos de Steam no se podrán descargar (lo demás funciona igual)." ;;
+        zypper)
+            instalar_paquetes glibc-32bit libgcc_s1-32bit \
+                || aviso "no se pudieron instalar: los fondos de Steam no se podrán descargar (lo demás funciona igual)." ;;
         otro)
             aviso "instálalas con el gestor de paquetes de tu sistema: glibc y libgcc de 32 bits (en Fedora: glibc.i686 libgcc.i686;"
             echo "      en openSUSE: glibc-32bit libgcc_s1-32bit)." ;;
@@ -687,8 +802,18 @@ if [ "$APPIMAGE_MODO" = 1 ]; then
             echo "   [simulado] escribir $BIN/${p%:*} (abre $IMG ${p#*:})"
         else
             # (en un archivo nuevo y con mv: si el programa de antes está en marcha, no se puede escribir encima)
-            printf '#!/bin/sh\n# WLSelector (AppImage): lo escribió «WLSelector.AppImage --integrar».\nexec %s %s "$@"\n' \
-                "'$IMG'" "${p#*:}" > "$BIN/${p%:*}.tmp"
+            {
+                printf '#!/bin/sh\n# WLSelector (AppImage): lo escribió «WLSelector.AppImage --integrar».\n'
+                # El selector rápido ya preparado (Meta+Alt+W) se avisa con una señal, sin abrir el AppImage: así
+                # aparece al instante (ver cmd/wlselector-gui/sesion.go).
+                [ "${p#*:}" = gui ] && cat <<'RAPIDO'
+if [ "$*" = --hud ]; then
+    p=$(cat "${XDG_RUNTIME_DIR:-/tmp}/wlselector-hud-$(id -u).pid" 2>/dev/null) && [ -n "$p" ] &&
+        tr '\0' ' ' 2>/dev/null < "/proc/$p/cmdline" | grep -q -- 'wlselector-gui --hud' && kill -USR1 "$p" 2>/dev/null && exit 0
+fi
+RAPIDO
+                printf 'exec %s %s "$@"\n' "'$IMG'" "${p#*:}"
+            } > "$BIN/${p%:*}.tmp"
             chmod 755 "$BIN/${p%:*}.tmp"
             mv -f "$BIN/${p%:*}.tmp" "$BIN/${p%:*}"
         fi
@@ -703,6 +828,12 @@ if [ "$APPIMAGE_MODO" = 1 ]; then
     fi
 else
     hacer install -m755 "$PROGRAMAS/wlselector" "$PROGRAMAS/wlselector-gui" "$BIN/"
+fi
+# El selector rápido que se queda preparado (Meta+Alt+W) es de la versión anterior: se cierra, y la próxima pulsación
+# abre el de esta.
+SELECTOR=$(cat "${XDG_RUNTIME_DIR:-/tmp}/wlselector-hud-$(id -u).pid" 2>/dev/null || true)
+if [ -n "$SELECTOR" ] && tr '\0' ' ' 2>/dev/null < "/proc/$SELECTOR/cmdline" | grep -q -- 'wlselector-gui --hud'; then
+    hacer kill "$SELECTOR" || true
 fi
 hacer install -m755 "$DIR/desinstalar.sh" "$BIN/wlselector-desinstalar"     # para quitarlo aunque ya no tengas el código
 # Dónde está el código: el desinstalador borra también lo compilado (build/, con el Go descargado).
@@ -839,6 +970,10 @@ if [ "$ESCRITORIO" = mate ]; then
         hacer mkdir -p "$(dirname "$PREGUNTADO")"
         hacer touch "$PREGUNTADO"
     fi
+elif [ "$ESCRITORIO" = gnome ]; then
+    # Atajos personalizados de GNOME / Cinnamon / Budgie (los mismos de Ajustes → Teclado; funcionan al momento).
+    hacer "$BIN/wlselector" gnome-shortcut --gui "$BIN/wlselector-gui" || aviso "no se pudo registrar el atajo; hazlo en Ajustes → «Registrar atajo»."
+    ATAJOS="Meta+Alt+W abre el selector y Meta+Alt+D muestra el escritorio con un vídeo de fondo (ya funcionan)."
 elif [ "$ESCRITORIO" = x11 ]; then
     # Arranque al iniciar sesión y atajos: en los ajustes de XFCE o LXQt, o en el archivo del gestor de ventanas.
     hacer "$BIN/wlselector" x11-shortcut --gui "$BIN/wlselector-gui" || aviso "no se pudo registrar el atajo; hazlo en Ajustes → «Registrar atajo»."
@@ -846,7 +981,8 @@ elif [ "$ESCRITORIO" = x11 ]; then
 elif [ "$ESCRITORIO" = wlroots ]; then
     # Arranque al iniciar sesión (autostart XDG y, en Wayfire, sway y labwc, su archivo) y atajo Meta+Alt+W.
     hacer "$BIN/wlselector" wlr-shortcut --gui "$BIN/wlselector-gui"
-    ATAJOS="En Wayfire, sway, labwc e Hyprland, Meta+Alt+W abre el selector. En river añade el atajo a mano (docs/DETALLES.md)."
+    ATAJOS="En Wayfire, sway, labwc e Hyprland, Meta+Alt+W abre el selector. En river añade el atajo a mano (docs/DETALLES.md);
+    en COSMIC, en Ajustes → Teclado → Atajos de teclado → Atajos personalizados."
 elif [ "$ESCRITORIO" = niri ]; then
     # ~/.config/niri/wlselector.kdl: atajo Meta+Alt+W y restaurar el fondo de vídeo al iniciar sesión.
     hacer "$BIN/wlselector" niri-shortcut --gui "$BIN/wlselector-gui"
@@ -858,6 +994,16 @@ else
     hacer ln -sf ../applications/wlselector.desktop "$(dirname "$APPS")/kglobalaccel/wlselector.desktop"
     command -v kbuildsycoca6 >/dev/null 2>&1 && hacer kbuildsycoca6 >/dev/null 2>&1 || true
     ATAJOS="Cierra sesión y vuelve a entrar una vez para que KDE active Meta+Alt+W (selector)."
+fi
+# El selector rápido, preparado (oculto) al iniciar sesión: así también la primera pulsación del atajo es instantánea.
+# Si en Ajustes se apaga «Tenerlo preparado», este arranque no hace nada. (Los escritorios que no leen autostart XDG,
+# como niri o Wayfire, lo preparan en la primera pulsación.)
+if [ "$SIMULAR" = 1 ]; then
+    echo "   [simulado] escribir $CONF/autostart/wlselector-selector.desktop"
+else
+    mkdir -p "$CONF/autostart"
+    printf '[Desktop Entry]\nType=Application\nName=WLSelector (selector rápido preparado)\nExec="%s" --hud --oculto\nIcon=wlselector\nNoDisplay=true\nX-KDE-autostart-phase=2\n' \
+        "$BIN/wlselector-gui" > "$CONF/autostart/wlselector-selector.desktop"
 fi
 
 # ── Fin de la mudanza desde NekoWall ────────────────────────────────────────

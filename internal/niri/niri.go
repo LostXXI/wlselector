@@ -115,14 +115,14 @@ func setImage(path string, targets []string) error {
 		return nil
 	}
 	if !sys.Has("awww") {
-		return backend.ErrUnavailable("falta awww para poner imágenes en niri (sudo xbps-install -S awww)")
+		return backend.ErrUnavailable("falta awww para poner imágenes en niri (%s)", sys.InstallHint("awww"))
 	}
 	return paper.Awww(path, targets)
 }
 
 func startVideo(m backend.Monitor, video string, st sys.State) error {
 	if !VideoAvailable() {
-		return backend.ErrUnavailable("falta mpvpaper para los fondos de vídeo en niri (sudo xbps-install -S mpvpaper)")
+		return backend.ErrUnavailable("falta mpvpaper para los fondos de vídeo en niri (%s)", sys.InstallHint("mpvpaper"))
 	}
 	return paper.StartVideo("bottom", m, video, st, true)
 }

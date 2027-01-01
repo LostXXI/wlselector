@@ -9,6 +9,24 @@
 # Las bibliotecas propias se encuentran por RPATH (no por LD_LIBRARY_PATH): así los programas del sistema que abre
 # WLSelector (mpv, ffmpeg, herramientas de KDE…) no las heredan.
 HERE=$(dirname "$(readlink -f "$0")")
+# Con una glibc más antigua que la que pide, los programas fallarían con «GLIBC_2.xx not found» (y con doble clic no
+# pasaría nada): se dice claro, en una ventana si no se abrió desde una terminal.
+necesita=$(cat "$HERE/GLIBC" 2>/dev/null || true)
+tiene=$(getconf GNU_LIBC_VERSION 2>/dev/null | sed 's/^glibc //' || true)
+msg=""
+if [ -n "$necesita" ] && [ -z "$tiene" ] && ldd --version 2>&1 | grep -qi musl; then
+    msg="WLSelector necesita un sistema con glibc, y este usa musl. Instálalo con install.sh (ver docs/DETALLES.md)."
+elif [ -n "$necesita" ] && [ -n "$tiene" ] && [ "$(printf '%s\n%s\n' "$necesita" "$tiene" | sort -V | head -n 1)" != "$necesita" ]; then
+    msg="WLSelector necesita glibc $necesita o más nueva, y este sistema tiene la $tiene. Actualiza tu distribución a una versión más nueva."
+fi
+if [ -n "$msg" ]; then
+    echo "WLSelector: $msg" >&2
+    if [ ! -t 2 ]; then
+        kdialog --title WLSelector --error "$msg" 2>/dev/null || zenity --error --title=WLSelector --text="$msg" 2>/dev/null \
+            || notify-send -u critical WLSelector "$msg" 2>/dev/null || xmessage "$msg" 2>/dev/null || true
+    fi
+    exit 1
+fi
 # La ventana usa el Qt que trae el AppImage: que no cargue módulos ni plugins del Qt del sistema (otra versión), si la
 # sesión los apunta con estas variables.
 ventana() { exec env -u QML_IMPORT_PATH -u QML2_IMPORT_PATH -u QT_PLUGIN_PATH "$HERE/usr/bin/wlselector-gui" "$@"; }

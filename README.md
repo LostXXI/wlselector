@@ -1,9 +1,8 @@
 # WLSelector
 
-Pon **imágenes y vídeos** como fondo de pantalla en **Void Linux** / neko-void, con **KDE Plasma**, **MATE**, **XFCE**, **LXQt**, **niri** o
-un gestor de ventanas (i3, Openbox, IceWM, JWM, bspwm, Fluxbox, Wayfire, sway, labwc…).
-También fuera de neko-void: **Debian 13** con **KDE Plasma**, y **Arch / Artix** con **Wayfire**, sway, labwc u otro
-compositor wlroots.
+Pon **imágenes y vídeos** como fondo de pantalla en Linux, con **KDE Plasma**, **MATE**, **XFCE**, **LXQt**, **niri**,
+**Wayfire**, **sway**, **labwc**, **Hyprland** o un gestor de ventanas (i3, Openbox, IceWM, JWM, bspwm, Fluxbox…), en
+casi cualquier distribución: Void / neko-void, Arch, Debian, Ubuntu, Linux Mint, Fedora, openSUSE…
 Trae un buscador de fondos (**Workshop**) y un **instalador de fondos con enlaces**: pegas un enlace (YouTube,
 Reddit…) y lo descarga en la calidad que elijas.
 
@@ -24,10 +23,20 @@ Reddit…) y lo descarga en la calidad que elijas.
 > biblioteca, tus favoritos, SteamCMD y tu sesión de Steam pasan al nombre nuevo, y tu fondo sigue puesto (ver
 > [Actualizar desde NekoWall](#actualizar-desde-nekowall)).
 
+## Dónde funciona
+
+| | Con el AppImage | Compilando (`install.sh`) |
+|---|---|---|
+| **Distribuciones** | Cualquiera con glibc 2.30 o más nueva (de 2020 en adelante): Ubuntu 20.04+, Mint 20+, Debian 11+, Slackware 15.0+, Kali, Fedora, RHEL/AlmaLinux/Rocky 9+, openSUSE Leap 15.6+ y Tumbleweed, Mageia, Arch, CachyOS, Manjaro, Artix, Void… | Void, Arch/Artix, Debian 13+, Ubuntu 25.04+, Fedora, openSUSE (hace falta Qt 6.8) |
+| **Vídeos y escenas** | En todas: el AppImage trae mpv, mpvpaper, swaybg, xwinwrap y ffmpeg | Donde la distribución tenga esos programas (el instalador dice cuáles faltan) |
+| **Escritorios** | KDE Plasma 6, MATE, XFCE, LXQt, niri, Wayfire, sway, labwc, Hyprland y otros compositores Wayland con capas de fondo, gestores de ventanas de X11 | Los mismos |
+| **En pruebas** | GNOME, Cinnamon y Budgie: imágenes, vídeos y escenas (en Wayland, por Xwayland y sin pausa automática con ventanas encima) | Los mismos |
+| **Todavía no** | KDE Plasma 5 (WLSelector lo dice al abrirlo); sistemas sin glibc (Alpine) | |
+
 ## La forma más fácil: AppImage
 
-Un solo archivo que funciona en casi cualquier distribución (Void, Arch, Debian 13, Ubuntu 24.04+, Fedora, openSUSE…),
-sin compilar nada:
+Un solo archivo que funciona en casi cualquier distribución, sin compilar ni instalar nada (trae también los programas
+que dibujan el fondo):
 
 1. Descarga `WLSelector-<versión>-x86_64.AppImage` de [Releases](https://github.com/LostXXI/wlselector/releases).
 2. Ábrelo:
@@ -38,7 +47,7 @@ sin compilar nada:
    ```
 
 3. La ventana pregunta **«¿Integrar WLSelector en el sistema?»** → **Integrar**: lo añade al menú de aplicaciones, con
-   el atajo **Meta+Alt+W**, y te ofrece lo que necesite tu escritorio para los vídeos.
+   el atajo **Meta+Alt+W** (en KDE, también el plugin de vídeo).
 
 Después, ábrelo desde el menú, con **Meta+Alt+W** o, en niri y los gestores de ventanas sin menú, desde tu lanzador
 (fuzzel, rofi…) o con `wlselector-gui`. Cómo se abre en cada escritorio, qué hace falta en cada distribución, cómo
@@ -59,7 +68,10 @@ echo $XDG_CURRENT_DESKTOP
 - Si sale **KDE**, **MATE**, **XFCE**, **LXQt**, **niri**, **wayfire**, **sway**, **labwc**, **Hyprland** o un gestor de
   ventanas de X11 (**i3**, **Openbox**, **IceWM**, **JWM**, **bspwm**, **Fluxbox**…) → sigue al paso 2. Si no sale nada y usas uno
   de esos, también.
-- Si sale **GNOME**, **Cinnamon** o **COSMIC** → todavía no es compatible, lo siento.
+- Si sale **COSMIC** → funciona (aún en pruebas): las imágenes van en la configuración de su fondo y los vídeos encima.
+- Si sale otro compositor Wayland → suele funcionar como Wayfire (si deja poner capas de fondo).
+- Si sale **GNOME**, **Cinnamon** o **Budgie** → funciona, pero aún está en pruebas: si algo falla, avísanos. Con Wayland,
+  los vídeos van por Xwayland (lo traen casi todas las distribuciones) y no se pausan solos cuando hay ventanas encima.
 
 ### Paso 2 · Descarga WLSelector
 
@@ -73,8 +85,9 @@ cd wlselector
 > **portable** (`…-portable-…`: se usa desde su carpeta o un USB, sin instalar; lee su `LEEME.txt`). Necesitan glibc 2.34
 > y Qt 6.8 o más nuevos.
 
-> ¿Sale `git: command not found`? Instálalo primero con `sudo xbps-install -S git` (o `doas` en vez de `sudo`);
-> en Debian, con `sudo apt install git`.
+> ¿Sale `git: command not found`? Instálalo primero: `sudo xbps-install -S git` en Void (o `doas` en vez de `sudo`),
+> `sudo apt install git` en Debian/Ubuntu, `sudo dnf install git` en Fedora, `sudo zypper install git` en openSUSE o
+> `sudo pacman -S git` en Arch.
 
 ### Paso 3 · Ejecuta el instalador
 
@@ -86,7 +99,14 @@ Responde **S** (sí) a todas las preguntas y escribe tu contraseña cuando la pi
 Tarda unos minutos: instala lo que falte y compila el programa. Cuando termine, WLSelector estará en el
 menú de aplicaciones.
 
-> Si sale un error con **«unresolvable shlib»**, tu sistema necesita actualizarse. El instalador **no lo hace por ti**
+> **Fedora y openSUSE:** el instalador usa `dnf` o `zypper`. Sus ffmpeg no traen todos los formatos de vídeo (los
+> completos están en RPM Fusion y Packman). `mpvpaper`, `awww`, `lswt` y `xwinwrap` no están en sus repositorios (en
+> openSUSE, solo falta `xwinwrap`): el instalador te dice cuáles faltan; el AppImage los trae.
+>
+> **Ubuntu 24.04, Linux Mint 22, Debian 12:** su Qt es anterior al 6.8 y WLSelector no se puede compilar ahí: usa el
+> AppImage.
+
+> Si sale un error con **«unresolvable shlib»** (Void), tu sistema necesita actualizarse. El instalador **no lo hace por ti**
 > (actualizar puede cambiar el núcleo y recompilar drivers como NVIDIA): te avisa de qué se actualizaría.
 > Actualiza tú con `sudo xbps-install -Su`, reinicia, comprueba que todo arranca y vuelve a ejecutar `./install.sh`.
 
