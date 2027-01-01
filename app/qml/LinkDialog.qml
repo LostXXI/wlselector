@@ -125,7 +125,7 @@ Popup {
         function onLinkPreviewFailed(url, message) {
             if (!dlg.info || url !== dlg.info.preview) return
             dlg.makingPreview = false
-            dlg.previewError = "No se pudo preparar la vista previa: " + message
+            dlg.previewError = Tr.t("No se pudo preparar la vista previa: ") + message
         }
         function onLinkInfoFailed(url, message) {
             if (url !== dlg.analyzed) return
@@ -146,7 +146,7 @@ Popup {
     contentItem: ColumnLayout {
         spacing: 12
 
-        Texto { text: "Descargar desde un enlace"; size: 1.35; font.weight: Font.DemiBold }
+        Texto { text: Tr.t("Descargar desde un enlace"); size: 1.35; font.weight: Font.DemiBold }
 
         GridLayout {
             Layout.fillWidth: true
@@ -155,18 +155,18 @@ Popup {
                 id: urlField
                 Layout.fillWidth: true
                 Layout.columnSpan: win.narrow ? 2 : 1
-                placeholderText: "Pega aquí el enlace: YouTube, Reddit, el Workshop de Steam, una página con vídeo o un vídeo directo…"
+                placeholderText: Tr.t("Pega aquí el enlace: YouTube, Reddit, el Workshop de Steam, una página con vídeo o un vídeo directo…")
                 selectByMouse: true
                 onAccepted: dlg.analyze()
             }
             Button {
-                text: "Pegar"
+                text: Tr.t("Pegar")
                 Layout.fillWidth: win.narrow
                 icon.name: "edit-paste"
                 onClicked: { const u = Bridge.clipboardUrl(); if (u !== "") { urlField.text = u; dlg.analyze() } else urlField.paste() }
             }
             Button {
-                text: "Analizar"
+                text: Tr.t("Analizar")
                 Layout.fillWidth: win.narrow
                 icon.name: "search"
                 highlighted: true
@@ -215,7 +215,7 @@ Popup {
                         source: "LinkPreview.qml"
                         onStatusChanged: if (status === Loader.Error) {
                             dlg.playing = false
-                            dlg.previewError = "La vista previa de vídeo necesita qt6-multimedia; se muestra la miniatura."
+                            dlg.previewError = Tr.t("La vista previa de vídeo necesita qt6-multimedia; se muestra la miniatura.")
                         }
                         onLoaded: {
                             item.source = dlg.previewSource
@@ -223,7 +223,7 @@ Popup {
                                 dlg.playing = false
                                 // Si falló el enlace tal cual, se intenta una vez con la versión H.264.
                                 if (!dlg.triedGenerated) dlg.generatePreview()
-                                else dlg.previewError = "No se pudo reproducir la vista previa."
+                                else dlg.previewError = Tr.t("No se pudo reproducir la vista previa.")
                             })
                         }
                     }
@@ -241,7 +241,7 @@ Popup {
                         color: dlg.error !== "" ? "#ff8a80" : "white"
                         visible: !dlg.analyzing && !dlg.info
                         text: dlg.error !== "" ? dlg.error
-                              : "Pega un enlace y pulsa «Analizar» para ver la vista previa y los formatos."
+                              : Tr.t("Pega un enlace y pulsa «Analizar» para ver la vista previa y los formatos.")
                     }
                     Texto {                    // fondo para adultos sin aceptar: la vista previa no se enseña
                         anchors.centerIn: parent
@@ -250,7 +250,7 @@ Popup {
                         wrapMode: Text.Wrap
                         color: "white"
                         visible: !!(dlg.steam && dlg.steam.adult && !dlg.info.thumbnail)
-                        text: "Vista previa oculta: contenido para adultos (" + (dlg.steam ? dlg.steam.rating : "") + ")."
+                        text: Tr.t("Vista previa oculta: contenido para adultos (") + (dlg.steam ? dlg.steam.rating : "") + ")."
                     }
                     Button {
                         anchors.left: parent.left
@@ -258,8 +258,8 @@ Popup {
                         anchors.margins: 12
                         visible: !!(dlg.info && dlg.info.preview)
                         enabled: !dlg.makingPreview
-                        text: dlg.makingPreview ? (win.narrow ? "Preparando…" : "Preparando la vista previa…")
-                              : dlg.playing ? "⏸ Detener" : win.narrow ? "▶ Ver" : "▶ Reproducir vista previa"
+                        text: dlg.makingPreview ? (win.narrow ? Tr.t("Preparando…") : Tr.t("Preparando la vista previa…"))
+                              : dlg.playing ? Tr.t("⏸ Detener") : win.narrow ? Tr.t("▶ Ver") : Tr.t("▶ Reproducir vista previa")
                         onClicked: dlg.playing ? (dlg.playing = false) : dlg.startPreview()
                     }
                 }
@@ -276,8 +276,8 @@ Popup {
                     opacity: 0.7
                     text: dlg.previewError !== "" ? dlg.previewError
                           : dlg.info && dlg.heavyCodec(dlg.info.preview_codec)
-                            ? "Este vídeo es " + dlg.info.preview_codec + ": la vista previa es una copia corta en H.264 que prepara WLSelector."
-                          : dlg.info && dlg.info.preview ? "La vista previa se reproduce en baja calidad y sin descargar nada." : ""
+                            ? Tr.t("Este vídeo es ") + dlg.info.preview_codec + Tr.t(": la vista previa es una copia corta en H.264 que prepara WLSelector.")
+                          : dlg.info && dlg.info.preview ? Tr.t("La vista previa se reproduce en baja calidad y sin descargar nada.") : ""
                 }
             }
 
@@ -304,7 +304,7 @@ Popup {
                     }
                     Texto {
                         visible: !!(dlg.info && dlg.info.duration)
-                        text: dlg.info ? "Duración " + dlg.durationText(dlg.info.duration) : ""
+                        text: dlg.info ? Tr.t("Duración ") + dlg.durationText(dlg.info.duration) : ""
                         opacity: 0.75
                         size: 0.9
                     }
@@ -315,19 +315,19 @@ Popup {
                         size: 0.9
                         opacity: 0.75
                         wrapMode: Text.Wrap
-                        text: dlg.steam ? "Workshop de Wallpaper Engine · "
-                                          + ({ video: "Vídeo", scene: "Escena", web: "Web", application: "Programa" }[dlg.steam.type] || "Fondo")
+                        text: dlg.steam ? Tr.t("Workshop de Wallpaper Engine · ")
+                                          + ({ video: Tr.t("Vídeo"), scene: Tr.t("Escena"), web: Tr.t("Web"), application: Tr.t("Programa") }[dlg.steam.type] || Tr.t("Fondo"))
                                           + (dlg.steam.rating ? " · " + dlg.steam.rating : "") : ""
                     }
                     Button {
                         visible: !!dlg.steam
-                        text: "Suscribirse en Steam…"
+                        text: Tr.t("Suscribirse en Steam…")
                         icon.name: "bookmark-new"
                         onClicked: Bridge.openSteamPage(dlg.steam.id)
                         ToolTip.visible: hovered
                         ToolTip.delay: 400
-                        ToolTip.text: "Abre su página en Steam (en el cliente, si lo tienes): pulsa «Suscribirse» allí y queda en tu perfil. "
-                                      + "WLSelector no toca tu cuenta. Si tienes Wallpaper Engine, Steam lo descarga y WLSelector usa esa copia."
+                        ToolTip.text: Tr.t("Abre su página en Steam (en el cliente, si lo tienes): pulsa «Suscribirse» allí y queda en tu perfil. ")
+                                      + Tr.t("WLSelector no toca tu cuenta. Si tienes Wallpaper Engine, Steam lo descarga y WLSelector usa esa copia.")
                     }
                     // ── Escenas: se guardan como escenas, con sus opciones ──
                     Texto {
@@ -336,13 +336,13 @@ Popup {
                         size: 0.9
                         wrapMode: Text.Wrap
                         text: !dlg.steam ? ""
-                              : "Se guarda como escena, con sus opciones (colores, capas…): las cambias con clic derecho → "
-                                + "«Ajustar escena…». Al ponerla, WLSelector la dibuja con tus opciones (la primera vez tarda un poco). "
+                              : Tr.t("Se guarda como escena, con sus opciones (colores, capas…): las cambias con clic derecho → ")
+                                + Tr.t("«Ajustar escena…». Al ponerla, WLSelector la dibuja con tus opciones (la primera vez tarda un poco). ")
                                 + (dlg.steam.local
                                    ? (dlg.steam.missing && dlg.steam.missing.length
-                                      ? "No se verán: " + dlg.steam.missing.join(", ") + "."
-                                      : "Se verá completa.")
-                                   : "Si usa textos, relojes o scripts, por ahora no se verán.")
+                                      ? Tr.t("No se verán: ") + dlg.steam.missing.join(", ") + "."
+                                      : Tr.t("Se verá completa."))
+                                   : Tr.t("Si usa textos, relojes o scripts, por ahora no se verán."))
                     }
                     // Escena sin Wallpaper Engine: se instala desde aquí mismo, con su progreso.
                     TarjetaSteam {
@@ -352,24 +352,24 @@ Popup {
                         visible: !!(dlg.steam && (!dlg.steam.compatible || (!Bridge.steam.loggedIn && !dlg.steam.local)))
                         text: !dlg.steam ? ""
                               : !dlg.steam.compatible ? dlg.steam.reason
-                              : "Para descargar fondos del Workshop hay que iniciar sesión con una cuenta de Steam que "
-                                + "tenga Wallpaper Engine (no hace falta abrirlo)."
+                              : Tr.t("Para descargar fondos del Workshop hay que iniciar sesión con una cuenta de Steam que ")
+                                + Tr.t("tenga Wallpaper Engine (no hace falta abrirlo).")
                         Button {
                             visible: !!(dlg.steam && dlg.steam.compatible && !Bridge.steam.loggedIn && !dlg.steam.local)
-                            text: "Iniciar sesión en Steam"
+                            text: Tr.t("Iniciar sesión en Steam")
                             icon.source: win.iconUrl("steam")
                             onClicked: steamLoginDialog.begin()
                         }
                         Button {
                             visible: !!(dlg.steam && dlg.steam.adult && !Bridge.steam.adult)
-                            text: "Permitir contenido para adultos…"
+                            text: Tr.t("Permitir contenido para adultos…")
                             onClicked: adultDialog.ask(() => dlg.analyze())
                         }
                     }
 
                     Texto {
                         visible: dlg.formats.length > 0
-                        text: "Formato (de menor a mayor)"
+                        text: Tr.t("Formato (de menor a mayor)")
                         font.weight: Font.DemiBold
                         Layout.topMargin: 6
                     }
@@ -397,11 +397,11 @@ Popup {
                                         Layout.fillWidth: true
                                         font.weight: Font.DemiBold
                                         text: card.modelData.codec === "imagen"
-                                              ? "Imagen " + card.modelData.width + "×" + card.modelData.height
-                                              : card.modelData.scene ? "Escena de Wallpaper Engine (con sus opciones)"
+                                              ? Tr.t("Imagen ") + card.modelData.width + "×" + card.modelData.height
+                                              : card.modelData.scene ? Tr.t("Escena de Wallpaper Engine (con sus opciones)")
                                               : card.modelData.height + "p"
-                                                + (card.modelData.fps ? " · " + card.modelData.fps + " fps" : "")
-                                                + " · " + card.modelData.codec + (card.modelData.reencode ? " (convertido)" : "")
+                                                + (card.modelData.fps ? " · " + card.modelData.fps + Tr.t(" fps") : "")
+                                                + " · " + card.modelData.codec + (card.modelData.reencode ? Tr.t(" (convertido)") : "")
                                                 + (dlg.sizeText(card.modelData) ? " · " + dlg.sizeText(card.modelData) : "")
                                     }
                                     Texto {
@@ -413,12 +413,12 @@ Popup {
                                         text: {
                                             const f = card.modelData
                                             let t = []
-                                            if (card.index === dlg.recommended()) t.push("✓ el adecuado para tu pantalla")
-                                            else if (f.height > dlg.screenH + 16) t.push("más grande que tu pantalla: gasta más batería")
-                                            if (f.reencode) t.push("convertido por WLSelector a " + f.codec + ", que tu gráfica decodifica")
-                                            else if (f.convert_to > 0) t.push("lo crea WLSelector convirtiendo el vídeo")
-                                            if (dlg.heavyCodec(f.codec)) t.push(f.codec + ": tu gráfica no lo decodifica; gasta mucha CPU y puede no reproducirse como fondo en KDE")
-                                            else if (f.codec !== "imagen" && Object.keys(Bridge.hardware.decode || {}).length > 0) t.push("tu gráfica lo decodifica")
+                                            if (card.index === dlg.recommended()) t.push(Tr.t("✓ el adecuado para tu pantalla"))
+                                            else if (f.height > dlg.screenH + 16) t.push(Tr.t("más grande que tu pantalla: gasta más batería"))
+                                            if (f.reencode) t.push(Tr.t("convertido por WLSelector a ") + f.codec + Tr.t(", que tu gráfica decodifica"))
+                                            else if (f.convert_to > 0) t.push(Tr.t("lo crea WLSelector convirtiendo el vídeo"))
+                                            if (dlg.heavyCodec(f.codec)) t.push(f.codec + Tr.t(": tu gráfica no lo decodifica; gasta mucha CPU y puede no reproducirse como fondo en KDE"))
+                                            else if (f.codec !== "imagen" && Object.keys(Bridge.hardware.decode || {}).length > 0) t.push(Tr.t("tu gráfica lo decodifica"))
                                             return t.join(" · ")
                                         }
                                     }
@@ -430,11 +430,11 @@ Popup {
                     CheckBox {
                         Layout.topMargin: 6
                         visible: dlg.formats.length > 0 && dlg.info && dlg.info.audio === true && !dlg.steam
-                        text: "Con audio"
+                        text: Tr.t("Con audio")
                         checked: Bridge.linkAudio
                         onToggled: Bridge.setLinkAudio(checked)
                         ToolTip.visible: hovered
-                        ToolTip.text: "Descarga también el sonido. Se oye si activas «Reproducir el sonido de los vídeos» en Ajustes."
+                        ToolTip.text: Tr.t("Descarga también el sonido. Se oye si activas «Reproducir el sonido de los vídeos» en Ajustes.")
                     }
                     Texto {
                         Layout.fillWidth: true
@@ -444,19 +444,19 @@ Popup {
                         size: 0.9
                         opacity: 0.7
                         text: dlg.steam && dlg.steam.local
-                              ? "Ya está en tu equipo (es una de tus suscripciones): se usa esa copia, sin descargar nada. "
-                                + (dlg.steam.type === "scene" ? "Se copia a la carpeta «" + Bridge.folderName + "» y aparece sola en tu biblioteca."
-                                                              : "El vídeo pasa a la carpeta «" + Bridge.folderName + "» y aparece solo en tu biblioteca.")
+                              ? Tr.t("Ya está en tu equipo (es una de tus suscripciones): se usa esa copia, sin descargar nada. ")
+                                + (dlg.steam.type === "scene" ? Tr.t("Se copia a la carpeta «") + Bridge.folderName + Tr.t("» y aparece sola en tu biblioteca.")
+                                                              : Tr.t("El vídeo pasa a la carpeta «") + Bridge.folderName + Tr.t("» y aparece solo en tu biblioteca."))
                               : dlg.steam
-                              ? "Se descarga con SteamCMD (Wallpaper Engine no se abre) y queda "
-                                + (dlg.steam.type === "scene" ? "la escena" : "solo el vídeo") + " en la carpeta "
-                                + "«" + Bridge.folderName + "»; aparece en tu biblioteca y funciona sin conexión."
+                              ? Tr.t("Se descarga con SteamCMD (Wallpaper Engine no se abre) y queda ")
+                                + (dlg.steam.type === "scene" ? Tr.t("la escena") : Tr.t("solo el vídeo")) + Tr.t(" en la carpeta ")
+                                + "«" + Bridge.folderName + Tr.t("»; aparece en tu biblioteca y funciona sin conexión.")
                               : (dlg.info && dlg.info.audio === true && Bridge.linkAudio
-                                 ? "Se descarga con audio a la carpeta «" + Bridge.folderName + "», "
-                                 : "Se descarga sin audio (pesa menos) a la carpeta «" + Bridge.folderName + "», ")
-                              + "y aparece sola en tu biblioteca."
-                              + "\n\nMoeWalls: su botón «Download» no se puede usar desde aquí. Descarga el vídeo en su web "
-                              + "y arrástralo a WLSelector, o pega aquí el enlace del archivo."
+                                 ? Tr.t("Se descarga con audio a la carpeta «") + Bridge.folderName + "», "
+                                 : Tr.t("Se descarga sin audio (pesa menos) a la carpeta «") + Bridge.folderName + "», ")
+                              + Tr.t("y aparece sola en tu biblioteca.")
+                              + Tr.t("\n\nMoeWalls: su botón «Download» no se puede usar desde aquí. Descarga el vídeo en su web ")
+                              + Tr.t("y arrástralo a WLSelector, o pega aquí el enlace del archivo.")
                     }
                 }
             }
@@ -466,22 +466,22 @@ Popup {
             Layout.fillWidth: true
             columns: win.narrow ? 1 : 2
             Texto {
-                text: "Solo descarga contenido que tengas permiso para usar."
+                text: Tr.t("Solo descarga contenido que tengas permiso para usar.")
                 opacity: 0.72
                 size: 0.9
             }
             Flow {
                 Layout.fillWidth: win.narrow
                 spacing: 8
-                Button { text: "Cancelar"; onClicked: dlg.close() }
+                Button { text: Tr.t("Cancelar"); onClicked: dlg.close() }
                 Button {
-                    text: "Descargar"
+                    text: Tr.t("Descargar")
                     icon.name: "download"
                     enabled: dlg.canDownload
                     onClicked: dlg.download(false)
                 }
                 Button {
-                    text: "Descargar y aplicar"
+                    text: Tr.t("Descargar y aplicar")
                     icon.name: "dialog-ok-apply"
                     highlighted: true
                     enabled: dlg.canDownload

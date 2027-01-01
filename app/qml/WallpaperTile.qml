@@ -64,8 +64,8 @@ Item {
                     anchors.centerIn: parent
                     width: parent.width - 16
                     horizontalAlignment: Text.AlignHCenter
-                    text: tile.modelData.missing ? "Archivo no encontrado"
-                        : tile.thumbUrl === "" ? "Generando miniatura…" : ""
+                    text: tile.modelData.missing ? Tr.t("Archivo no encontrado")
+                        : tile.thumbUrl === "" ? Tr.t("Generando miniatura…") : ""
                     opacity: 0.7
                 }
             }
@@ -86,13 +86,13 @@ Item {
                     color: Qt.rgba(0, 0, 0, 0.72)
                     border.width: 1
                     border.color: Qt.rgba(1, 1, 1, 0.35)
-                    Texto { id: vlabel; anchors.centerIn: parent; text: tile.modelData.kind === "scene" ? "✦ Escena" : "▶ Vídeo"; color: "white"; size: 0.9 }
+                    Texto { id: vlabel; anchors.centerIn: parent; text: tile.modelData.kind === "scene" ? Tr.t("✦ Escena") : Tr.t("▶ Vídeo"); color: "white"; size: 0.9 }
                 }
                 Rectangle {
                     visible: tile.isCurrentWallpaper
                     height: alabel.implicitHeight + 6; width: alabel.implicitWidth + 14
                     color: palette.highlight
-                    Texto { id: alabel; anchors.centerIn: parent; text: "◆ Actual"; color: palette.highlightedText; size: 0.9; font.weight: Font.DemiBold }
+                    Texto { id: alabel; anchors.centerIn: parent; text: Tr.t("◆ Actual"); color: palette.highlightedText; size: 0.9; font.weight: Font.DemiBold }
                 }
             }
             Rectangle {                      // casilla del modo «Seleccionar»
@@ -116,7 +116,7 @@ Item {
             HoverHandler { id: nameHover }
         }
         Texto {
-            text: ({ video: "Vídeo", scene: "Escena de Wallpaper Engine" }[tile.modelData.kind] || "Imagen")
+            text: ({ video: Tr.t("Vídeo"), scene: Tr.t("Escena de Wallpaper Engine") }[tile.modelData.kind] || Tr.t("Imagen"))
                   + (tile.modelData.size ? " · " + Bridge.formatSize(tile.modelData.size) : "")
             opacity: 0.7
             size: 0.9
@@ -130,7 +130,7 @@ Item {
             spacing: 4
             Button {
                 Layout.preferredWidth: Math.max(implicitWidth, 96)
-                text: tile.isCurrentWallpaper ? "Aplicado" : "Aplicar"
+                text: tile.isCurrentWallpaper ? Tr.t("Aplicado") : Tr.t("Aplicar")
                 highlighted: !tile.isCurrentWallpaper && hover.hovered && enabled
                 enabled: !tile.isCurrentWallpaper && !tile.modelData.missing && !Bridge.busy
                 focusPolicy: Qt.NoFocus      // el teclado lo maneja la rejilla
@@ -140,24 +140,24 @@ Item {
             ToolButton {
                 // Escenas: sus opciones (colores, capas…) con vista previa.
                 visible: tile.modelData.kind === "scene" && !tile.modelData.missing
-                text: "Opciones"
+                text: Tr.t("Opciones")
                 Layout.preferredHeight: Math.max(34, implicitHeight)
                 focusPolicy: Qt.NoFocus
                 ToolTip.visible: hovered
-                ToolTip.text: "Las opciones que deja cambiar el autor de la escena, con vista previa"
-                Accessible.name: "Ajustar escena"
+                ToolTip.text: Tr.t("Las opciones que deja cambiar el autor de la escena, con vista previa")
+                Accessible.name: Tr.t("Ajustar escena")
                 onClicked: Bridge.openScene(tile.modelData.id, tile.modelData.path, tile.modelData.name)
             }
             ToolButton {
                 // Abre la ventana «Ajustar» (vista previa, mover, escala, relleno).
                 visible: (tile.modelData.kind === "static" || tile.modelData.kind === "video") && !tile.modelData.missing
-                text: "Ajustar"
+                text: Tr.t("Ajustar")
                 Layout.preferredHeight: Math.max(34, implicitHeight)
                 enabled: !Bridge.taskActive
                 focusPolicy: Qt.NoFocus
                 ToolTip.visible: hovered
-                ToolTip.text: "Encuadrar en tu pantalla (" + Bridge.fitSizeText() + ") con vista previa: mover, escala y relleno"
-                Accessible.name: "Ajustar a mi pantalla"
+                ToolTip.text: Tr.t("Encuadrar en tu pantalla (") + Bridge.fitSizeText() + Tr.t(") con vista previa: mover, escala y relleno")
+                Accessible.name: Tr.t("Ajustar a mi pantalla")
                 onClicked: Bridge.openAdjust(tile.modelData.path, tile.modelData.name)
             }
             ToolButton {
@@ -167,7 +167,7 @@ Item {
                 Layout.preferredWidth: Math.max(34, win.em * 1.6)
                 focusPolicy: Qt.NoFocus
                 ToolTip.visible: hovered
-                ToolTip.text: tile.modelData.favorite ? "Quitar de favoritos (F)" : "Marcar como favorito (F)"
+                ToolTip.text: tile.modelData.favorite ? Tr.t("Quitar de favoritos (F)") : Tr.t("Marcar como favorito (F)")
                 Accessible.name: ToolTip.text
                 onClicked: tile.favoriteToggled()
             }

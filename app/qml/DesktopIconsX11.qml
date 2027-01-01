@@ -8,7 +8,7 @@ import QtQuick
 Window {
     id: win
     color: "transparent"
-    title: "WLSelector · escritorio"
+    title: Tr.t("WLSelector · escritorio")
     flags: Qt.FramelessWindowHint
     required property var dm
 

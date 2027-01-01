@@ -521,6 +521,18 @@ Ctrl+F buscar · Ctrl+O añadir archivos · Ctrl+Mayús+O añadir carpeta · Ctr
 Ctrl+Z deshacer «quitar» · en la rejilla: Enter aplicar, F favorito, Supr quitar. En **Ajustes** puedes elegir
 cuándo se pausa el vídeo, qué hacer con vídeos grandes y la ilustración del selector.
 
+## Idioma
+
+Las ventanas están en **español, inglés o japonés** (Ajustes → Idioma · Language). Cambia al momento en la ventana
+principal, y el selector rápido y los iconos del escritorio lo toman en cuanto se abren o en unos segundos. El
+japonés necesita una letra con caracteres japoneses instalada (p. ej. Noto Sans CJK); casi todos los escritorios la
+traen. Los mensajes de error que vienen de la CLI (`wlselector`) y la propia CLI siguen en español.
+
+Para quien toque el código: los textos se escriben en español en los QML dentro de `Tr.t("…")` (Go: `tr`/`trf`, y
+los avisos `notice`/`problem`), y su traducción va en `app/qml/idiomas/en.json` y `ja.json`, con la frase en español
+como clave. Lo que no está traducido sale en español. `go test ./cmd/wlselector-gui` falla si a un texto le falta su
+traducción o si una traducción cambia los huecos de fmt (`%s`, `%d`…).
+
 ## Uso desde la terminal
 
 ```text
@@ -728,11 +740,12 @@ necesitaría tu sesión web de Steam, y nunca la pide.
     los vídeos de fondo. Mientras no se elige, sigue al sonido de los vídeos (apagado de serie). Se puede cambiar con
     la escena puesta (llega en 2 s); se pausan cuando la escena deja de verse. Los archivos se sacan del paquete a
     `$XDG_RUNTIME_DIR/wlselector/sonidos-*` (en memoria) solo si van a sonar, y se borran al quitar la escena.
-    Las **opciones de cada escena** salen en español: primero las traducciones que trae la propia escena (muchas
-    traen «es-419» o «es-es» en su `localization`), y si no, las de Wallpaper Engine o lo que escribió el autor en
-    inglés o en chino, traducido con un diccionario de lo que suelen decir («显示时钟 / Show Clock» → «Mostrar reloj»,
-    «鼠标轨迹总开关» → «Activar estela del ratón (general)»). Lo que no se entiende entero se deja como está, y con el
-    ratón encima se ve el texto del autor.
+    Las **opciones de cada escena** salen en el idioma de la ventana: primero las traducciones que trae la propia
+    escena (muchas traen «es-419», «en-us» o «ja-jp» en su `localization`), y si no, las de Wallpaper Engine o lo que
+    escribió el autor. En español, lo del autor en inglés o en chino se traduce con un diccionario de lo que suelen
+    decir («显示时钟 / Show Clock» → «Mostrar reloj», «鼠标轨迹总开关» → «Activar estela del ratón (general)»); en
+    inglés se usa la parte en inglés de los textos bilingües; en japonés, sin tabla «ja-jp», la de inglés o lo del
+    autor tal cual. Lo que no se entiende entero se deja como está, y con el ratón encima se ve el texto del autor.
     Los **clics** (botones, menús y ventanas que se arrastran en algunas escenas) llegan con el botón izquierdo solo
     cuando se pulsa sobre el escritorio: un clic sobre una ventana o un panel no toca la escena (en X11 se mira qué
     hay bajo el ratón; en Wayland y en Plasma lo dice el propio escritorio). Responden las capas que esperan esos

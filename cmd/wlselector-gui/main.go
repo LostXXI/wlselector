@@ -74,7 +74,7 @@ func startUI(widgets bool) bool {
 		return false
 	}
 	qml.Dir = dir
-	return true
+	return connectLanguage()
 }
 
 func timing() {
@@ -122,8 +122,9 @@ func runHud() int {
 	s.onToggle = func() { w.Call("close") }
 	s.onShow = func(images bool) {
 		t0 := time.Now()
-		b.loadStatus() // el fondo actual pudo cambiar mientras estaba oculto
-		b.loadList()   // y la lista, si se preparó al iniciar sesión (la vigilancia empieza al mostrarse; sin cambios no se redibuja)
+		refreshLanguage() // pudo cambiarse en Ajustes mientras estaba oculto
+		b.loadStatus()    // el fondo actual pudo cambiar mientras estaba oculto
+		b.loadList()      // y la lista, si se preparó al iniciar sesión (la vigilancia empieza al mostrarse; sin cambios no se redibuja)
 		w.Call(map[bool]string{false: "reopen", true: "reopenImages"}[images])
 		if b.glass { // KWin puede ignorar el desenfoque hasta que la ventana se ve
 			w.BlurBehind()

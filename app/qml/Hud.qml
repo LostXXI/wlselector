@@ -149,8 +149,8 @@ Window {
     }
     function applySelected() {
         if (!selected || Bridge.busy || closing) return
-        if (selected.missing) { showMessage("El archivo ya no existe", true); return }
-        showMessage(({ video: "Aplicando vídeo…", scene: "Aplicando escena…" })[selected.kind] || "Aplicando imagen…", false)
+        if (selected.missing) { showMessage(Tr.t("El archivo ya no existe"), true); return }
+        showMessage(({ video: Tr.t("Aplicando vídeo…"), scene: Tr.t("Aplicando escena…") })[selected.kind] || Tr.t("Aplicando imagen…"), false)
         Bridge.apply(selected.id)
     }
     function showMessage(text, isError) {
@@ -226,11 +226,11 @@ Window {
         function onStatusChanged() { if (!root.userMoved) root.focusCurrent() }
         function onApplied(ok, id, msg) {
             if (ok) {
-                root.showMessage(Bridge.screenPicker ? "Fondo aplicado en " + Bridge.targetLabel.toLowerCase() + " ✓"
-                                                    : "Fondo aplicado ✓", false)
+                root.showMessage(Bridge.screenPicker ? Tr.t("Fondo aplicado en ") + Bridge.targetLabel.toLowerCase() + " ✓"
+                                                    : Tr.t("Fondo aplicado ✓"), false)
                 closeTimer.start()
             } else {
-                root.showMessage("No se pudo aplicar: " + msg, true)
+                root.showMessage(Tr.t("No se pudo aplicar: ") + msg, true)
             }
         }
         function onError(msg) { root.showMessage(msg, true) }
@@ -461,8 +461,8 @@ Window {
             z: 5
             Repeater {
                 model: [
-                    { key: "video", label: "▶  Vídeos", hint: "← →", count: root.videos.length },
-                    { key: "image", label: "▣  Imágenes", hint: "↑ ↓", count: root.images.length }
+                    { key: "video", label: Tr.t("▶  Vídeos"), hint: "← →", count: root.videos.length },
+                    { key: "image", label: Tr.t("▣  Imágenes"), hint: "↑ ↓", count: root.images.length }
                 ]
                 Skeuo {
                     required property var modelData
@@ -486,7 +486,7 @@ Window {
                     }
                     MouseArea { anchors.fill: parent; onClicked: root.setActive(pillPlate.modelData.key) }
                     Accessible.role: Accessible.Button
-                    Accessible.name: pillPlate.modelData.label + (on ? ", activo" : "")
+                    Accessible.name: pillPlate.modelData.label + (on ? Tr.t(", activo") : "")
                 }
             }
         }
@@ -510,11 +510,11 @@ Window {
                 styleColor: screenPlate.textShadow
                 font.pixelSize: 16 * root.u
                 font.weight: Font.Bold
-                text: "🖥  Aplicar en: " + Bridge.targetLabel + "   P"
+                text: Tr.t("🖥  Aplicar en: ") + Bridge.targetLabel + "   P"
             }
             MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: Bridge.cycleTarget() }
             Accessible.role: Accessible.Button
-            Accessible.name: "Pantalla de destino: " + Bridge.targetLabel + ". Pulsa P para cambiarla."
+            Accessible.name: Tr.t("Pantalla de destino: ") + Bridge.targetLabel + Tr.t(". Pulsa P para cambiarla.")
         }
 
         // ── Datos del fondo seleccionado (abajo, sobre la ayuda de teclado) ───
@@ -546,11 +546,11 @@ Window {
                     color: "#d6dde4"
                     font.pixelSize: 15 * root.u
                     text: !root.selected ? "" :
-                          (root.videoActive ? "Vídeo " : "Imagen ") + (root.activeView.currentIndex + 1) + " de " + root.activeList.length
+                          (root.videoActive ? Tr.t("Vídeo ") : Tr.t("Imagen ")) + (root.activeView.currentIndex + 1) + Tr.t(" de ") + root.activeList.length
                           + (root.selected.size ? "  ·  " + Bridge.formatSize(root.selected.size) : "")
-                          + (root.selected.favorite ? "  ·  ★ Favorito" : "")
-                          + (root.selected.id === Bridge.currentId ? "  ·  ✓ Actual" : "")
-                          + (root.selected.kind !== "static" && !Bridge.videoSupported ? "  ·  vídeo no disponible en este escritorio" : "")
+                          + (root.selected.favorite ? Tr.t("  ·  ★ Favorito") : "")
+                          + (root.selected.id === Bridge.currentId ? Tr.t("  ·  ✓ Actual") : "")
+                          + (root.selected.kind !== "static" && !Bridge.videoSupported ? Tr.t("  ·  vídeo no disponible en este escritorio") : "")
                 }
             }
         }
@@ -566,8 +566,8 @@ Window {
             font.pixelSize: 18 * root.u
             visible: Bridge.wallpapers.length === 0
             text: Bridge.loaded
-                  ? "La biblioteca está vacía.\nImporta fondos desde la ventana de WLSelector."
-                  : "Cargando biblioteca…"
+                  ? Tr.t("La biblioteca está vacía.\nImporta fondos desde la ventana de WLSelector.")
+                  : Tr.t("Cargando biblioteca…")
         }
 
         // Mensaje de estado (aplicando / aplicado / error)
@@ -609,8 +609,8 @@ Window {
             anchors { bottom: parent.bottom; bottomMargin: parent.height * 0.04; horizontalCenter: parent.horizontalCenter }
             spacing: 22 * root.u
             Repeater {
-                model: [["← →", "Vídeos"], ["↑ ↓", "Imágenes"], ["Tab", "Cambiar"], ["Enter", "Aplicar"],
-                        ["F", "Favorito"]].concat(Bridge.screenPicker ? [["P", "Pantalla"]] : []).concat([["Esc", "Cerrar"]])
+                model: [["← →", Tr.t("Vídeos")], ["↑ ↓", Tr.t("Imágenes")], [Tr.t("Tab"), Tr.t("Cambiar")], [Tr.t("Enter"), Tr.t("Aplicar")],
+                        ["F", Tr.t("Favorito")]].concat(Bridge.screenPicker ? [["P", Tr.t("Pantalla")]] : []).concat([[Tr.t("Esc"), Tr.t("Cerrar")]])
                 Row {
                     id: keyRow
                     required property var modelData

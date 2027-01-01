@@ -34,12 +34,12 @@ Rectangle {
     function phaseText() {
         switch (job.phase) {
         case "downloading":
-            return "Descargando Wallpaper Engine… " + job.pct + " %"
-                   + (job.totalMB > 0 ? "  ·  " + job.doneMB + " de " + job.totalMB + " MB" : "")
-        case "verifying": return "Comprobando los archivos… " + job.pct + " %"
-        case "trimming": return "Quedándose solo con lo que usan las escenas…"
+            return Tr.t("Descargando Wallpaper Engine… ") + job.pct + " %"
+                   + (job.totalMB > 0 ? "  ·  " + job.doneMB + Tr.t(" de ") + job.totalMB + Tr.t(" MB") : "")
+        case "verifying": return Tr.t("Comprobando los archivos… ") + job.pct + " %"
+        case "trimming": return Tr.t("Quedándose solo con lo que usan las escenas…")
         }
-        return "Preparando la instalación (SteamCMD se conecta a Steam)…"
+        return Tr.t("Preparando la instalación (SteamCMD se conecta a Steam)…")
     }
 
     RowLayout {
@@ -75,12 +75,12 @@ Rectangle {
                 font.weight: Font.DemiBold
                 size: 1.1
                 text: ({
-                    login: "Paso 1 de 2 · Inicia sesión en Steam",
-                    install: "Paso 2 de 2 · Instala Wallpaper Engine para las escenas",
-                    working: "Instalando Wallpaper Engine",
-                    failed: "No se pudo instalar Wallpaper Engine",
-                    trim: "Wallpaper Engine ocupa más de lo necesario",
-                    ready: "Steam y Wallpaper Engine listos"
+                    login: Tr.t("Paso 1 de 2 · Inicia sesión en Steam"),
+                    install: Tr.t("Paso 2 de 2 · Instala Wallpaper Engine para las escenas"),
+                    working: Tr.t("Instalando Wallpaper Engine"),
+                    failed: Tr.t("No se pudo instalar Wallpaper Engine"),
+                    trim: Tr.t("Wallpaper Engine ocupa más de lo necesario"),
+                    ready: Tr.t("Steam y Wallpaper Engine listos")
                 })[card.step]
             }
             Texto {
@@ -90,23 +90,23 @@ Rectangle {
                     switch (card.step) {
                     case "login":
                         return Bridge.steam.has32bit === false
-                               ? "Antes faltan las librerías de 32 bits de SteamCMD: el botón te dice cuáles instalar."
-                               : "Hace falta una cuenta de Steam <b>con Wallpaper Engine comprado</b> (Steam solo deja descargar "
-                                 + "su Workshop a quien lo tiene). No hay que instalar Steam ni abrir Wallpaper Engine. Para mirar "
-                                 + "no hace falta. Ten el <b>teléfono a mano</b>: Steam Guard puede pedirte aprobar el inicio de sesión."
+                               ? Tr.t("Antes faltan las librerías de 32 bits de SteamCMD: el botón te dice cuáles instalar.")
+                               : Tr.t("Hace falta una cuenta de Steam <b>con Wallpaper Engine comprado</b> (Steam solo deja descargar ")
+                                 + Tr.t("su Workshop a quien lo tiene). No hay que instalar Steam ni abrir Wallpaper Engine. Para mirar ")
+                                 + Tr.t("no hace falta. Ten el <b>teléfono a mano</b>: Steam Guard puede pedirte aprobar el inicio de sesión.")
                     case "install":
-                        return "Las escenas usan los efectos de Wallpaper Engine. WLSelector lo instala con SteamCMD y tu cuenta "
-                               + "(unos 780 MB de descarga) y se queda solo con lo que necesitan: unos 90 MB. Los vídeos no lo necesitan."
+                        return Tr.t("Las escenas usan los efectos de Wallpaper Engine. WLSelector lo instala con SteamCMD y tu cuenta ")
+                               + Tr.t("(unos 780 MB de descarga) y se queda solo con lo que necesitan: unos 90 MB. Los vídeos no lo necesitan.")
                     case "working":
                         return card.phaseText()
                     case "failed":
                         return card.job.error
                     case "trim":
-                        return "Está instalado entero (" + Bridge.steam.engineMB + " MB), pero las escenas solo usan su carpeta de "
-                               + "efectos (unos 90 MB). Puedes liberar el resto sin perder nada."
+                        return Tr.t("Está instalado entero (") + Bridge.steam.engineMB + Tr.t(" MB), pero las escenas solo usan su carpeta de ")
+                               + Tr.t("efectos (unos 90 MB). Puedes liberar el resto sin perder nada.")
                     }
-                    return "Sesión iniciada como «" + Bridge.steam.account + "». Las escenas usan Wallpaper Engine ("
-                           + Bridge.steam.engineMB + " MB)."
+                    return Tr.t("Sesión iniciada como «") + Bridge.steam.account + Tr.t("». Las escenas usan Wallpaper Engine (")
+                           + Bridge.steam.engineMB + Tr.t(" MB).")
                 }
             }
             ProgressBar {
@@ -133,12 +133,12 @@ Rectangle {
                 palette.highlightedText: "#0b1a26"
                 icon.source: card.step === "login" ? win.iconUrl("steam") : card.step === "working" ? "" : win.iconUrl("descargar")
                 text: ({
-                    login: "Iniciar sesión en Steam",
-                    install: "Instalar Wallpaper Engine",
-                    working: "Cancelar",
-                    failed: "Volver a intentar",
-                    trim: "Liberar espacio",
-                    ready: "Cerrar sesión"
+                    login: Tr.t("Iniciar sesión en Steam"),
+                    install: Tr.t("Instalar Wallpaper Engine"),
+                    working: Tr.t("Cancelar"),
+                    failed: Tr.t("Volver a intentar"),
+                    trim: Tr.t("Liberar espacio"),
+                    ready: Tr.t("Cerrar sesión")
                 })[card.step]
                 onClicked: {
                     switch (card.step) {
@@ -159,8 +159,8 @@ Rectangle {
             palette.buttonText: "#c7d5e0"
             onClicked: Bridge.setSteamHidden(true)
             ToolTip.visible: hovered
-            ToolTip.text: "Ocultar este aviso (no uso Wallpaper Engine). Sigue en Workshop → Steam y en Ajustes."
-            Accessible.name: "Ocultar el aviso de Steam"
+            ToolTip.text: Tr.t("Ocultar este aviso (no uso Wallpaper Engine). Sigue en Workshop → Steam y en Ajustes.")
+            Accessible.name: Tr.t("Ocultar el aviso de Steam")
         }
     }
 }

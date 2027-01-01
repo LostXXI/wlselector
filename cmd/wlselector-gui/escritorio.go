@@ -55,7 +55,7 @@ func (b *bridge) changeNiriShortcut(key string) {
 func (b *bridge) report(failure string) func(result) {
 	return func(r result) {
 		if r.err != nil {
-			b.problem("%s: %v", failure, r.err)
+			b.problem("%s: %v", tr(failure), r.err)
 		} else {
 			b.notice("%s", strings.TrimSpace(r.out))
 		}

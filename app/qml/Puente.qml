@@ -23,13 +23,13 @@ Conexion {
     property string backend: ""
     readonly property bool otherX11: backend === "xfce" || backend === "lxqt" || backend === "x11"   // X11 sin KDE ni MATE
     readonly property bool gnomeLike: backend === "gnome" || backend === "cinnamon" || backend === "budgie"   // fondo con gsettings
-    readonly property string desktopName: ({ plasma: "KDE Plasma", mate: "MATE", xfce: "XFCE", lxqt: "LXQt", x11: "X11",
-                                             gnome: "GNOME", cinnamon: "Cinnamon", budgie: "Budgie",
-                                             ninguno: "escritorio no compatible todavía" })[backend] || backend
+    readonly property string desktopName: ({ plasma: Tr.t("KDE Plasma"), mate: "MATE", xfce: "XFCE", lxqt: "LXQt", x11: "X11",
+                                             gnome: "GNOME", cinnamon: Tr.t("Cinnamon"), budgie: Tr.t("Budgie"),
+                                             ninguno: Tr.t("escritorio no compatible todavía") })[backend] || backend
     property string sessionType: ""       // "wayland" o "x11"
     property string installPrefix: ""     // la orden para instalar paquetes aquí («sudo apt install»), o ""
     // «:  sudo apt install mpv» (o «con el gestor de paquetes de tu sistema»), para los avisos de lo que falta
-    function installHint(pkgs) { return installPrefix ? ":  " + installPrefix + " " + pkgs : " con el gestor de paquetes de tu sistema" }
+    function installHint(pkgs) { return installPrefix ? ":  " + installPrefix + " " + pkgs : Tr.t(" con el gestor de paquetes de tu sistema") }
     property bool videoSupported: false
     property string dbPath: ""
     property string thumbsDir: ""
@@ -112,7 +112,7 @@ Conexion {
     function formatSize(bytes) {
         if (!(bytes > 0)) return ""
         const mb = bytes / 1048576
-        return mb >= 1 ? mb.toFixed(1) + " MB" : Math.max(1, Math.floor(bytes / 1024)) + " KB"
+        return mb >= 1 ? mb.toFixed(1) + Tr.t(" MB") : Math.max(1, Math.floor(bytes / 1024)) + Tr.t(" KB")
     }
 
     // ── Pantalla de destino ──
@@ -140,8 +140,8 @@ Conexion {
     function setCodecPolicy(codec) { call("setCodecPolicy", codec) }
     function refreshHardware() { call("refreshHardware") }
     function codecName(codec) {
-        return ({ h264: "H.264", hevc: "HEVC (H.265)", vp9: "VP9", av1: "AV1", vp8: "VP8", mpeg2video: "MPEG-2",
-                  vc1: "VC-1 (WMV9)", mpeg4: "MPEG-4" })[codec] || String(codec).toUpperCase()
+        return ({ h264: "H.264", hevc: Tr.t("HEVC (H.265)"), vp9: "VP9", av1: "AV1", vp8: "VP8", mpeg2video: "MPEG-2",
+                  vc1: Tr.t("VC-1 (WMV9)"), mpeg4: "MPEG-4" })[codec] || String(codec).toUpperCase()
     }
     function primaryCard() { return hardware.cards.find(c => c.primary) || null }
     signal largeVideosFound(var videos, var paths)

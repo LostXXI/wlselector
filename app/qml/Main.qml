@@ -99,7 +99,7 @@ ApplicationWindow {
         function onNotice(text, isError) { win.notify(text, isError) }
         function onError(msg) { win.notify(msg, true) }
         function onApplied(ok, id, msg) {
-            win.notify(ok ? "Fondo aplicado: " + win.nameOf(id) : "No se pudo aplicar: " + msg, !ok)
+            win.notify(ok ? Tr.t("Fondo aplicado: ") + win.nameOf(id) : Tr.t("No se pudo aplicar: ") + msg, !ok)
         }
         function onLargeVideosFound(videos, paths) { videoDialog.openFor(videos, paths) }
         function onAdjustReady(info) { adjustDialog.openFor(info) }
@@ -109,7 +109,7 @@ ApplicationWindow {
         function onRemoved(id, path) {
             const name = path.split("/").pop()
             win.undoRemoved = { path: path, name: name }
-            win.notify("Quitado de la biblioteca: " + name + " (el archivo sigue en su carpeta)", false)
+            win.notify(Tr.t("Quitado de la biblioteca: ") + name + Tr.t(" (el archivo sigue en su carpeta)"), false)
         }
     }
 
@@ -124,15 +124,15 @@ ApplicationWindow {
 
     FileDialog {
         id: filesDialog
-        title: "Añadir imágenes y vídeos"
+        title: Tr.t("Añadir imágenes y vídeos")
         fileMode: FileDialog.OpenFiles
-        nameFilters: ["Imágenes y vídeos (*.png *.jpg *.jpeg *.webp *.bmp *.gif *.avif *.tiff *.mp4 *.mkv *.webm *.mov *.avi *.m4v)",
-                      "Escenas de Wallpaper Engine (project.json)", "Todos los archivos (*)"]
+        nameFilters: [Tr.t("Imágenes y vídeos (*.png *.jpg *.jpeg *.webp *.bmp *.gif *.avif *.tiff *.mp4 *.mkv *.webm *.mov *.avi *.m4v)"),
+                      Tr.t("Escenas de Wallpaper Engine (project.json)"), Tr.t("Todos los archivos (*)")]
         onAccepted: Bridge.importPaths(selectedFiles)
     }
     FolderDialog {
         id: folderDialog
-        title: "Añadir una carpeta de fondos"
+        title: Tr.t("Añadir una carpeta de fondos")
         onAccepted: Bridge.importPaths([selectedFolder])
     }
 
@@ -155,25 +155,25 @@ ApplicationWindow {
     Dialogo {
         id: trialCloseDialog
         wanted: 520
-        title: "¿Quitar el fondo de prueba?"
+        title: Tr.t("¿Quitar el fondo de prueba?")
         Texto {
-            text: "Estás probando WLSelector desde la versión portable: el fondo que pusiste es solo para esta sesión.<br><br>"
-                  + "<b>Quitar el fondo</b>: el escritorio queda ahora mismo como estaba antes de probar WLSelector.<br><br>"
-                  + "<b>Dejarlo hasta cerrar sesión</b>: se queda hasta que cierres la sesión o reinicies; al volver a entrar, "
-                  + "el escritorio estará como antes (aunque el pendrive ya no esté conectado)."
+            text: Tr.t("Estás probando WLSelector desde la versión portable: el fondo que pusiste es solo para esta sesión.<br><br>")
+                  + Tr.t("<b>Quitar el fondo</b>: el escritorio queda ahora mismo como estaba antes de probar WLSelector.<br><br>")
+                  + Tr.t("<b>Dejarlo hasta cerrar sesión</b>: se queda hasta que cierres la sesión o reinicies; al volver a entrar, ")
+                  + Tr.t("el escritorio estará como antes (aunque el pendrive ya no esté conectado).")
                   + (Bridge.otherManagers.length
-                     ? "<br><br>" + Bridge.otherManagers.join(", ") + " sigue activo: no se ha desactivado nada."
+                     ? "<br><br>" + Bridge.otherManagers.join(", ") + Tr.t(" sigue activo: no se ha desactivado nada.")
                      : "")
         }
         footer: DialogButtonBox {
-            Button { text: "Cancelar"; DialogButtonBox.buttonRole: DialogButtonBox.RejectRole }
+            Button { text: Tr.t("Cancelar"); DialogButtonBox.buttonRole: DialogButtonBox.RejectRole }
             Button {
-                text: "Dejarlo hasta cerrar sesión"
+                text: Tr.t("Dejarlo hasta cerrar sesión")
                 DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
                 onClicked: { win.trialAsked = true; trialCloseDialog.close(); win.close() }
             }
             Button {
-                text: "Quitar el fondo"
+                text: Tr.t("Quitar el fondo")
                 icon.name: "edit-undo"
                 enabled: !Bridge.busy
                 DialogButtonBox.buttonRole: DialogButtonBox.AcceptRole
@@ -188,16 +188,16 @@ ApplicationWindow {
         property var after: null           // qué hacer si se activa (p. ej. volver a analizar el enlace)
         function ask(then) { after = then || null; adultAge.checked = false; open() }
         wanted: 480
-        title: "Contenido para adultos"
+        title: Tr.t("Contenido para adultos")
             Texto {
-                text: "Algunos fondos del Workshop de Wallpaper Engine están clasificados como <b>Questionable</b> "
-                      + "(sugerente) o <b>Mature</b> (solo para adultos). Al activarlo, WLSelector te dejará verlos y descargarlos."
+                text: Tr.t("Algunos fondos del Workshop de Wallpaper Engine están clasificados como <b>Questionable</b> ")
+                      + Tr.t("(sugerente) o <b>Mature</b> (solo para adultos). Al activarlo, WLSelector te dejará verlos y descargarlos.")
             }
-            Casilla { id: adultAge; text: "Confirmo que soy mayor de edad" }
+            Casilla { id: adultAge; text: Tr.t("Confirmo que soy mayor de edad") }
         footer: DialogButtonBox {
-            Button { text: "Cancelar"; DialogButtonBox.buttonRole: DialogButtonBox.RejectRole }
+            Button { text: Tr.t("Cancelar"); DialogButtonBox.buttonRole: DialogButtonBox.RejectRole }
             Button {
-                text: "Activar"
+                text: Tr.t("Activar")
                 enabled: adultAge.checked
                 DialogButtonBox.buttonRole: DialogButtonBox.AcceptRole
             }
@@ -244,28 +244,28 @@ ApplicationWindow {
         }
         wanted: 600
         title: anyLarge
-               ? (videos.length === 1 ? "Vídeo más grande que tu pantalla"
-                                      : videos.length + " vídeos más grandes que tu pantalla")
+               ? (videos.length === 1 ? Tr.t("Vídeo más grande que tu pantalla")
+                                      : videos.length + Tr.t(" vídeos más grandes que tu pantalla"))
                : unsuited.length > 0
-                 ? (videos.length === 1 ? "Vídeo en un formato que tu gráfica no decodifica"
-                                        : videos.length + " vídeos en formatos que tu gráfica no decodifica")
-                 : "Vídeo con demasiados fotogramas"
+                 ? (videos.length === 1 ? Tr.t("Vídeo en un formato que tu gráfica no decodifica")
+                                        : videos.length + Tr.t(" vídeos en formatos que tu gráfica no decodifica"))
+                 : Tr.t("Vídeo con demasiados fotogramas")
 
             Texto {
                 visible: videoDialog.anyLarge || videoDialog.anyFast
-                text: "Tu pantalla es de " + Bridge.screenWidth + "×" + Bridge.screenHeight + ". "
+                text: Tr.t("Tu pantalla es de ") + Bridge.screenWidth + "×" + Bridge.screenHeight + ". "
                       + (videoDialog.anyLarge
-                         ? "No verás la diferencia, pero un vídeo más grande gasta más batería y más memoria."
-                         : "A 30 fps el fondo se ve casi igual y el escritorio trabaja la mitad.")
+                         ? Tr.t("No verás la diferencia, pero un vídeo más grande gasta más batería y más memoria.")
+                         : Tr.t("A 30 fps el fondo se ve casi igual y el escritorio trabaja la mitad."))
             }
             Texto {
                 visible: videoDialog.unsuited.length > 0
                 text: (videoDialog.hwDecodes && videoDialog.card
-                       ? "Tu gráfica (" + videoDialog.card.label + ") no decodifica " + videoDialog.codecList(videoDialog.unsuited)
-                         + ": lo haría el procesador, que gasta más batería y puede ir a tirones. "
-                       : "Tu gráfica no decodifica vídeo, así que lo hace el procesador: "
-                         + videoDialog.codecList(videoDialog.unsuited) + " le cuesta más que H.264. ")
-                      + "Conviértelo a un formato de la lista de abajo."
+                       ? Tr.t("Tu gráfica (") + videoDialog.card.label + Tr.t(") no decodifica ") + videoDialog.codecList(videoDialog.unsuited)
+                         + Tr.t(": lo haría el procesador, que gasta más batería y puede ir a tirones. ")
+                       : Tr.t("Tu gráfica no decodifica vídeo, así que lo hace el procesador: ")
+                         + videoDialog.codecList(videoDialog.unsuited) + Tr.t(" le cuesta más que H.264. "))
+                      + Tr.t("Conviértelo a un formato de la lista de abajo.")
             }
             ColumnLayout {
                 Layout.fillWidth: true
@@ -276,47 +276,47 @@ ApplicationWindow {
                         id: videoLine
                         required property var modelData
                         text: "• " + videoLine.modelData.name + "  —  " + videoLine.modelData.width + "×" + videoLine.modelData.height
-                              + " · " + Math.round(videoLine.modelData.fps) + " fps · " + (videoLine.modelData.codecName || videoLine.modelData.codec)
-                              + (videoLine.modelData.bits > 8 ? " " + videoLine.modelData.bits + " bits" : "")
-                              + (videoLine.modelData.suits === false ? "  ✗ tu gráfica no lo decodifica" : "")
+                              + " · " + Math.round(videoLine.modelData.fps) + Tr.t(" fps · ") + (videoLine.modelData.codecName || videoLine.modelData.codec)
+                              + (videoLine.modelData.bits > 8 ? " " + videoLine.modelData.bits + Tr.t(" bits") : "")
+                              + (videoLine.modelData.suits === false ? Tr.t("  ✗ tu gráfica no lo decodifica") : "")
                     }
                 }
                 Label {
                     visible: videoDialog.videos.length > 5
                     opacity: 0.75
-                    text: "…y " + (videoDialog.videos.length - 5) + " más"
+                    text: Tr.t("…y ") + (videoDialog.videos.length - 5) + Tr.t(" más")
                 }
             }
 
-            Texto { text: "Tamaño"; font.weight: Font.DemiBold; Layout.topMargin: 4 }
+            Texto { text: Tr.t("Tamaño"); font.weight: Font.DemiBold; Layout.topMargin: 4 }
             ButtonGroup { id: choiceGroup }
             Opcion {
                 id: opt30
                 ButtonGroup.group: choiceGroup
-                text: "Convertir a " + videoDialog.targetH + "p · 30 fps (recomendado)"
+                text: Tr.t("Convertir a ") + videoDialog.targetH + Tr.t("p · 30 fps (recomendado)")
             }
             Opcion {
                 id: opt60
                 ButtonGroup.group: choiceGroup
                 visible: videoDialog.any60 && videoDialog.anyLarge
-                text: "Convertir a " + videoDialog.targetH + "p · 60 fps (más fluido, más consumo)"
+                text: Tr.t("Convertir a ") + videoDialog.targetH + Tr.t("p · 60 fps (más fluido, más consumo)")
             }
             Opcion {
                 id: optOrig
                 ButtonGroup.group: choiceGroup
                 visible: videoDialog.unsuited.length > 0
-                text: "Mantener el tamaño y los fps; solo cambiar el formato"
-                      + (videoDialog.anyLarge || videoDialog.anyFast ? "" : " (recomendado)")
+                text: Tr.t("Mantener el tamaño y los fps; solo cambiar el formato")
+                      + (videoDialog.anyLarge || videoDialog.anyFast ? "" : Tr.t(" (recomendado)"))
             }
             Opcion {
                 id: optKeep
                 ButtonGroup.group: choiceGroup
-                text: videoDialog.importing ? "Importar tal cual" : "Dejarlo como está"
+                text: videoDialog.importing ? Tr.t("Importar tal cual") : Tr.t("Dejarlo como está")
             }
 
             Texto {
                 visible: !optKeep.checked
-                text: "Formato" + (videoDialog.card ? " (según tu gráfica: " + videoDialog.card.label + ")" : "")
+                text: Tr.t("Formato") + (videoDialog.card ? Tr.t(" (según tu gráfica: ") + videoDialog.card.label + ")" : "")
                 font.weight: Font.DemiBold
                 Layout.topMargin: 4
             }
@@ -331,26 +331,26 @@ ApplicationWindow {
                         required property var modelData
                         checked: videoDialog.codec === codecOption.modelData.id
                         onToggled: if (checked) videoDialog.codec = codecOption.modelData.id
-                        text: "<b>" + codecOption.modelData.name + "</b>" + (codecOption.modelData.recommended ? " (recomendado)" : "")
-                              + " — " + codecOption.modelData.detail + (codecOption.modelData.hw ? "; tu gráfica lo decodifica" : "")
+                        text: "<b>" + codecOption.modelData.name + "</b>" + (codecOption.modelData.recommended ? Tr.t(" (recomendado)") : "")
+                              + " — " + Tr.t(codecOption.modelData.detail) + (codecOption.modelData.hw ? Tr.t("; tu gráfica lo decodifica") : "")
                     }
                 }
             }
             Texto {
                 opacity: 0.75
                 visible: !optKeep.checked
-                text: "Se crea una copia junto al original, p. ej. «nombre (" + videoDialog.targetH
-                      + "p30).mp4», y la biblioteca usa la copia. El original no se modifica ni se borra."
+                text: Tr.t("Se crea una copia junto al original, p. ej. «nombre (") + videoDialog.targetH
+                      + Tr.t("p30).mp4», y la biblioteca usa la copia. El original no se modifica ni se borra.")
             }
             Casilla {
                 id: remember
                 visible: videoDialog.importing
-                text: "Recordar mi elección (se puede cambiar en Ajustes)"
+                text: Tr.t("Recordar mi elección (se puede cambiar en Ajustes)")
             }
         footer: DialogButtonBox {
-            Button { text: "Cancelar"; DialogButtonBox.buttonRole: DialogButtonBox.RejectRole }
+            Button { text: Tr.t("Cancelar"); DialogButtonBox.buttonRole: DialogButtonBox.RejectRole }
             Button {
-                text: videoDialog.importing ? "Importar" : (optKeep.checked ? "Cerrar" : "Convertir")
+                text: videoDialog.importing ? Tr.t("Importar") : (optKeep.checked ? Tr.t("Cerrar") : Tr.t("Convertir"))
                 highlighted: true
                 DialogButtonBox.buttonRole: DialogButtonBox.AcceptRole
             }
@@ -368,15 +368,15 @@ ApplicationWindow {
         id: removeDialog
         property var target: null
         wanted: 460
-        title: "¿Quitar de la biblioteca?"
+        title: Tr.t("¿Quitar de la biblioteca?")
         Texto {
             text: removeDialog.target
-                  ? "«" + removeDialog.target.name + "» dejará de aparecer en WLSelector.\n\nEl archivo no se borra: sigue en su carpeta y puedes deshacerlo con Ctrl+Z."
+                  ? "«" + removeDialog.target.name + Tr.t("» dejará de aparecer en WLSelector.\n\nEl archivo no se borra: sigue en su carpeta y puedes deshacerlo con Ctrl+Z.")
                   : ""
         }
         footer: DialogButtonBox {
-            Button { text: "Cancelar"; DialogButtonBox.buttonRole: DialogButtonBox.RejectRole }
-            Button { text: "Quitar"; icon.name: "list-remove"; DialogButtonBox.buttonRole: DialogButtonBox.AcceptRole }
+            Button { text: Tr.t("Cancelar"); DialogButtonBox.buttonRole: DialogButtonBox.RejectRole }
+            Button { text: Tr.t("Quitar"); icon.name: "list-remove"; DialogButtonBox.buttonRole: DialogButtonBox.AcceptRole }
         }
         onAccepted: if (target) Bridge.removeWallpaper(target.id)
         onClosed: library.focusGrid()
@@ -396,15 +396,15 @@ ApplicationWindow {
             color: Qt.rgba(win.palette.highlight.r, win.palette.highlight.g, win.palette.highlight.b, 0.15)
             border.width: 2
             border.color: win.palette.highlight
-            Texto { anchors.centerIn: parent; width: parent.width - 32; horizontalAlignment: Text.AlignHCenter; text: "Suelta para añadir a la biblioteca"; size: 1.5 }
+            Texto { anchors.centerIn: parent; width: parent.width - 32; horizontalAlignment: Text.AlignHCenter; text: Tr.t("Suelta para añadir a la biblioteca"); size: 1.5 }
         }
     }
 
     readonly property var pages: [
-        { text: "Biblioteca", icon: "biblioteca", hint: "Tus fondos" },
-        { text: "Workshop", icon: "workshop", hint: "Buscar y descargar fondos" },
-        { text: "Ajustes", icon: "ajustes", hint: "" },
-        { text: "Acerca de", icon: "acerca", hint: "" }
+        { text: Tr.t("Biblioteca"), icon: "biblioteca", hint: Tr.t("Tus fondos") },
+        { text: Tr.t("Workshop"), icon: "workshop", hint: Tr.t("Buscar y descargar fondos") },
+        { text: Tr.t("Ajustes"), icon: "ajustes", hint: "" },
+        { text: Tr.t("Acerca de"), icon: "acerca", hint: "" }
     ]
     function iconUrl(name) { return Qt.resolvedUrl("iconos/" + name + ".svg") }
 
@@ -469,7 +469,7 @@ ApplicationWindow {
                         spacing: 0
                         Texto { text: "WLSELECTOR"; size: 1.1; font.weight: Font.Bold; font.letterSpacing: 1.5; wrapMode: Text.NoWrap }
                         Texto {
-                            text: Bridge.portable ? "portable" : (Bridge.loaded ? Bridge.wallpapers.length + " fondos" : "")
+                            text: Bridge.portable ? "portable" : (Bridge.loaded ? Bridge.wallpapers.length + Tr.t(" fondos") : "")
                             size: 0.9
                             opacity: 0.72
                             wrapMode: Text.NoWrap
@@ -508,12 +508,12 @@ ApplicationWindow {
                 Button {                                 // la acción más usada, siempre a mano
                     id: quickButton
                     Layout.fillWidth: true
-                    text: "Selector rápido"
+                    text: Tr.t("Selector rápido")
                     icon.source: win.iconUrl("selector")
                     highlighted: true
                     onClicked: Bridge.openHud()
                     ToolTip.visible: hovered
-                    ToolTip.text: "Cambiar de fondo con el carrusel a pantalla completa (" + Bridge.shortcut + " desde cualquier lugar)"
+                    ToolTip.text: Tr.t("Cambiar de fondo con el carrusel a pantalla completa (") + Bridge.shortcut + Tr.t(" desde cualquier lugar)")
                 }
             }
         }
@@ -554,7 +554,7 @@ ApplicationWindow {
                     Texto {
                         visible: text !== "" && !win.narrow
                         text: win.pageIndex === 0 && Bridge.loaded
-                              ? Bridge.wallpapers.length + " fondos · doble clic o «Aplicar» para ponerlo de fondo"
+                              ? Bridge.wallpapers.length + Tr.t(" fondos · doble clic o «Aplicar» para ponerlo de fondo")
                               : win.pages[win.pageIndex].hint
                         opacity: 0.72
                         size: 0.9
@@ -563,19 +563,19 @@ ApplicationWindow {
                     }
                 }
                 Button {
-                    text: "Añadir"
+                    text: Tr.t("Añadir")
                     icon.source: win.iconUrl("anadir")
                     visible: win.pageIndex === 0         // solo en la Biblioteca
                     onClicked: addMenu.popup(this, 0, height + 4)
                     ToolTip.visible: hovered && !addMenu.visible
-                    ToolTip.text: "Añadir imágenes y vídeos de tu equipo a la biblioteca"
+                    ToolTip.text: Tr.t("Añadir imágenes y vídeos de tu equipo a la biblioteca")
                     Menu {
                         id: addMenu
-                        MenuItem { text: "Archivos…   (Ctrl+O)"; icon.name: "document-open"; onTriggered: filesDialog.open() }
-                        MenuItem { text: "Carpeta…   (Ctrl+Mayús+O)"; icon.name: "folder-add"; onTriggered: folderDialog.open() }
+                        MenuItem { text: Tr.t("Archivos…   (Ctrl+O)"); icon.name: "document-open"; onTriggered: filesDialog.open() }
+                        MenuItem { text: Tr.t("Carpeta…   (Ctrl+Mayús+O)"); icon.name: "folder-add"; onTriggered: folderDialog.open() }
                         MenuSeparator { visible: Bridge.defaultFolder !== "" }
                         MenuItem {
-                            text: "Abrir «Mis fondos» (" + Bridge.folderName + ")"
+                            text: Tr.t("Abrir «Mis fondos» (") + Bridge.folderName + ")"
                             icon.name: "folder-pictures"
                             visible: Bridge.defaultFolder !== ""
                             height: visible ? implicitHeight : 0
@@ -586,15 +586,15 @@ ApplicationWindow {
                 Button {
                     // Descargar un fondo desde un enlace (YouTube, Reddit, un vídeo directo…).
                     id: linkButton
-                    text: win.narrow ? "Enlace" : "Descargar con enlace"
+                    text: win.narrow ? Tr.t("Enlace") : Tr.t("Descargar con enlace")
                     icon.source: win.iconUrl("enlace")
                     visible: win.pageIndex === 0         // solo en la Biblioteca, junto a «Añadir»
                     onClicked: linkDialog.openWith("")
                     ToolTip.visible: hovered
-                    ToolTip.text: "Descarga un fondo (también animado) desde un enlace: YouTube, Reddit, una página con vídeo o un archivo directo. Eliges el formato."
+                    ToolTip.text: Tr.t("Descarga un fondo (también animado) desde un enlace: YouTube, Reddit, una página con vídeo o un archivo directo. Eliges el formato.")
                 }
                 Button {
-                    text: "Selector"
+                    text: Tr.t("Selector")
                     icon.source: win.iconUrl("selector")
                     visible: win.narrow && win.pageIndex === 0  // con barra lateral, está abajo en ella
                     highlighted: true
@@ -620,18 +620,18 @@ ApplicationWindow {
                     Texto { text: "◆"; size: 1.1; color: win.accent; Layout.fillWidth: false }
                     Texto {
                         text: Bridge.appImageOffer === "actualizar"
-                              ? "<b>Este AppImage no es el integrado.</b> El del menú de aplicaciones es otro (quizá de una versión "
-                                + "anterior). ¿Integrar este en su lugar?"
-                              : "<b>¿Integrar WLSelector en el sistema?</b> Lo copia a ~/Applications y lo añade al menú de "
-                                + "aplicaciones, con el atajo Meta+Alt+W y lo que necesite tu escritorio. Se abre una terminal."
+                              ? Tr.t("<b>Este AppImage no es el integrado.</b> El del menú de aplicaciones es otro (quizá de una versión ")
+                                + Tr.t("anterior). ¿Integrar este en su lugar?")
+                              : Tr.t("<b>¿Integrar WLSelector en el sistema?</b> Lo copia a ~/Applications y lo añade al menú de ")
+                                + Tr.t("aplicaciones, con el atajo Meta+Alt+W y lo que necesite tu escritorio. Se abre una terminal.")
                     }
                     Button {
-                        text: Bridge.appImageOffer === "actualizar" ? "Integrar este" : "Integrar"
+                        text: Bridge.appImageOffer === "actualizar" ? Tr.t("Integrar este") : Tr.t("Integrar")
                         highlighted: true
                         onClicked: Bridge.integrateAppImage()
                     }
                     Button {
-                        text: "No volver a preguntar"
+                        text: Tr.t("No volver a preguntar")
                         flat: true
                         onClicked: Bridge.dismissAppImage(true)
                     }
@@ -639,7 +639,7 @@ ApplicationWindow {
                         text: "✕"
                         onClicked: Bridge.dismissAppImage(false)
                         ToolTip.visible: hovered
-                        ToolTip.text: "Ahora no"
+                        ToolTip.text: Tr.t("Ahora no")
                     }
                 }
             }
@@ -666,20 +666,20 @@ ApplicationWindow {
                         text: {
                             const who = "<b>" + Bridge.otherManagers.join(", ") + "</b>"
                             if (trialBanner.others && Bridge.trialMode)
-                                return who + " está activo: el fondo de WLSelector se pondrá encima mientras pruebas. "
-                                       + "Al cerrar WLSelector (eligiendo «Quitar el fondo») o la sesión vuelve el tuyo. No se desactiva nada."
+                                return who + Tr.t(" está activo: el fondo de WLSelector se pondrá encima mientras pruebas. ")
+                                       + Tr.t("Al cerrar WLSelector (eligiendo «Quitar el fondo») o la sesión vuelve el tuyo. No se desactiva nada.")
                             if (trialBanner.others)
-                                return who + " también pone fondos: al iniciar sesión puede verse uno u otro. WLSelector no lo desactiva; "
-                                       + "si quieres usar solo WLSelector, ciérralo o quítalo de tu arranque."
-                            return "<b>Modo prueba:</b> los fondos que pongas son solo para esta sesión y el escritorio volverá a como estaba. "
-                                   + "Para que se queden, activa «Mantener el fondo al iniciar sesión» en Ajustes."
+                                return who + Tr.t(" también pone fondos: al iniciar sesión puede verse uno u otro. WLSelector no lo desactiva; ")
+                                       + Tr.t("si quieres usar solo WLSelector, ciérralo o quítalo de tu arranque.")
+                            return Tr.t("<b>Modo prueba:</b> los fondos que pongas son solo para esta sesión y el escritorio volverá a como estaba. ")
+                                   + Tr.t("Para que se queden, activa «Mantener el fondo al iniciar sesión» en Ajustes.")
                         }
                     }
                     ToolButton {
                         text: "✕"
                         onClicked: trialBanner.dismissed = true
                         ToolTip.visible: hovered
-                        ToolTip.text: "Ocultar el aviso"
+                        ToolTip.text: Tr.t("Ocultar el aviso")
                     }
                 }
             }
@@ -704,11 +704,11 @@ ApplicationWindow {
                     property int source: 0                   // 0 Wallhaven · 1 Steam
                     property string steamView: "video"       // video | scene | mine
                     readonly property var entries: [
-                        { text: "Wallhaven", source: 0, view: "", child: false },
-                        { text: "Steam", source: 1, view: "", child: false },
-                        { text: "Vídeos", source: 1, view: "video", child: true },
-                        { text: "Escenas", source: 1, view: "scene", child: true },
-                        { text: "Mis suscripciones", source: 1, view: "mine", child: true }
+                        { text: Tr.t("Wallhaven"), source: 0, view: "", child: false },
+                        { text: Tr.t("Steam"), source: 1, view: "", child: false },
+                        { text: Tr.t("Vídeos"), source: 1, view: "video", child: true },
+                        { text: Tr.t("Escenas"), source: 1, view: "scene", child: true },
+                        { text: Tr.t("Mis suscripciones"), source: 1, view: "mine", child: true }
                     ]
                     function pick(e) {
                         source = e.source
@@ -728,7 +728,7 @@ ApplicationWindow {
                             FilterChip {
                                 id: shopChip
                                 required property var modelData
-                                text: shopChip.modelData.child ? "Steam: " + shopChip.modelData.text : shopChip.modelData.text
+                                text: shopChip.modelData.child ? Tr.t("Steam: ") + shopChip.modelData.text : shopChip.modelData.text
                                 checked: shops.isOn(shopChip.modelData)
                                 onClicked: shops.pick(shopChip.modelData)
                             }
@@ -806,15 +806,15 @@ ApplicationWindow {
                         width: about.availableWidth
                         spacing: 8
                         Texto { text: "WLSelector"; size: 1.95; font.weight: Font.DemiBold }
-                        Texto { text: "Gestor de fondos de pantalla estáticos y animados para Linux." }
-                        Texto { text: "Versión " + (typeof wlVersion === "undefined" ? "?" : wlVersion); opacity: 0.7 }
-                        Texto { text: "© 2026 Lost (LostXXI) · github.com/LostXXI/wlselector"; font.weight: Font.DemiBold }
+                        Texto { text: Tr.t("Gestor de fondos de pantalla estáticos y animados para Linux.") }
+                        Texto { text: Tr.t("Versión ") + (typeof wlVersion === "undefined" ? "?" : wlVersion); opacity: 0.7 }
+                        Texto { text: Tr.t("© 2026 Lost (LostXXI) · github.com/LostXXI/wlselector"); font.weight: Font.DemiBold }
                         Texto {
-                            text: "Licencia PolyForm Noncommercial 1.0.0: puedes usarlo, estudiarlo y modificarlo libremente para "
-                                  + "uso personal y sin ánimo de lucro. Venderlo o usarlo para ganar dinero requiere permiso del autor."
+                            text: Tr.t("Licencia PolyForm Noncommercial 1.0.0: puedes usarlo, estudiarlo y modificarlo libremente para ")
+                                  + Tr.t("uso personal y sin ánimo de lucro. Venderlo o usarlo para ganar dinero requiere permiso del autor.")
                             opacity: 0.8
                         }
-                        Texto { text: "Inspirado visualmente en Aura (github.com/antwny/aura); no reutiliza su código."; opacity: 0.7 }
+                        Texto { text: Tr.t("Inspirado visualmente en Aura (github.com/antwny/aura); no reutiliza su código."); opacity: 0.7 }
                     }
                 }
             }
@@ -840,8 +840,8 @@ ApplicationWindow {
                 Layout.horizontalStretchFactor: 2
                 spacing: 0
                 Texto {
-                    text: (Bridge.currentId ? "Fondo actual: " + (win.nameOf(Bridge.currentId) || "fuera de la biblioteca")
-                                            : "Fondo actual: desconocido")
+                    text: (Bridge.currentId ? Tr.t("Fondo actual: ") + (win.nameOf(Bridge.currentId) || Tr.t("fuera de la biblioteca"))
+                                            : Tr.t("Fondo actual: desconocido"))
                           + (Bridge.screenPicker ? "  (" + Bridge.targetLabel + ")" : "")
                     wrapMode: Text.NoWrap
                     elide: Text.ElideRight
@@ -851,7 +851,7 @@ ApplicationWindow {
                 }
                 Texto {
                     text: Bridge.desktopName
-                          + (Bridge.backend && Bridge.backend !== "ninguno" ? (Bridge.videoSupported ? " · imágenes y vídeo" : " · solo imágenes") : "")
+                          + (Bridge.backend && Bridge.backend !== "ninguno" ? (Bridge.videoSupported ? Tr.t(" · imágenes y vídeo") : Tr.t(" · solo imágenes")) : "")
                     opacity: 0.7
                     size: 0.9
                 }
@@ -882,7 +882,7 @@ ApplicationWindow {
                 HoverHandler { id: statusHover }
             }
             Button {
-                text: "Deshacer"
+                text: Tr.t("Deshacer")
                 icon.name: "edit-undo"
                 visible: win.undoRemoved !== null
                 onClicked: win.undoRemove()

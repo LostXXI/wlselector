@@ -7,7 +7,7 @@ package ui
 import "embed"
 
 // WLEstilo es el estilo propio de los controles (botones, campos, menús…): un módulo de QML con su qmldir. iconos: los
-// iconos propios (SVG de un color; los controles los pintan del color del texto).
+// iconos propios (SVG de un color; los controles los pintan del color del texto). idiomas: las traducciones (Idioma.qml).
 //
-//go:embed *.qml WLEstilo iconos
+//go:embed *.qml WLEstilo iconos idiomas
 var Files embed.FS

@@ -32,13 +32,18 @@ type Device struct {
 
 // Name es cómo se llama para el usuario: «NVIDIA (nvidia)», «AMD (amdgpu)», «Intel (i915)»…
 func (d Device) Name() string {
+	// En el idioma de la ventana (WLSELECTOR_LANG, que ella pone): integrada/dedicada y «Gráfica» si no se conoce la marca.
+	words := map[string][3]string{"en": {"GPU", "integrated", "dedicated"}, "ja": {"GPU", "内蔵", "専用"}}[os.Getenv("WLSELECTOR_LANG")]
+	if words[0] == "" {
+		words = [3]string{"Gráfica", "integrada", "dedicada"}
+	}
 	v := map[uint64]string{0x10de: "NVIDIA", 0x1002: "AMD", 0x8086: "Intel"}[d.Vendor]
 	if v == "" {
-		v = "Gráfica " + strconv.FormatUint(d.Vendor, 16)
+		v = words[0] + " " + strconv.FormatUint(d.Vendor, 16)
 	}
-	kind := "integrada"
+	kind := words[1]
 	if d.Dedicated {
-		kind = "dedicada"
+		kind = words[2]
 	}
 	return v + " " + kind + " (" + d.Driver + ")"
 }

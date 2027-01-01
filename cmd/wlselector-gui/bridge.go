@@ -113,8 +113,8 @@ func (b *bridge) run(done func(result), args ...string) {
 	}()
 }
 
-func (b *bridge) notice(format string, a ...any)  { b.Emit("notice", fmt.Sprintf(format, a...), false) }
-func (b *bridge) problem(format string, a ...any) { b.Emit("notice", fmt.Sprintf(format, a...), true) }
+func (b *bridge) notice(format string, a ...any)  { b.Emit("notice", trf(format, a...), false) }
+func (b *bridge) problem(format string, a ...any) { b.Emit("notice", trf(format, a...), true) }
 
 // prefetch empieza a leer la lista antes de que Qt esté listo: cuando la ventana existe, ya suele haber llegado.
 func (b *bridge) prefetch() {
@@ -135,6 +135,7 @@ func (b *bridge) connect() bool {
 		b.glass = v != "0" && v != ""
 	}
 	b.Set(map[string]any{"wayland": b.wayland, "glass": b.glass, "reducedMotion": reducedMotion()})
+	onLanguage = append(onLanguage, func() { b.readScreens(); b.showTarget() }) // los nombres de las pantallas
 
 	b.Handle("cursorScreenIndex", func(qml.Args) any { return qml.CursorScreen() })
 	b.Handle("accentOf", func(a qml.Args) any { return accentOf(a.Str(0)) })
@@ -294,7 +295,7 @@ func (b *bridge) apply(id string) {
 	// Una escena se dibuja con sus opciones la primera vez (tarda): con su barra de avance abajo.
 	if w := b.entry(id); w.Get("kind").StrOr("") == "scene" && !b.tasks.running {
 		b.Set(map[string]any{"taskActive": true, "taskProgress": 0,
-			"taskText": "Preparando la escena «" + w.Get("name").StrOr("") + "» con tus opciones"})
+			"taskText": trf("Preparando la escena «%s» con tus opciones", w.Get("name").StrOr(""))})
 		b.runTask(func(r result) {
 			b.Set(map[string]any{"taskActive": b.tasks.running, "taskText": ""})
 			done(r)
@@ -347,7 +348,7 @@ func (b *bridge) readScreens() {
 	b.Set(map[string]any{"screens": screens, "screenWidth": main.Width, "screenHeight": main.Height, "fitW": fit.Width, "fitH": fit.Height})
 }
 
-func screenLabel(i int, s qml.Screen) string { return fmt.Sprintf("Pantalla %d · %s", i+1, s.Name) }
+func screenLabel(i int, s qml.Screen) string { return trf("Pantalla %d · %s", i+1, s.Name) }
 
 // primaryScreen es la pantalla principal; decide qué vídeos son «más grandes que la pantalla».
 func (b *bridge) primaryScreen() qml.Screen {
@@ -407,7 +408,7 @@ func (b *bridge) showTarget() {
 		current = id
 	}
 	if b.perMonitor {
-		label = "Todas las pantallas"
+		label = tr("Todas las pantallas")
 		if i := slices.Index(b.screenNames(), b.chosenScreen()); i >= 0 {
 			label = screenLabel(i, b.info.Screens[i])
 		}
