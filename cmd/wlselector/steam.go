@@ -172,28 +172,61 @@ func steamLoginTerminal(o options) error {
 	if err != nil {
 		return err
 	}
+	return loginLoop(l.Events, l.Answer, l.Cancel, readSecret, func() {
+		fmt.Printf("Sesión iniciada como «%s». Ya puedes descargar fondos del Workshop.\n", steam.Account())
+	})
+}
+
+// loginLoop atiende el inicio de sesión en la terminal: pregunta lo que pide SteamCMD (read) y se lo manda (answer).
+func loginLoop(events <-chan steam.Event, answer func(string) error, cancel func(), read func(secret bool) (string, error),
+	done func()) error {
 	ask := map[steam.Step]string{steam.NeedPassword: "Contraseña (no se ve al escribir): ",
 		steam.NeedEmailCode: "Código de Steam Guard que te llegó por correo: ", steam.NeedAppCode: "Código de la app de Steam del móvil: "}
-	for ev := range l.Events {
+	// Lo que se escribe se lee aparte: si mientras tanto el inicio de sesión termina (p. ej. se aprobó en el móvil), eso
+	// manda, y no se queda esperando a que se escriba algo que ya no hace falta.
+	type reply struct {
+		text string
+		err  error
+	}
+	var typed chan reply
+	for {
+		var ev steam.Event
+		var open bool
+		select {
+		case ev, open = <-events:
+		case r := <-typed:
+			typed = nil
+			if r.err != nil { // sin terminal (o Ctrl+D): no se puede seguir
+				cancel()
+				return r.err
+			}
+			answer(r.text) // si SteamCMD ya terminó, da igual: lo dice el evento siguiente
+			continue
+		}
+		if !open {
+			return errors.New("SteamCMD se cerró sin iniciar sesión")
+		}
+		if typed != nil && (ev.Step == steam.LoggedInOK || ev.Step == steam.LoginFailed) {
+			stty("echo") // se había dejado de ver lo que se escribe (la contraseña)
+			fmt.Println()
+		}
 		switch ev.Step {
 		case steam.LoggedInOK:
-			fmt.Printf("Sesión iniciada como «%s». Ya puedes descargar fondos del Workshop.\n", steam.Account())
+			done()
 			return nil
 		case steam.LoginFailed:
 			return ev.Err
+		case steam.NeedPhoneOK:
+			fmt.Println("Confirma el inicio de sesión en la app de Steam del móvil: te aparece un aviso de Steam Guard, pulsa «Aprobar». Esperando…")
 		default:
 			fmt.Print(ask[ev.Step])
-			answer, err := readSecret(ev.Step == steam.NeedPassword)
-			if err != nil {
-				l.Cancel()
-				return err
-			}
-			if err := l.Answer(answer); err != nil {
-				return err
-			}
+			typed = make(chan reply, 1)
+			go func(secret bool, out chan reply) {
+				text, err := read(secret)
+				out <- reply{text, err}
+			}(ev.Step == steam.NeedPassword, typed)
 		}
 	}
-	return errors.New("SteamCMD se cerró sin iniciar sesión")
 }
 
 // readSecret lee una línea; si secret, sin que se vea en la terminal.

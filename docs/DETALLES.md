@@ -99,7 +99,8 @@ uso desde la terminal y notas de desarrollo. Para instalar, mira el [README](../
 ## Opciones de install.sh
 
 `--dry-run` (muestra lo que haría sin tocar nada) · `--kde` / `--mate` / `--xfce` / `--lxqt` / `--x11` / `--niri` / `--wlroots` (forzar escritorio) ·
-`--deps-only` (solo dependencias) · `--uninstall` (desinstalar) · `--yes` o `-y` (sin preguntas) · `--help`. Los nombres en español de
+`--deps-only` (solo dependencias) · `--uninstall` (desinstalar) · `--yes` o `-y` (sin preguntas) · `--help`. Con el AppImage,
+`--integrar --actualizar` vuelve a integrarlo tras una actualización (lo hace WLSelector solo: ver [Actualizaciones](#actualizaciones)). Los nombres en español de
 versiones anteriores (`--simular`, `--solo-dependencias`, `--si`) siguen funcionando. Usa `sudo` o `doas` solo para instalar paquetes; no lo
 ejecutes como root.
 
@@ -441,6 +442,22 @@ exactamente el de esa versión publicada (la etiqueta `v0.1.0` de git), lleva de
 versión (sin git) sale el número a secas. Para sacar otra versión: cambiar `VERSION` (y `version=` en
 `packaging/void/wlselector/template`), hacer el commit y la etiqueta `vX.Y.Z`.
 
+## Actualizaciones
+
+Solo para el AppImage integrado (`cmd/wlselector-gui/actualizar.go`, `internal/update`). Al abrir la ventana principal
+(si «Buscar actualizaciones al abrir WLSelector» está activado, que es lo normal) se lee
+`api.github.com/repos/LostXXI/wlselector/releases`: la versión más nueva que la que tienes (sin borradores; las de
+prueba, si está marcada «Incluir las versiones de prueba», que por defecto lo está mientras WLSelector no llegue a la
+1.0) y que traiga `WLSelector-<versión>-x86_64.AppImage` **y** su `.sha256`. Si falla la consulta al abrir, no se dice
+nada; con «Buscar ahora», sí. **Actualizar** descarga el AppImage a un archivo oculto junto al integrado
+(`~/Applications/.WLSelector.AppImage.nueva`) comprobando su suma; si no coincide, se borra y no cambia nada. Si
+coincide, se renombra encima del integrado (el que está en marcha sigue con el suyo) y se ejecuta
+`WLSelector.AppImage --integrar --actualizar`: install.sh sin preguntas, sin instalar paquetes y diciendo «no» a todo
+lo opcional (no pone iconos en el escritorio ni desactiva otros programas), con su salida en
+`~/.cache/wlselector/actualizacion.log`. Si eso falla, el AppImage nuevo ya está y se termina en una terminal, como la
+primera vez. Al final, **Reiniciar WLSelector** abre la versión nueva. Solo se descarga de `github.com`,
+`api.github.com` y `*.githubusercontent.com` (también tras las redirecciones), y no se envía nada del usuario.
+
 ## Versión portable
 
 Si junto a `wlselector` y `wlselector-gui` hay un archivo llamado `portable` (vacío), WLSelector no escribe nada en tu carpeta
@@ -670,6 +687,14 @@ necesitaría tu sesión web de Steam, y nunca la pide.
   **apruebe el inicio de sesión en la app de Steam**: la ventana lo avisa antes de empezar («ten el teléfono a mano») y,
   mientras SteamCMD espera, abre otra ventana que lo explica y se cierra sola al aprobarlo. «Cerrar sesión» revoca ese
   permiso y borra la configuración.
+  - **Cómo se sabe si salió bien:** por el «Waiting for user info...OK» de SteamCMD o, si no llega a leerse (p. ej. al
+    aprobar en el móvil), porque se cumplen las dos cosas: SteamCMD guardó una sesión **nueva** de esa cuenta y su
+    registro (`Steam/logs/connection_log.txt`) dice que Steam respondió «OK» durante este intento. Una sesión de otro día o
+    el «OK» de otra descarga no bastan. Si falla, se dice el motivo que dio Steam (contraseña incorrecta, código
+    incorrecto, no se aprobó a tiempo en el móvil…).
+  - **Tiempo máximo y cancelar:** se esperan como mucho 10 minutos. Al cancelar o agotarse el tiempo se corta SteamCMD
+    **con sus procesos hijos** (`steamcmd.sh` lo lanza como hijo), para que no siga esperando en segundo plano ni termine
+    después un inicio de sesión cancelado. Lo mismo vale para las descargas y la instalación de Wallpaper Engine.
 - **Instalar Wallpaper Engine (para las escenas):** con la sesión iniciada aparece el botón **Instalar Wallpaper Engine**
   (al terminar de iniciar sesión, en la pestaña Steam de Workshop, en *Ajustes → Steam y Wallpaper Engine* y en «Descargar
   con enlace» al elegir una escena), con su barra de progreso (lo que dice SteamCMD: «descargando 45 % · 351 de 780 MB»;

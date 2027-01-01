@@ -92,9 +92,16 @@ bits (SteamCMD lo es). La integración lo ofrece en Void, Debian/Ubuntu y Arch; 
 
 ## 5. Actualizar
 
-Descarga el AppImage nuevo y ábrelo: la ventana dice **«Este AppImage no es el integrado»** → **Integrar este**. Sustituye
-al de `~/Applications` y lo deja todo igual (tu biblioteca, tus ajustes y tu fondo no se tocan). Desde la terminal:
-`./WLSelector-nuevo.AppImage --integrar`.
+**Se actualiza solo (desde la 0.3.7).** Al abrir la ventana, WLSelector mira en las
+[publicaciones de GitHub](https://github.com/LostXXI/wlselector/releases) si hay una versión nueva y, si la hay, lo
+dice arriba: **Actualizar** la descarga, comprueba su suma (`.sha256`), la pone en lugar de la de `~/Applications` y la
+vuelve a integrar sin preguntas (`--integrar --actualizar`: no instala paquetes ni pone o quita nada opcional). Después,
+**Reiniciar WLSelector**. Tu biblioteca, tus ajustes y tu fondo no se tocan. Se configura en **Ajustes →
+Actualizaciones**: buscar al abrir (activado), incluir las versiones de prueba (activado hasta la 1.0, porque hasta
+entonces todas lo son) y **Buscar ahora**. Solo lee la lista pública de versiones: no envía nada tuyo.
+
+A mano, como antes: descarga el AppImage nuevo y ábrelo: la ventana dice **«Este AppImage no es el integrado»** →
+**Integrar este**. Desde la terminal: `./WLSelector-nuevo.AppImage --integrar`.
 
 ## 6. Desinstalar
 

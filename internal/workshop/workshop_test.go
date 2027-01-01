@@ -100,6 +100,7 @@ func setup(t *testing.T) (*Workshop, *page, *server) {
 	p := &page{props: map[string]any{}, loop: make(chan func(), 100)}
 	w := New(p, func(f func()) { p.loop <- f })
 	w.api, w.retry = ts.URL, time.Millisecond
+	t.Cleanup(w.fetching.Wait) // que ninguna página pedida por adelantado escriba en la caché cuando ya se está borrando
 	return w, p, s
 }
 

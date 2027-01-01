@@ -49,6 +49,9 @@ que dibujan el fondo):
 3. La ventana pregunta **«¿Integrar WLSelector en el sistema?»** → **Integrar**: lo añade al menú de aplicaciones, con
    el atajo **Meta+Alt+W** (en KDE, también el plugin de vídeo).
 
+Desde la 0.3.7 **se actualiza solo**: cuando hay una versión nueva en GitHub, la ventana lo dice y **Actualizar** la
+descarga, comprueba que llegó entera y la pone en su sitio (Ajustes → Actualizaciones).
+
 Después, ábrelo desde el menú, con **Meta+Alt+W** o, en niri y los gestores de ventanas sin menú, desde tu lanzador
 (fuzzel, rofi…) o con `wlselector-gui`. Cómo se abre en cada escritorio, qué hace falta en cada distribución, cómo
 actualizarlo y desinstalarlo: **[WLSelector en AppImage](docs/APPIMAGE.md)**.

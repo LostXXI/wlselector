@@ -203,6 +203,74 @@ GridLayout {
                 }
 
                 Seccion {
+                    title: Tr.t("Actualizaciones"); corto: Tr.t("Actualizaciones"); order: 0.7
+                    Hint {
+                        visible: !Bridge.updateSupported
+                        text: Tr.t("WLSelector se actualiza solo cuando está integrado como AppImage. Si lo instalaste desde el código, ")
+                              + Tr.t("actualízalo con «git pull» y «./install.sh».")
+                    }
+                    Hint {
+                        visible: Bridge.updateSupported
+                        text: Tr.t("Tienes la versión ") + Bridge.updateCurrent + Tr.t(". Al abrir esta ventana, WLSelector mira en GitHub si hay una ")
+                              + Tr.t("nueva (solo lee la lista de versiones: no envía nada tuyo). Actualizar descarga la nueva, comprueba que llegó ")
+                              + Tr.t("entera y la pone en lugar de la que tienes, sin tocar tus fondos ni tus ajustes.")
+                    }
+                    Casilla {
+                        visible: Bridge.updateSupported
+                        text: Tr.t("Buscar actualizaciones al abrir WLSelector")
+                        checked: Bridge.updateCheck
+                        onToggled: Bridge.setUpdateOptions(checked, Bridge.updatePrerelease)
+                    }
+                    Casilla {
+                        visible: Bridge.updateSupported
+                        text: Tr.t("Incluir las versiones de prueba")
+                        checked: Bridge.updatePrerelease
+                        onToggled: Bridge.setUpdateOptions(Bridge.updateCheck, checked)
+                    }
+                    Hint {
+                        visible: Bridge.updateSupported
+                        text: Tr.t("Hasta la 1.0, todas las versiones son de prueba: sin esta casilla no te llegaría ninguna.")
+                    }
+                    RowLayout {
+                        visible: Bridge.updateSupported
+                        spacing: 10
+                        readonly property bool working: ["checking", "downloading", "installing"].indexOf(Bridge.updateState) >= 0
+                        Button {
+                            text: Tr.t("Buscar ahora")
+                            icon.name: "view-refresh"
+                            enabled: !parent.working
+                            onClicked: Bridge.checkUpdate()
+                        }
+                        Button {
+                            text: Tr.t("Actualizar a la ") + Bridge.updateVersion
+                            highlighted: true
+                            visible: Bridge.updateState === "available"
+                            onClicked: Bridge.installUpdate()
+                        }
+                        BusyIndicator {
+                            running: parent.working
+                            visible: running
+                            Layout.preferredHeight: 24
+                            Layout.preferredWidth: 24
+                        }
+                        Texto {
+                            Layout.fillWidth: true
+                            color: Bridge.updateState === "error" || Bridge.updateState === "terminal" ? "#e0575e" : palette.windowText
+                            text: ({
+                                checking: Tr.t("Buscando…"),
+                                uptodate: Tr.t("Tienes la última versión."),
+                                available: Tr.t("Hay una versión nueva: ") + Bridge.updateVersion + (Bridge.updateTest ? Tr.t(" (de prueba)") : ""),
+                                downloading: Tr.t("Descargando… ") + Bridge.updateProgress + " %",
+                                installing: Tr.t("Instalando…"),
+                                done: Tr.t("Instalada la ") + Bridge.updateVersion + Tr.t(". Reinicia WLSelector para usarla."),
+                                error: "⚠ " + Bridge.updateError,
+                                terminal: "⚠ " + Bridge.updateError
+                            })[Bridge.updateState] || ""
+                        }
+                    }
+                }
+
+                Seccion {
                     // El nombre de cada idioma, en ese idioma: así lo encuentra quien no entiende el que está puesto.
                     title: Tr.t("Idioma") + (Tr.lang === "en" ? "" : " · Language"); corto: Tr.t("Idioma"); order: 0.5
                     Hint { text: Tr.t("El idioma de las ventanas de WLSelector. Cambia al momento, también en el selector rápido.") }

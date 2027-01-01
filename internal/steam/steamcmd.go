@@ -84,8 +84,15 @@ var ErrNo32Bit = errors.New("SteamCMD es un programa de 32 bits y faltan sus lib
 	"openSUSE: sudo zypper install glibc-32bit libgcc_s1-32bit")
 
 // command prepara SteamCMD con su carpeta propia como HOME.
+//
+// steamcmd.sh no se sustituye por SteamCMD: lo lanza como hijo. Por eso, al cortarlo (ctx), se mata con sus
+// descendientes: si no, SteamCMD seguiría vivo con la salida abierta, quien la lee no acabaría nunca y SteamCMD podría
+// terminar solo lo que se canceló (p. ej. un inicio de sesión aprobado después en el móvil). Sigue en el mismo grupo de
+// procesos, así que Ctrl+C en la terminal le llega como siempre.
 func command(ctx context.Context, args ...string) *exec.Cmd {
 	c := exec.CommandContext(ctx, script(), args...)
+	c.Cancel = func() error { return sys.KillTree(c.Process.Pid) }
+	c.WaitDelay = 5 * time.Second // por si algo heredó la salida y no la suelta
 	env := []string{"HOME=" + home()}
 	for _, e := range os.Environ() {
 		if !strings.HasPrefix(e, "HOME=") {
@@ -264,6 +271,8 @@ func loginError(reason string) error {
 		return errors.New("el código de Steam Guard caducó: pide uno nuevo")
 	case strings.Contains(reason, "No cached credentials"):
 		return ErrNeedLogin
+	case strings.Contains(reason, "Timeout"):
+		return errors.New("no se aprobó a tiempo en la app de Steam del móvil (o Steam no respondió): vuelve a intentarlo")
 	}
 	return errors.New("Steam no dejó iniciar sesión: " + reason)
 }
