@@ -87,21 +87,6 @@ func (h *Host) TogglePeek() (bool, error) {
 	return true, os.WriteFile(peekFile(), []byte("1"), 0o644)
 }
 
-// children son los hijos directos de cada proceso.
-func children() map[int][]int {
-	out := map[int][]int{}
-	for _, pid := range sys.Pids() {
-		stat := sys.ReadText("/proc/" + strconv.Itoa(pid) + "/stat")
-		// «pid (comm) estado ppid …»: el nombre puede llevar espacios, se corta tras el último ')'.
-		if f := strings.Fields(stat[strings.LastIndexByte(stat, ')')+1:]); len(f) > 1 {
-			if ppid, err := strconv.Atoi(f[1]); err == nil {
-				out[ppid] = append(out[ppid], pid)
-			}
-		}
-	}
-	return out
-}
-
 func mine(pid int) bool {
 	st, err := os.Stat("/proc/" + strconv.Itoa(pid))
 	if err != nil {
@@ -120,7 +105,7 @@ func (h *Host) Stop() {
 			targets = append(targets, p)
 		}
 	}
-	kids := children()
+	kids := sys.Children()
 	for i := 0; i < len(targets); i++ {
 		for _, c := range kids[targets[i]] {
 			if !slices.Contains(targets, c) {
@@ -380,7 +365,7 @@ func startPlayer(m backend.Monitor, video string, window []string, s pause.Setti
 	go func() { p.cmd.Wait(); close(p.exited) }()
 	// La ventana de xwinwrap es la que le pasa a mpv («-wid 0x…»).
 	sys.WaitFor(50, 100*time.Millisecond, func() bool {
-		for _, k := range children()[p.cmd.Process.Pid] {
+		for _, k := range sys.Children()[p.cmd.Process.Pid] {
 			if a := sys.Cmdline(k); len(a) > 2 && a[1] == "-wid" && strings.HasPrefix(a[2], "0x") {
 				p.own = a[2]
 			}
@@ -401,7 +386,7 @@ func (p *player) dead() bool {
 
 // stop cierra xwinwrap y su mpv.
 func (p *player) stop() {
-	for _, k := range children()[p.cmd.Process.Pid] {
+	for _, k := range sys.Children()[p.cmd.Process.Pid] {
 		sys.Term(k)
 	}
 	p.cmd.Process.Signal(syscall.SIGTERM)

@@ -687,6 +687,14 @@ necesitaría tu sesión web de Steam, y nunca la pide.
   **apruebe el inicio de sesión en la app de Steam**: la ventana lo avisa antes de empezar («ten el teléfono a mano») y,
   mientras SteamCMD espera, abre otra ventana que lo explica y se cierra sola al aprobarlo. «Cerrar sesión» revoca ese
   permiso y borra la configuración.
+  - **Cómo se sabe si salió bien:** por el «Waiting for user info...OK» de SteamCMD o, si no llega a leerse (p. ej. al
+    aprobar en el móvil), porque se cumplen las dos cosas: SteamCMD guardó una sesión **nueva** de esa cuenta y su
+    registro (`Steam/logs/connection_log.txt`) dice que Steam respondió «OK» durante este intento. Una sesión de otro día o
+    el «OK» de otra descarga no bastan. Si falla, se dice el motivo que dio Steam (contraseña incorrecta, código
+    incorrecto, no se aprobó a tiempo en el móvil…).
+  - **Tiempo máximo y cancelar:** se esperan como mucho 10 minutos. Al cancelar o agotarse el tiempo se corta SteamCMD
+    **con sus procesos hijos** (`steamcmd.sh` lo lanza como hijo), para que no siga esperando en segundo plano ni termine
+    después un inicio de sesión cancelado. Lo mismo vale para las descargas y la instalación de Wallpaper Engine.
 - **Instalar Wallpaper Engine (para las escenas):** con la sesión iniciada aparece el botón **Instalar Wallpaper Engine**
   (al terminar de iniciar sesión, en la pestaña Steam de Workshop, en *Ajustes → Steam y Wallpaper Engine* y en «Descargar
   con enlace» al elegir una escena), con su barra de progreso (lo que dice SteamCMD: «descargando 45 % · 351 de 780 MB»;

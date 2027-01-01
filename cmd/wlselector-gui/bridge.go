@@ -51,6 +51,7 @@ type bridge struct {
 	preview     scenePreview // vista previa de «Ajustar escena»
 
 	login        *steam.Login       // inicio de sesión en Steam en curso
+	loginGen     int                // cuál es el inicio de sesión vigente: lo que llegue de uno anterior no cuenta
 	engineCancel context.CancelFunc // instalación de Wallpaper Engine en curso
 
 	firstList chan result

@@ -436,6 +436,35 @@ func OtherRunning(sub string) bool {
 
 func Term(pid int) { syscall.Kill(pid, syscall.SIGTERM) }
 
+// Children son los hijos directos de cada proceso.
+func Children() map[int][]int {
+	out := map[int][]int{}
+	for _, pid := range Pids() {
+		stat := ReadText("/proc/" + strconv.Itoa(pid) + "/stat")
+		// «pid (comm) estado ppid …»: el nombre puede llevar espacios, se corta tras el último ')'.
+		if f := strings.Fields(stat[strings.LastIndexByte(stat, ')')+1:]); len(f) > 1 {
+			if ppid, err := strconv.Atoi(f[1]); err == nil {
+				out[ppid] = append(out[ppid], pid)
+			}
+		}
+	}
+	return out
+}
+
+// KillTree mata un proceso y todos sus descendientes (hijos, nietos…) a la vez. Los descendientes se buscan antes de
+// matar a nadie: muerto el padre, sus hijos pasarían a otro y ya no se sabría cuáles eran.
+func KillTree(pid int) error {
+	tree := []int{pid}
+	kids := Children()
+	for i := 0; i < len(tree); i++ {
+		tree = append(tree, kids[tree[i]]...)
+	}
+	for _, p := range tree[1:] {
+		syscall.Kill(p, syscall.SIGKILL)
+	}
+	return syscall.Kill(pid, syscall.SIGKILL)
+}
+
 // Stop cierra esos procesos: les pide terminar y mata a los que sigan en marcha al cabo de wait (mpvpaper con una
 // escena a veces no atiende la petición y se quedaba para siempre, debajo del fondo nuevo).
 func Stop(wait time.Duration, pids ...int) {

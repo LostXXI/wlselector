@@ -25,6 +25,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/LostXXI/wlselector/internal/jsonv"
@@ -75,6 +76,8 @@ type Workshop struct {
 	ahead map[int]*fetch
 	seen  map[string]bool   // ids ya en la rejilla: «Aleatorio» puede repetir fondos de una página a otra
 	named map[string]string // lo que escribió el usuario → lo que se busca (resolve)
+	// fetching cuenta las páginas que se están pidiendo en segundo plano (las pruebas esperan a que acaben).
+	fetching sync.WaitGroup
 }
 
 // fetch es una página pedida.
@@ -222,7 +225,9 @@ func (w *Workshop) request(page int) {
 		f.done = true
 		return
 	}
+	w.fetching.Add(1)
 	go func() {
+		defer w.fetching.Done()
 		data, err := get(address, 8, w.retry)
 		if err == nil && cache != "" {
 			sys.WriteAtomic(cache, string(data)) // se guarda aunque ya se busque otra cosa: sirve si vuelve a ella

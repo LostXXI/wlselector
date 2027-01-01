@@ -64,6 +64,7 @@ func setupYandere(t *testing.T) (*Workshop, *page, *yandereServer) {
 	p := &page{props: map[string]any{}, loop: make(chan func(), 100)}
 	w := NewYandere(p, func(f func()) { p.loop <- f })
 	w.api, w.retry = ts.URL, time.Millisecond
+	t.Cleanup(w.fetching.Wait)
 	return w, p, s
 }
 

@@ -16,6 +16,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestIDFromURL(t *testing.T) {
@@ -202,6 +203,52 @@ func TestAccountAndSession(t *testing.T) {
 	}
 }
 
+// Solo cuenta como sesión iniciada si hay una sesión nueva de la cuenta y, además, Steam respondió «OK» en el registro.
+func TestNewSession(t *testing.T) {
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	os.MkdirAll(filepath.Dir(configVDF()), 0o755)
+	os.MkdirAll(filepath.Join(steamDir(), "logs"), 0o755)
+	logFile := filepath.Join(steamDir(), "logs", "connection_log.txt")
+	since := time.Date(2027, 1, 1, 2, 34, 50, 0, time.Local)
+	okLine := "[2027-01-01 02:35:03] [Logging On, 4, 3] [U:1:1] RecvMsgClientLogOnResponse() : [U:1:1] 'OK'\n"
+
+	before := sessionStamp() // aún sin sesión
+	if newSession("lostxxi", before, since) {
+		t.Fatal("sin sesión guardada no hay inicio de sesión")
+	}
+	os.WriteFile(configVDF(), []byte(configText), 0o644)
+	if newSession("lostxxi", before, since) {
+		t.Fatal("hay sesión nueva, pero Steam no dijo «OK» en el registro")
+	}
+	os.WriteFile(logFile, []byte(okLine), 0o644)
+	if !newSession("LostXXI", before, since) {
+		t.Fatal("sesión nueva de la cuenta y «OK» de Steam: está iniciada")
+	}
+	if newSession("otra", before, since) {
+		t.Fatal("la sesión guardada es de otra cuenta")
+	}
+	if newSession("lostxxi", sessionStamp(), since) {
+		t.Fatal("la sesión ya estaba antes: el «OK» puede ser de otra descarga")
+	}
+}
+
+func TestLogonOKSince(t *testing.T) {
+	log := "[2027-01-01 02:20:00] [Logging On, 4, 3] [U:1:1] RecvMsgClientLogOnResponse() : [U:1:1] 'OK'\n" +
+		"[2027-01-01 02:34:52] [Connected, 4, 3] [U:1:1] Logging on [U:1:1]\n" +
+		"[2027-01-01 02:34:57] Waiting for confirmation\n" +
+		"[2027-01-01 02:35:03] [Logging On, 4, 3] [U:1:1] RecvMsgClientLogOnResponse() : [U:1:1] 'InvalidPassword'\n"
+	at := func(h, m, s int) time.Time { return time.Date(2027, 1, 1, h, m, s, 0, time.Local) }
+	if logonOKSince(log, at(2, 34, 50)) {
+		t.Fatal("el OK es de antes y el de ahora falló")
+	}
+	if !logonOKSince(log, at(2, 10, 0)) {
+		t.Fatal("hubo un OK después")
+	}
+	if logonOKSince("", at(2, 0, 0)) {
+		t.Fatal("registro vacío")
+	}
+}
+
 func TestParseDownload(t *testing.T) {
 	ok := "Logging in using cached credentials.\nLogging in user 'x' [U:1:1] to Steam Public...OK\nWaiting for user info...OK\n" +
 		"Downloading item 2953286455 ...\nSuccess. Downloaded item 2953286455 to \"/h/Steam/steamapps/workshop/content/431960/2953286455\" (40748020 bytes) Unloading Steam API...OK"
@@ -237,6 +284,38 @@ func TestWatchLogin(t *testing.T) {
 	}
 	w.Close()
 	if !<-done || !slices.Equal(steps, []Step{NeedPassword, NeedEmailCode}) {
+		t.Fatal(steps)
+	}
+
+	// Un código de color cortado entre dos lecturas, justo antes del «OK».
+	r, w = io.Pipe()
+	go func() {
+		ok, _ := watchLogin(r, func(Step) {})
+		done <- ok
+	}()
+	for _, part := range []string{"Logging in user 'x' to Steam Public...OK\nWaiting for user info...\x1b[", "0mOK\n"} {
+		w.Write([]byte(part))
+	}
+	w.Close()
+	if !<-done {
+		t.Fatal("el código de color cortado tapó el OK")
+	}
+
+	// Steam Guard en el móvil: se aprueba allí y SteamCMD sigue solo (no se escribe ningún código).
+	r, w = io.Pipe()
+	steps = nil
+	go func() {
+		ok, _ := watchLogin(r, func(s Step) { steps = append(steps, s) })
+		done <- ok
+	}()
+	for _, part := range []string{"password: ", "\nProceeding with login using username/password.\n",
+		"Logging in user 'x' [U:1:1] to Steam Public...\nThis account is protected by a Steam Guard mobile authenticator.\n",
+		"Please confirm the login in the Steam Mobile app on your phone.\n\nWaiting for confirmation...",
+		"\nWaiting for confirmation...OK\nWaiting for client config...OK\nWaiting for user info...OK\n"} {
+		w.Write([]byte(part))
+	}
+	w.Close()
+	if !<-done || !slices.Equal(steps, []Step{NeedPassword, NeedPhoneOK}) {
 		t.Fatal(steps)
 	}
 

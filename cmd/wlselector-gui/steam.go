@@ -97,21 +97,39 @@ func (b *bridge) steamStep(step, message string) { b.Emit("steamLoginStep", step
 func (b *bridge) steamLogin(user, password string) {
 	if b.login != nil {
 		b.login.Cancel()
+		b.login = nil
+	}
+	b.loginGen++
+	gen := b.loginGen
+	// post manda a la ventana lo de este inicio de sesión, salvo que ya haya otro (o se haya cancelado): si no, el «no se
+	// pudo» de uno abandonado taparía al que sigue en marcha.
+	post := func(f func()) {
+		qml.Post(func() {
+			if gen == b.loginGen {
+				f()
+			}
+		})
 	}
 	go func() {
 		if !steam.Installed() {
-			if err := steam.Install(func(s string) { qml.Post(func() { b.steamStep("working", s) }) }); err != nil {
-				qml.Post(func() { b.steamStep("failed", err.Error()) })
+			if err := steam.Install(func(s string) { post(func() { b.steamStep("working", s) }) }); err != nil {
+				post(func() { b.steamStep("failed", err.Error()) })
 				return
 			}
 		}
-		qml.Post(func() { b.steamStep("working", "Iniciando sesión…") })
+		post(func() { b.steamStep("working", "Iniciando sesión…") })
 		l, err := steam.StartLogin(user)
 		if err != nil {
-			qml.Post(func() { b.steamStep("failed", err.Error()) })
+			post(func() { b.steamStep("failed", err.Error()) })
 			return
 		}
-		qml.Post(func() { b.login = l })
+		qml.Post(func() {
+			if gen == b.loginGen {
+				b.login = l
+			} else {
+				l.Cancel() // se canceló o se empezó otro mientras arrancaba
+			}
+		})
 		for ev := range l.Events {
 			switch ev.Step {
 			case steam.NeedPassword:
@@ -122,23 +140,23 @@ func (b *bridge) steamLogin(user, password string) {
 				l.Answer(password)
 				password = "" // no se guarda más de lo necesario
 			case steam.NeedEmailCode:
-				qml.Post(func() { b.steamStep("emailCode", "") })
+				post(func() { b.steamStep("emailCode", "") })
 			case steam.NeedAppCode:
-				qml.Post(func() { b.steamStep("appCode", "") })
+				post(func() { b.steamStep("appCode", "") })
 			case steam.NeedPhoneOK:
-				qml.Post(func() { b.steamStep("phone", "") })
+				post(func() { b.steamStep("phone", "") })
 			case steam.LoggedInOK:
-				qml.Post(func() {
+				qml.Post(b.loadSteam) // la sesión quedó guardada aunque ya no se esté mirando
+				post(func() {
 					b.login = nil
 					b.steamStep("done", steam.Account())
-					b.loadSteam()
 				})
 			case steam.LoginFailed:
 				err := ev.Err
 				if err == nil {
 					err = errors.New("no se pudo iniciar sesión")
 				}
-				qml.Post(func() {
+				post(func() {
 					b.login = nil
 					b.steamStep("failed", err.Error())
 					b.loadSteam()
@@ -154,9 +172,9 @@ func (b *bridge) steamAnswer(code string) {
 		return
 	}
 	b.steamStep("working", "Comprobando el código…")
-	if err := b.login.Answer(code); err != nil {
-		b.steamStep("failed", err.Error())
-	}
+	// Si falla, es que SteamCMD ya terminó (p. ej. se aprobó en el móvil mientras tanto): cómo acabó lo dice el evento
+	// que llega justo después, no esto.
+	b.login.Answer(code)
 }
 
 func (b *bridge) steamCancel() {
@@ -164,6 +182,7 @@ func (b *bridge) steamCancel() {
 		b.login.Cancel()
 		b.login = nil
 	}
+	b.loginGen++ // lo que aún llegue de él ya no cuenta
 }
 
 // installEngine instala Wallpaper Engine con la sesión guardada (solo se queda lo que usan las escenas). El avance va a
