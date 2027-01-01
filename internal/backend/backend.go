@@ -235,3 +235,18 @@ type Backend interface {
 	// Monitors devuelve las pantallas conectadas (vacío si el escritorio no lo dice).
 	Monitors() []Monitor
 }
+
+// NoDesktop es el escritorio de una sesión en la que WLSelector todavía no sabe poner el fondo (GNOME, Cinnamon…):
+// la biblioteca y la ventana funcionan, pero aplicar un fondo explica por qué no se puede.
+type NoDesktop struct {
+	Desktop string // el nombre que se le muestra al usuario («GNOME», «este escritorio»…)
+}
+
+func (NoDesktop) Name() string               { return "ninguno" }
+func (NoDesktop) Capabilities() Capabilities { return Capabilities{} }
+func (u NoDesktop) Apply(*Wallpaper, string) error {
+	return &Error{Unsupported, "WLSelector todavía no sabe poner el fondo en " + u.Desktop +
+		". Funciona en KDE Plasma, MATE, XFCE, LXQt, GNOME, Cinnamon, Budgie, niri, Wayfire, sway, labwc, Hyprland y los gestores de ventanas de X11."}
+}
+func (NoDesktop) Current(string) (*Wallpaper, error) { return nil, nil }
+func (NoDesktop) Monitors() []Monitor                { return nil }

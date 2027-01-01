@@ -78,8 +78,9 @@ var (
 		_, err := sys.Run("xfconf-query", args...)
 		return err
 	}}
-	xfceKey    = []string{"/Net/ThemeName", "/Net/IconThemeName"}
-	gnomeStore = gsettings("gnome", "org.gnome.desktop.interface") // GTK en Wayland, y los portales
+	xfceKey       = []string{"/Net/ThemeName", "/Net/IconThemeName"}
+	gnomeStore    = gsettings("gnome", "org.gnome.desktop.interface") // GTK en Wayland, y los portales
+	cinnamonStore = gsettings("cinnamon", "org.cinnamon.desktop.interface")
 )
 
 func gtkStore() store {
@@ -98,6 +99,8 @@ func storesOf(desktop string) []store {
 		return []store{lxqtStore(), gtkStore()}
 	case "x11":
 		return []store{gtkStore()}
+	case "cinnamon": // (Cinnamon pone en GTK su tema; los portales leen el de GNOME)
+		return []store{cinnamonStore, gnomeStore, gtkStore()}
 	}
 	out := []store{gtkStore()}
 	if gnomeStore.get(gtk) != "" { // sin ese esquema instalado, gsettings no sirve
@@ -107,7 +110,9 @@ func storesOf(desktop string) []store {
 }
 
 // everyStore son los sitios donde puede estar el tema, de todos los escritorios (el usuario puede tener varios).
-func everyStore() []store { return []store{mateStore, xfceStore, gnomeStore, lxqtStore(), gtkStore()} }
+func everyStore() []store {
+	return []store{mateStore, xfceStore, gnomeStore, cinnamonStore, lxqtStore(), gtkStore()}
+}
 
 func prevKey(s store, k kind) string { return "prev." + s.name + "." + kinds[k] }
 

@@ -8,8 +8,10 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
@@ -76,6 +78,7 @@ func TestFadeIsContinuous(t *testing.T) {
 // Cada pulsación es un proceso nuevo: abre un selector o pide al que hay que se cierre.
 func TestRepeatedPressesToggle(t *testing.T) {
 	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
+	t.Setenv("WLSELECTOR_HUD_RESIDENT", "0")
 	for _, gap := range []time.Duration{0, 10 * time.Millisecond, 50 * time.Millisecond, 79 * time.Millisecond, 85 * time.Millisecond, 120 * time.Millisecond} {
 		for presses := 1; presses <= 7; presses++ {
 			var open atomic.Int32
@@ -95,6 +98,56 @@ func TestRepeatedPressesToggle(t *testing.T) {
 			}
 			last.close()
 		}
+	}
+}
+
+// Preparado: el primer proceso se queda; cada pulsación (de otro proceso o por SIGUSR1) lo oculta o lo muestra.
+func TestResidentHudShowsAndHides(t *testing.T) {
+	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
+	t.Setenv("WLSELECTOR_HUD_RESIDENT", "1")
+	s := openSession()
+	if s == nil || !s.resident {
+		t.Fatal("no se abrió el selector preparado")
+	}
+	defer s.close()
+	var shows, hides atomic.Int32
+	var lastImages atomic.Bool
+	s.post = func(f func()) { f() }
+	s.onToggle = func() { hides.Add(1) }
+	s.onShow = func(images bool) { shows.Add(1); lastImages.Store(images) }
+	press := func() {
+		if openSession() != nil {
+			t.Fatal("una pulsación abrió otro selector")
+		}
+		time.Sleep(150 * time.Millisecond)
+	}
+	os.Args = append(os.Args, "--oculto") // el arranque al iniciar sesión, con uno ya en marcha: no es una pulsación
+	if openSession() != nil {
+		t.Fatal("--oculto abrió otro selector")
+	}
+	os.Args = os.Args[:len(os.Args)-1]
+	time.Sleep(150 * time.Millisecond)
+	if hides.Load() != 0 || !s.shown.Load() {
+		t.Fatal("--oculto contó como pulsación")
+	}
+	press() // visible → se oculta
+	if hides.Load() != 1 || s.shown.Load() {
+		t.Fatalf("no se ocultó (ocultos %d)", hides.Load())
+	}
+	os.Args = append(os.Args, "--imagenes")
+	press() // oculto → se muestra, en las imágenes
+	os.Args = os.Args[:len(os.Args)-1]
+	if shows.Load() != 1 || !s.shown.Load() || !lastImages.Load() {
+		t.Fatalf("no se mostró en las imágenes (mostrados %d)", shows.Load())
+	}
+	s.hidden()                                 // Esc
+	syscall.Kill(os.Getpid(), syscall.SIGUSR1) // el lanzador del AppImage
+	time.Sleep(150 * time.Millisecond)
+	if shows.Load() != 2 || !s.shown.Load() || lastImages.Load() {
+		t.Fatalf("la señal no lo mostró (mostrados %d)", shows.Load())
+	}
+	if b, _ := os.ReadFile(hudPidFile()); strings.TrimSpace(string(b)) != strconv.Itoa(os.Getpid()) {
+		t.Fatalf("el apunte del proceso dice %q", b)
 	}
 }
 
@@ -125,5 +178,27 @@ func TestRemovedText(t *testing.T) {
 		if got := removedText(c.trashed, c.kept, c.files); !strings.HasPrefix(got, c.want) {
 			t.Errorf("%+v → %s", c, got)
 		}
+	}
+}
+
+// La casilla de Ajustes: apagado se guarda en un archivo (lo lee el selector antes de arrancar Qt).
+func TestHudResidentSetting(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
+	t.Setenv("WLSELECTOR_HUD_RESIDENT", "")
+	os.Unsetenv("WLSELECTOR_HUD_RESIDENT")
+	if !strings.HasPrefix(hudResidentFile(), os.Getenv("XDG_CONFIG_HOME")) {
+		t.Fatalf("el ajuste iría a %s", hudResidentFile())
+	}
+	if !hudResident() {
+		t.Fatal("de serie debe estar preparado")
+	}
+	setHudResident(false)
+	if hudResident() {
+		t.Fatal("no se apagó")
+	}
+	setHudResident(true)
+	if !hudResident() {
+		t.Fatal("no se volvió a encender")
 	}
 }

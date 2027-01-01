@@ -6,7 +6,9 @@ package scene
 import (
 	"errors"
 	"fmt"
+	"path/filepath"
 	"runtime"
+	"slices"
 	"sync"
 	"unsafe"
 
@@ -144,14 +146,17 @@ var gl struct {
 var egl struct {
 	GetProcAddress     func(name string) uintptr
 	GetPlatformDisplay func(platform uint32, native uintptr, attrs *int32) uintptr
-	Initialize         func(d uintptr, maj, min *int32) uint32
-	Terminate          func(d uintptr) uint32
-	BindAPI            func(api uint32) uint32
-	ChooseConfig       func(d uintptr, attrs *int32, cfg *uintptr, n int32, num *int32) uint32
-	CreateContext      func(d, cfg, share uintptr, attrs *int32) uintptr
-	DestroyContext     func(d, ctx uintptr) uint32
-	MakeCurrent        func(d, draw, read, ctx uintptr) uint32
-	GetError           func() int32
+	// De EGL_EXT_device_enumeration y EGL_EXT_device_query (pueden faltar: entonces, la gráfica que elija Mesa).
+	QueryDevices      func(max int32, devices *uintptr, num *int32) uint32
+	QueryDeviceString func(device uintptr, name int32) string // (purego copia la cadena de C)
+	Initialize        func(d uintptr, maj, min *int32) uint32
+	Terminate         func(d uintptr) uint32
+	BindAPI           func(api uint32) uint32
+	ChooseConfig      func(d uintptr, attrs *int32, cfg *uintptr, n int32, num *int32) uint32
+	CreateContext     func(d, cfg, share uintptr, attrs *int32) uintptr
+	DestroyContext    func(d, ctx uintptr) uint32
+	MakeCurrent       func(d, draw, read, ctx uintptr) uint32
+	GetError          func() int32
 }
 
 var loadOnce = sync.OnceValue(func() error {
@@ -191,6 +196,10 @@ var loadOnce = sync.OnceValue(func() error {
 		}
 		purego.RegisterFunc(&egl.GetPlatformDisplay, p)
 	}
+	if q, s := egl.GetProcAddress("eglQueryDevicesEXT"), egl.GetProcAddress("eglQueryDeviceStringEXT"); q != 0 && s != 0 {
+		purego.RegisterFunc(&egl.QueryDevices, q)
+		purego.RegisterFunc(&egl.QueryDeviceString, s)
+	}
 	fns := map[string]any{
 		"glGetString": &gl.GetString, "glGenTextures": &gl.GenTextures, "glDeleteTextures": &gl.DeleteTextures,
 		"glBindTexture": &gl.BindTexture, "glTexImage2D": &gl.TexImage2D, "glTexSubImage2D": &gl.TexSubImage2D, "glTexParameteri": &gl.TexParameteri,
@@ -223,6 +232,81 @@ var loadOnce = sync.OnceValue(func() error {
 	return nil
 })
 
+// ChooseDevice, si no es nil, dice con qué gráfica dibujar: su nodo de dibujo (/dev/dri/renderD129) o "" para la que
+// elija Mesa (ver gpu.ForScenes). Si esa no se puede abrir, se dibuja con la de Mesa.
+var ChooseDevice func() string
+
+// eglDevice es una gráfica que enumera EGL (EGL_EXT_device_enumeration), con sus nodos si los tiene (la de software
+// de Mesa, llvmpipe, no tiene).
+type eglDevice struct {
+	dev          uintptr
+	render, card string
+}
+
+const platformDevice = 0x313F // EGL_PLATFORM_DEVICE_EXT
+
+// eglDevices son las gráficas que ve EGL; nil si no sabe enumerarlas.
+func eglDevices() []eglDevice {
+	const (
+		drmDeviceFile = 0x3233 // EGL_DRM_DEVICE_FILE_EXT: /dev/dri/cardN
+		drmRenderNode = 0x3377 // EGL_DRM_RENDER_NODE_FILE_EXT: /dev/dri/renderDN
+	)
+	if egl.QueryDevices == nil {
+		return nil
+	}
+	var n int32
+	if egl.QueryDevices(0, nil, &n) == 0 || n <= 0 {
+		return nil
+	}
+	devs := make([]uintptr, n)
+	if egl.QueryDevices(n, &devs[0], &n) == 0 {
+		return nil
+	}
+	out := make([]eglDevice, 0, n)
+	for _, dev := range devs[:n] {
+		d := eglDevice{dev, egl.QueryDeviceString(dev, drmRenderNode), egl.QueryDeviceString(dev, drmDeviceFile)}
+		egl.GetError() // (una gráfica sin uno de los dos deja un error pendiente)
+		out = append(out, d)
+	}
+	return out
+}
+
+// deviceDisplay es la pantalla de EGL de la gráfica de ese nodo (de dibujo o de tarjeta), o 0 si EGL no sabe
+// elegirla (sin EGL_EXT_platform_device) o no la encuentra.
+func deviceDisplay(node string) uintptr {
+	card := cardOf(node)
+	for _, d := range eglDevices() {
+		if d.render == node || d.card == node || card != "" && d.card == card {
+			return egl.GetPlatformDisplay(platformDevice, d.dev, nil)
+		}
+	}
+	return 0
+}
+
+// anyDeviceDisplay abre la primera gráfica de EGL que se deje (las de verdad antes que la de software): la reserva
+// cuando «surfaceless» no está (hay Mesa compilados sin ella). 0 si ninguna.
+func anyDeviceDisplay() uintptr {
+	ds := eglDevices()
+	software := func(d eglDevice) bool { return d.render == "" }
+	ds = append(slices.DeleteFunc(slices.Clone(ds), software), slices.DeleteFunc(ds, func(d eglDevice) bool { return !software(d) })...)
+	for _, d := range ds {
+		var maj, min int32
+		if disp := egl.GetPlatformDisplay(platformDevice, d.dev, nil); disp != 0 && egl.Initialize(disp, &maj, &min) != 0 {
+			return disp
+		}
+	}
+	return 0
+}
+
+// cardOf es el nodo de tarjeta (/dev/dri/cardN) de un nodo de dibujo, o "".
+func cardOf(render string) string {
+	cards, _ := filepath.Glob(filepath.Join("/sys/class/drm", filepath.Base(render), "device", "drm", "card[0-9]*"))
+	if len(cards) == 0 {
+		return ""
+	}
+	return "/dev/dri/" + filepath.Base(cards[0])
+}
+
 // glContext es un contexto de OpenGL sin ventana. Hay que usarlo siempre desde el mismo hilo (LockOSThread).
 type glContext struct {
 	display, ctx uintptr
@@ -252,10 +336,25 @@ func newContext() (c *glContext, err error) {
 		contextProfile      = 0x30FD
 		compatibilityBit    = 0x2
 	)
-	d := egl.GetPlatformDisplay(platformSurfaceless, 0, nil)
 	var maj, min int32
-	if d == 0 || egl.Initialize(d, &maj, &min) == 0 {
-		return nil, fmt.Errorf("tu gráfica no permite dibujar sin ventana (EGL %#x)", egl.GetError())
+	var d uintptr
+	if ChooseDevice != nil {
+		if node := ChooseDevice(); node != "" {
+			if d = deviceDisplay(node); d != 0 && egl.Initialize(d, &maj, &min) == 0 {
+				d = 0 // no se pudo abrir: la de Mesa
+			}
+		}
+	}
+	if d == 0 {
+		if d = egl.GetPlatformDisplay(platformSurfaceless, 0, nil); d != 0 && egl.Initialize(d, &maj, &min) == 0 {
+			d = 0
+		}
+	}
+	if d == 0 {
+		code := egl.GetError()
+		if d = anyDeviceDisplay(); d == 0 {
+			return nil, fmt.Errorf("tu gráfica no permite dibujar sin ventana (EGL %#x)", code)
+		}
 	}
 	if egl.BindAPI(openGLAPI) == 0 {
 		egl.Terminate(d)

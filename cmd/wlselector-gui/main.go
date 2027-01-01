@@ -41,6 +41,7 @@ func main() {
 	}
 	sys.MoveLegacy() // las carpetas de cuando se llamaba NekoWall (antes que Qt, que crearía la de ajustes vacía)
 	sys.AddUserBin()
+	sys.AddBundledTools()
 	if slices.Contains(os.Args, "--hud") {
 		os.Exit(runHud())
 	}
@@ -92,7 +93,9 @@ func runHud() int {
 	if !startUI(false) || !b.connect() {
 		return 1
 	}
-	b.Do("hudClosing", func(qml.Args) { s.close() })
+	b.Do("hudClosing", func(qml.Args) { s.hidden() })
+	// Preparado: al cerrarse se oculta (Hud.qml) y se queda esperando la siguiente pulsación.
+	b.Set(map[string]any{"hudResident": s.stays()})
 	b.Expose("Bridge")
 	// Con layer-shell en Wayland si el módulo existe; si no (X11, p. ej. MATE), el selector normal.
 	file := "Hud.qml"
@@ -117,7 +120,23 @@ func runHud() int {
 	s.onPress = func() { w.Call("leave") }
 	s.onStay = func() { w.Call("stay") }
 	s.onToggle = func() { w.Call("close") }
-	return qml.Exec()
+	s.onShow = func(images bool) {
+		t0 := time.Now()
+		b.loadStatus() // el fondo actual pudo cambiar mientras estaba oculto
+		b.loadList()   // y la lista, si se preparó al iniciar sesión (la vigilancia empieza al mostrarse; sin cambios no se redibuja)
+		w.Call(map[bool]string{false: "reopen", true: "reopenImages"}[images])
+		if b.glass { // KWin puede ignorar el desenfoque hasta que la ventana se ve
+			w.BlurBehind()
+			time.AfterFunc(80*time.Millisecond, func() { qml.Post(w.BlurBehind) })
+		}
+		if os.Getenv("WLSELECTOR_TIMING") == "1" {
+			fmt.Fprintf(os.Stderr, "[timing] mostrado de nuevo: %d ms (epoch %d)\n", time.Since(t0).Milliseconds(), time.Now().UnixMilli())
+		}
+		b.syncFolders()
+	}
+	code := qml.Exec()
+	s.close()
+	return code
 }
 
 func runMain() int {

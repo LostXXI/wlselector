@@ -19,6 +19,7 @@ import (
 	"strings"
 
 	"github.com/LostXXI/wlselector/internal/backend"
+	"github.com/LostXXI/wlselector/internal/gvar"
 	"github.com/LostXXI/wlselector/internal/sys"
 	"github.com/LostXXI/wlselector/internal/xvideo"
 )
@@ -148,7 +149,7 @@ func (b *Backend) render(a xvideo.Assignments, mons []backend.Monitor) error {
 
 func (b *Backend) Apply(w *backend.Wallpaper, monitor string) error {
 	if (w.Kind == backend.Video || w.Kind == backend.Scene) && !b.video {
-		return backend.ErrUnsupported("para fondos de vídeo en MATE instala `mpv` y `xwinwrap` (xbps-install mpv xwinwrap)")
+		return backend.ErrUnsupported("para fondos de vídeo en MATE instala `mpv` y `xwinwrap` (%s)", sys.InstallHint("mpv", "xwinwrap"))
 	}
 	if !sys.IsFile(w.Path) {
 		return backend.ErrNotFound(w.Path)
@@ -215,27 +216,5 @@ func (b *Backend) Current(monitor string) (*backend.Wallpaper, error) {
 	return backend.FromPath(parseGVariant(raw)), nil
 }
 
-// gvariant escribe un texto como cadena GVariant entre comillas simples, para que gsettings nunca interprete la
-// ruta como otro tipo de valor.
-func gvariant(s string) string {
-	return "'" + strings.NewReplacer(`\`, `\\`, `'`, `\'`).Replace(s) + "'"
-}
-
-// parseGVariant es la inversa, para lo que imprime `gsettings get` ('…' o "…"). "" si no es una cadena.
-func parseGVariant(s string) string {
-	s = strings.TrimSpace(s)
-	if len(s) < 2 || s[0] != '\'' && s[0] != '"' || s[len(s)-1] != s[0] {
-		return ""
-	}
-	var out strings.Builder
-	escaped := false
-	for _, c := range s[1 : len(s)-1] {
-		if c == '\\' && !escaped {
-			escaped = true
-			continue
-		}
-		escaped = false
-		out.WriteRune(c)
-	}
-	return out.String()
-}
+// gvariant y parseGVariant: las cadenas de gsettings.
+var gvariant, parseGVariant = gvar.String, gvar.Parse

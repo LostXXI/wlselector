@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
 
-// Package wlr pone los fondos en compositores wlroots (Wayfire, sway, labwc, Hyprland, river…).
+// Package wlr pone los fondos en compositores wlroots (Wayfire, sway, labwc, Hyprland, river…) y en COSMIC (ver
+// cosmic.go).
 //
 //   - Pantallas: `wlr-randr --json`.
 //   - Imágenes: si pcmanfm-qt está dibujando el escritorio (iconos), se le pone el fondo a él
@@ -44,7 +45,7 @@ type Backend struct{}
 
 // compositor es el compositor en uso (en minúsculas), o "".
 func compositor() string {
-	known := []string{"wayfire", "sway", "labwc", "hyprland", "river", "wlroots", "dwl", "cagebreak"}
+	known := []string{"wayfire", "sway", "labwc", "hyprland", "river", "wlroots", "dwl", "cagebreak", "cosmic"}
 	for _, p := range strings.Split(strings.ToLower(os.Getenv("XDG_CURRENT_DESKTOP")), ":") {
 		if slices.Contains(known, p) {
 			return p
@@ -57,7 +58,8 @@ func compositor() string {
 		}
 	}
 	// P. ej. abierto desde un escritorio lanzado con XDG_CURRENT_DESKTOP=LXQt: el compositor en marcha.
-	return strings.ToLower(sys.FirstRunning("wayfire", "sway", "labwc", "Hyprland", "river", "dwl"))
+	c := strings.ToLower(sys.FirstRunning("wayfire", "sway", "labwc", "Hyprland", "river", "dwl", "cosmic-comp"))
+	return strings.TrimSuffix(c, "-comp")
 }
 
 func IsCurrentDesktop() bool {
@@ -114,7 +116,14 @@ func setImage(path string, targets []string, all bool, st sys.State) error {
 		// pcmanfm-qt tiene un solo fondo para todas las pantallas (por línea de órdenes).
 		return PcmanfmSetWallpaper(path, "zoom")
 	}
-	if sys.Has("awww") {
+	if Cosmic() {
+		for _, t := range targets {
+			paper.Kill(st, "bg."+t, "swaybg")
+		}
+		return cosmicSetImage(path, targets, all)
+	}
+	// awww si es del sistema; si no, swaybg (el del sistema o el del AppImage).
+	if sys.SystemHas("awww") || (!sys.Has("swaybg") && sys.Has("awww")) {
 		if all {
 			targets = nil
 		}
@@ -152,7 +161,7 @@ func startVideo(m backend.Monitor, video string, st sys.State) error {
 	// los clics sobre el escritorio) y con pcmanfm-qt: la capa quedaría encima de su escritorio y se quedaría los
 	// clics de sus iconos (no se podían abrir ni mover, y el ratón hacía cosas raras). En Wayfire, sin la capa, la
 	// escena le pregunta a Wayfire dónde está el ratón (ver internal/wayfire): lo sigue, sin clics.
-	return paper.StartVideo("background", m, video, st, compositor() != "labwc" && !PcmanfmDesktop())
+	return paper.StartVideo(videoLayer(), m, video, st, compositor() != "labwc" && !PcmanfmDesktop())
 }
 
 // stillUnder pone un fotograma del vídeo como imagen debajo de él. Con pcmanfm-qt no: iría en SU fondo y taparía
@@ -350,6 +359,10 @@ func RegisterShortcut(cli, gui string) (string, error) {
 	if m := current(); m != nil {
 		files, err := m.Register(rcfile.Quote(cli)+" _wlr-restore", rcfile.Quote(gui)+" --hud")
 		return "Atajo Meta+Alt+W registrado en " + files, err
+	}
+	if Cosmic() {
+		return fmt.Sprintf("En COSMIC añade el atajo en Ajustes → Teclado → Atajos de teclado → Atajos personalizados: "+
+			"Meta+Alt+W → \"%s\" --hud", gui), nil
 	}
 	if c := compositor(); c != "wayfire" && c != "" {
 		return fmt.Sprintf("En %s añade el atajo a mano: Meta+Alt+W → \"%s\" --hud (ver docs/DETALLES.md)", c, gui), nil

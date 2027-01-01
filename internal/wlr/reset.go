@@ -12,6 +12,9 @@ import (
 // fondo queda vacío hasta que otro programa ponga uno; el de antes vuelve al iniciar sesión si WLSelector lo desactivó).
 func (b Backend) Reset(original string) error {
 	st := stopAll()
+	if Cosmic() {
+		return cosmicReset() // lo de antes, tal cual (original es lo mismo, sacado de esos archivos)
+	}
 	switch {
 	case original != "" && sys.IsFile(original):
 		var names []string
@@ -24,7 +27,7 @@ func (b Backend) Reset(original string) error {
 		return st.Write(statePath())
 	case PcmanfmDesktop():
 		return PcmanfmNoWallpaper()
-	case sys.Has("awww"):
+	case sys.SystemHas("awww"):
 		_, err := sys.Run("awww", "clear", "000000")
 		return err
 	}

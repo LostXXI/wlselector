@@ -15,9 +15,11 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"syscall"
+	"time"
 )
 
 // Capas de wlr-layer-shell.
@@ -57,9 +59,8 @@ type global struct {
 	version uint32
 }
 
-// Watch pone la capa del ratón en la pantalla con ese nombre (la de wlr-randr / niri), en esa capa (la misma que el
-// fondo). Sigue en marcha hasta Close.
-func Watch(output string, layer uint32) (*Pointer, error) {
+// dial conecta con el compositor de esta sesión.
+func dial() (*Pointer, error) {
 	disp := os.Getenv("WAYLAND_DISPLAY")
 	if disp == "" {
 		return nil, errors.New("no hay WAYLAND_DISPLAY")
@@ -71,8 +72,45 @@ func Watch(output string, layer uint32) (*Pointer, error) {
 	if err != nil {
 		return nil, err
 	}
-	p := &Pointer{conn: c, next: 2, kinds: map[uint32]string{1: "wl_display"}, output: output, layer: layer,
-		outputs: map[uint32]string{}, synced: map[uint32]bool{}, done: make(chan struct{})}
+	return &Pointer{conn: c, next: 2, kinds: map[uint32]string{1: "wl_display"}, outputs: map[uint32]string{},
+		synced: map[uint32]bool{}, done: make(chan struct{})}, nil
+}
+
+// Interfaces son las interfaces que ofrece el compositor de esta sesión (wl_compositor, zwlr_layer_shell_v1…).
+func Interfaces() ([]string, error) {
+	p, err := dial()
+	if err != nil {
+		return nil, err
+	}
+	defer p.conn.Close()
+	p.conn.SetDeadline(time.Now().Add(2 * time.Second)) // (un compositor que no contesta no debe colgar el arranque)
+	p.send(1, 1, u32(p.newID("wl_registry")))           // wl_display.get_registry
+	if err := p.roundtrip(); err != nil {
+		return nil, err
+	}
+	var names []string
+	for _, g := range p.globals {
+		names = append(names, g.iface)
+	}
+	return names, nil
+}
+
+// HasLayerShell dice si el compositor de esta sesión deja poner capas de fondo (wlr-layer-shell): con ellas, mpvpaper y
+// swaybg ponen el fondo en cualquier compositor (wlroots, COSMIC, niri…). GNOME y otros no las tienen.
+func HasLayerShell() bool {
+	names, err := Interfaces()
+	return err == nil && slices.Contains(names, "zwlr_layer_shell_v1")
+}
+
+// Watch pone la capa del ratón en la pantalla con ese nombre (la de wlr-randr / niri), en esa capa (la misma que el
+// fondo). Sigue en marcha hasta Close.
+func Watch(output string, layer uint32) (*Pointer, error) {
+	p, err := dial()
+	if err != nil {
+		return nil, err
+	}
+	c := p.conn
+	p.output, p.layer = output, layer
 	reg := p.newID("wl_registry")
 	p.send(1, 1, u32(reg)) // wl_display.get_registry
 	if err := p.roundtrip(); err != nil {

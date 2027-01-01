@@ -242,7 +242,8 @@ func (b *bridge) loadStatus() {
 		for _, m := range o.Get("monitors").List() {
 			b.currentByScreen[m.Get("name").StrOr("")] = m.Get("current", "id").StrOr("")
 		}
-		b.Set(map[string]any{"backend": backend, "dbPath": o.Get("db").StrOr(""), "thumbsDir": o.Get("thumbs_dir").StrOr("")})
+		b.Set(map[string]any{"backend": backend, "dbPath": o.Get("db").StrOr(""), "thumbsDir": o.Get("thumbs_dir").StrOr(""),
+			"installPrefix": sys.InstallPrefix(), "sessionType": map[bool]string{true: "wayland", false: "x11"}[os.Getenv("WAYLAND_DISPLAY") != ""]})
 		if backend == "niri" {
 			b.Set(map[string]any{"shortcut": niri.Human(niri.Shortcut())})
 		}

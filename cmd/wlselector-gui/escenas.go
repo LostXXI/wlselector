@@ -39,6 +39,11 @@ func (b *bridge) connectScenes() {
 	})
 	b.Do("saveScene", func(a qml.Args) { b.saveScene(a.Str(0), a.Str(1), a.At(2).Map(), a.Bool(3)) })
 	b.Do("loadSceneSettings", func(qml.Args) { b.sceneSettings() })
+	b.Do("setSceneGPU", func(a qml.Args) { // "auto" (la dedicada si hay dos) o "integrada"
+		if v := a.Str(0); v == "auto" || v == "integrada" {
+			b.sceneSettings("--gpu", v)
+		}
+	})
 	b.Do("setSceneSettings", func(a qml.Args) {
 		live := "off"
 		if a.Bool(0) {

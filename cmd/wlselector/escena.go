@@ -568,8 +568,35 @@ func sceneMedia(sc *scene.Scene, on bool) func() {
 }
 
 // fifoScene dibuja la escena en vivo en la tubería que lee mpv. Sin manejar SIGTERM: puede estar esperando a que mpv
-// lea (en pausa) y así se cierra en el acto.
-func fifoScene(path, dir, fifo string, w, h, fps, screenW, screenH int, o options) error {
+// lea (en pausa) y así se cierra en el acto. Si no se puede dibujar (faltan los archivos de Wallpaper Engine, la
+// escena está rota, la gráfica no deja…), pone su vista previa quieta: mejor eso que el fondo en negro.
+func fifoScene(path, dir, fifo string, w, h, fps, screenW, screenH int, o options) (err error) {
+	err = func() (err error) {
+		defer func() {
+			if r := recover(); r != nil {
+				err = fmt.Errorf("la escena se cayó: %v", r)
+			}
+		}()
+		return fifoSceneLive(path, dir, fifo, w, h, fps, screenW, screenH, o)
+	}()
+	if err == nil {
+		return nil
+	}
+	if _, gone := os.Stat(fifo); gone != nil { // la cerraron (se puso otro fondo): nada que hacer
+		return err
+	}
+	preview := scene.PreviewOf(dir)
+	if preview == "" {
+		return err
+	}
+	fmt.Fprintf(os.Stderr, "wlselector: %v; se pone su vista previa quieta\n", err)
+	if e := scene.RunStillFifo(fifo, preview, w, h, 30*time.Second, nil); e != nil {
+		fmt.Fprintln(os.Stderr, "wlselector: tampoco se pudo poner la vista previa:", e)
+	}
+	return err
+}
+
+func fifoSceneLive(path, dir, fifo string, w, h, fps, screenW, screenH int, o options) error {
 	we := steam.EngineAssets()
 	if we == "" {
 		return errNeedEngine
@@ -683,12 +710,21 @@ type sceneSettings struct {
 	// Camera: la cámara sigue al ratón (en vivo), con la escena ampliada CameraZoom % (ver camara.go)
 	Camera     bool `json:"camera"`
 	CameraZoom int  `json:"cameraZoom"`
+	// GPU: con qué gráfica se dibujan: gpu.PreferAuto (la dedicada si hay dos) o gpu.PreferIntegrated
+	GPU string `json:"gpu"`
 }
+
+// sceneDevice es la gráfica con la que se dibujan las escenas (ver gpu.ForScenes): el motor de escenas la pide al
+// crear su contexto.
+func sceneDevice() string { return gpu.ForScenes(loadSceneSettings().GPU) }
+
+func init() { scene.ChooseDevice = sceneDevice }
 
 func sceneSettingsFile() string { return filepath.Join(sys.ConfigDir(), "escenas", "ajustes.json") }
 
 func loadSceneSettings() sceneSettings {
-	s := sceneSettings{Live: true, FPS: 30, Quality: 1, Sound: true, Media: true, CameraZoom: cameraZoomDefault}
+	s := sceneSettings{Live: true, FPS: 30, Quality: 1, Sound: true, Media: true, CameraZoom: cameraZoomDefault,
+		GPU: gpu.PreferAuto}
 	if b, err := os.ReadFile(sceneSettingsFile()); err == nil {
 		json.Unmarshal(b, &s)
 	}
@@ -698,6 +734,9 @@ func loadSceneSettings() sceneSettings {
 	}
 	if s.Quality < 0.25 || s.Quality > 1 {
 		s.Quality = 1
+	}
+	if s.GPU != gpu.PreferIntegrated {
+		s.GPU = gpu.PreferAuto
 	}
 	return s
 }
@@ -711,7 +750,7 @@ func (a *app) sceneLive() bool {
 }
 
 // sceneSettingsCmd es `wlselector scene settings [--live on|off] [--fps N] [--quality 0.25-1] [--sound on|off]
-// [--media on|off] [--camera on|off] [--camera-zoom 105-130]`.
+// [--media on|off] [--camera on|off] [--camera-zoom 105-130] [--gpu auto|integrada]`.
 func (a *app) sceneSettingsCmd(o options) error {
 	s := loadSceneSettings()
 	changed, err := s.readOptions(o)
@@ -726,8 +765,10 @@ func (a *app) sceneSettingsCmd(o options) error {
 	scener, canLive := a.Backend.(backend.LiveScener)
 	live := canLive && scener.LiveScenes()
 	if a.json {
+		used, dedicated := sceneGPUs()
 		printJSON(map[string]any{"live": s.Live, "fps": s.FPS, "quality": s.Quality, "sound": s.Sound, "media": s.Media, "desktopLive": live,
-			"oldGpu": gpu.Old(), "camera": s.Camera, "cameraZoom": s.CameraZoom})
+			"oldGpu": gpu.Old(), "camera": s.Camera, "cameraZoom": s.CameraZoom, "gpu": s.GPU, "gpuUsed": used,
+			"hasDedicated": dedicated})
 		return nil
 	}
 	fmt.Println(s.describe(live))
@@ -757,6 +798,12 @@ func (s *sceneSettings) readOptions(o options) (changed bool, err error) {
 			return false, err
 		}
 		changed = changed || set
+	}
+	if v, ok := o.value("--gpu"); ok {
+		if v != gpu.PreferAuto && v != gpu.PreferIntegrated {
+			return false, errors.New("--gpu espera auto o integrada")
+		}
+		s.GPU, changed = v, true
 	}
 	q, err := o.number("--quality")
 	if err != nil || q != nil && (*q < 0.25 || *q > 1) {
@@ -800,5 +847,28 @@ func (s sceneSettings) describe(live bool) string {
 	if s.Camera {
 		cam = fmt.Sprintf("la cámara sigue al ratón (%d %%)", s.CameraZoom)
 	}
-	return fmt.Sprintf("Escenas: %s · %d fps · calidad %.0f %% · %s · %s · %s", mode, s.FPS, s.Quality*100, sound, music, cam)
+	used, _ := sceneGPUs()
+	return fmt.Sprintf("Escenas: %s · %d fps · calidad %.0f %% · %s · %s · %s · gráfica: %s", mode, s.FPS, s.Quality*100, sound,
+		music, cam, used)
+}
+
+// sceneGPUs dice con qué gráfica se dibujan las escenas (para el usuario) y si el equipo tiene una dedicada aparte de
+// la integrada (si no, no hay nada que elegir).
+func sceneGPUs() (used string, dedicated bool) {
+	ds := gpu.Devices()
+	node := sceneDevice()
+	for _, d := range ds {
+		dedicated = dedicated || d.Dedicated && len(ds) > 1
+		if node != "" && d.Render == node {
+			used = d.Name()
+		}
+	}
+	switch {
+	case used != "":
+	case len(ds) == 1:
+		used = ds[0].Name()
+	default:
+		used = "la que elija el sistema"
+	}
+	return used, dedicated
 }

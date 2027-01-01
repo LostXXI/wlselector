@@ -37,10 +37,12 @@ Window {
     // La ventana se muestra cuando la lista de fondos ya está (o a los 350 ms como mucho): así aparece
     // completa de una vez, en vez de un velo oscuro vacío y las tarjetas después.
     property bool revealed: false
-    Timer { id: revealTimer; interval: 350; running: true; onTriggered: root.reveal() }
+    Timer { id: revealTimer; interval: 350; running: !root.startHidden; onTriggered: root.reveal() }
     Component.onCompleted: if (Bridge.loaded) Qt.callLater(root.reveal)
+    // «--oculto» (al iniciar sesión): queda preparado sin mostrarse hasta la primera pulsación (reopen).
+    property bool startHidden: Qt.application.arguments.indexOf("--oculto") >= 0
     function reveal() {
-        if (revealed) return
+        if (revealed || startHidden) return
         revealed = true
         revealTimer.stop()
         if (root.opaqueWindow) content.opacity = 1   // sin fundido desde negro
@@ -123,7 +125,7 @@ Window {
         return true
     }
     // Al abrir: activa el carrusel del fondo actual y céntralo en él.
-    readonly property bool startWithImages: Qt.application.arguments.indexOf("--imagenes") >= 0
+    property bool startWithImages: Qt.application.arguments.indexOf("--imagenes") >= 0
     function focusCurrent() {
         const id = Bridge.currentId
         const inVideos = place(hView, videos, id)
@@ -160,9 +162,39 @@ Window {
         if (closing) return
         closing = true
         Bridge.hudClosing()
-        if (reduced || !revealed || content.opacity === 0) Qt.quit()
+        if (reduced || !revealed || content.opacity === 0) finish()
         else if (!fadeOut.running) fadeOut.start()
     }
+    // Se termina o, si el selector se queda preparado (Bridge.hudResident), se oculta hasta la próxima pulsación.
+    function finish() {
+        if (!Bridge.hudResident) { Qt.quit(); return }
+        hide()
+        closeTimer.stop()
+        revealTimer.stop()
+        closing = false
+        revealed = false
+        content.opacity = 0
+        message = ""
+        userMoved = false
+        videoId = ""
+        imageId = ""
+    }
+    // Preparado y oculto: otra pulsación del atajo lo vuelve a mostrar, centrado en el fondo actual. Si aún se estaba
+    // yendo (la pulsación llegó durante la animación), se queda.
+    function reopen() {
+        closeTimer.stop()
+        if (visible && revealed) {
+            closing = false
+            fadeOut.stop()
+            fadeIn.start()
+            return
+        }
+        if (closing) finish()
+        startHidden = false
+        focusCurrent()
+        reveal()
+    }
+    function reopenImages() { startWithImages = true; reopen(); startWithImages = false }
     // Otra pulsación del atajo: empieza a irse ya. Unos milisegundos después se sabe si se cierra (close) o si llegó otra
     // pulsación enseguida y se queda (stay).
     function leave() {
@@ -228,7 +260,7 @@ Window {
             NumberAnimation { target: content; property: "opacity"; to: 0; duration: 150; easing.type: Easing.InCubic }
             NumberAnimation { target: content; property: "scale"; to: 0.975; duration: 150; easing.type: Easing.InCubic }
             NumberAnimation { target: content; property: "slide"; to: 16; duration: 150; easing.type: Easing.InCubic }
-            onFinished: if (root.closing) Qt.quit()
+            onFinished: if (root.closing) root.finish()
         }
 
         // Teclado: la dirección de la flecha elige el carrusel.

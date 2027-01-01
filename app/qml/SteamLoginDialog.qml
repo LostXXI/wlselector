@@ -71,7 +71,8 @@ Dialogo {
             visible: dlg.step === "account" && Bridge.steam.has32bit === false
             icon: "aviso"
             text: "SteamCMD es un programa de 32 bits y faltan sus librerías. En Void: <b>sudo xbps-install -S void-repo-multilib</b> y luego <b>sudo xbps-install -S glibc-32bit libgcc-32bit</b>; "
-                  + "en Debian: <b>sudo apt install lib32gcc-s1</b>; en Arch: <b>sudo pacman -S lib32-gcc-libs</b>."
+                  + "en Debian: <b>sudo apt install lib32gcc-s1</b>; en Arch: <b>sudo pacman -S lib32-gcc-libs</b>; "
+                  + "en Fedora: <b>sudo dnf install glibc.i686 libgcc.i686</b>; en openSUSE: <b>sudo zypper install glibc-32bit libgcc_s1-32bit</b>."
         }
         Label { text: "Nombre de cuenta"; visible: dlg.step === "account" }
         TextField {
