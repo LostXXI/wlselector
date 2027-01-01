@@ -92,7 +92,7 @@ func (b *bridge) loadSteam() {
 }
 
 // steamStep avisa a la ventana: password, emailCode, appCode, working (con el texto), done o failed (con el motivo).
-func (b *bridge) steamStep(step, message string) { b.Emit("steamLoginStep", step, message) }
+func (b *bridge) steamStep(step, message string) { b.Emit("steamLoginStep", step, tr(message)) }
 
 func (b *bridge) steamLogin(user, password string) {
 	if b.login != nil {

@@ -9,7 +9,7 @@ import org.kde.layershell 1.0 as LayerShell
 Window {
     id: win
     color: "transparent"
-    title: "WLSelector · escritorio"
+    title: Tr.t("WLSelector · escritorio")
     required property var dm             // los iconos de esa pantalla (Escritorio.qml)
 
     LayerShell.Window.layer: LayerShell.Window.LayerBottom

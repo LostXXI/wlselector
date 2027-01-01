@@ -38,6 +38,7 @@ func TestToSpanish(t *testing.T) {
 }
 
 func TestLocalizedLabels(t *testing.T) {
+	t.Setenv("WLSELECTOR_LANG", "")
 	dir := t.TempDir()
 	project := `{"general": {"localization": {"en-us": {"user_rain": "Rain"}, "es-419": {"user_rain": "Lluvia (%)",
 		"user_track_opt_0": "Desactivado"}}, "properties": {
@@ -63,5 +64,22 @@ func TestLocalizedLabels(t *testing.T) {
 	}
 	if got["clock"].Label != "Mostrar reloj" || got["clock"].Original != "显示时钟 / Show Clock" {
 		t.Errorf("clock: %q / %q", got["clock"].Label, got["clock"].Original)
+	}
+
+	// En inglés: la tabla en-us de la escena y, del texto bilingüe, la parte en inglés. En japonés, sin tabla ja-jp, la
+	// en-us y lo del autor tal cual.
+	for lang, want := range map[string][3]string{"en": {"Rain", "Track", "Show Clock"}, "ja": {"Rain", "Track", "显示时钟 / Show Clock"}} {
+		t.Setenv("WLSELECTOR_LANG", lang)
+		props, err := ReadProperties(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i, name := range []string{"rain", "track", "clock"} {
+			for _, p := range props {
+				if p.Name == name && p.Label != want[i] {
+					t.Errorf("%s %s: %q, quiero %q", lang, name, p.Label, want[i])
+				}
+			}
+		}
 	}
 }

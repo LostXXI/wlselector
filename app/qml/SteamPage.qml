@@ -19,14 +19,14 @@ Item {
     onTypeChanged: if (started) doSearch()
     property bool started: false
     readonly property var genres: [            // etiquetas de Steam → nombre aquí
-        ["", "Todos"], ["Anime", "Anime"], ["Game", "Videojuegos"], ["Landscape", "Paisajes"], ["Nature", "Naturaleza"],
-        ["Abstract", "Abstracto"], ["Sci-Fi", "Ciencia ficción"], ["Cyberpunk", "Cyberpunk"], ["Fantasy", "Fantasía"],
-        ["Girls", "Chicas"], ["Guys", "Chicos"], ["Pixel art", "Pixel art"], ["Relaxing", "Relajante"], ["Music", "Música"],
-        ["Retro", "Retro"], ["Animal", "Animales"], ["Cartoon", "Dibujos animados"], ["CGI", "CGI"], ["MMD", "MMD"],
-        ["Medieval", "Medieval"], ["Memes", "Memes"], ["Sports", "Deportes"], ["Technology", "Tecnología"],
-        ["Television", "Televisión"], ["Vehicle", "Vehículos"]]
+        ["", Tr.t("Todos")], ["Anime", Tr.t("Anime")], ["Game", Tr.t("Videojuegos")], ["Landscape", Tr.t("Paisajes")], ["Nature", Tr.t("Naturaleza")],
+        ["Abstract", Tr.t("Abstracto")], ["Sci-Fi", Tr.t("Ciencia ficción")], ["Cyberpunk", Tr.t("Cyberpunk")], ["Fantasy", Tr.t("Fantasía")],
+        ["Girls", Tr.t("Chicas")], ["Guys", Tr.t("Chicos")], ["Pixel art", Tr.t("Pixel art")], ["Relaxing", Tr.t("Relajante")], ["Music", Tr.t("Música")],
+        ["Retro", Tr.t("Retro")], ["Animal", Tr.t("Animales")], ["Cartoon", Tr.t("Dibujos animados")], ["CGI", "CGI"], ["MMD", "MMD"],
+        ["Medieval", Tr.t("Medieval")], ["Memes", Tr.t("Memes")], ["Sports", Tr.t("Deportes")], ["Technology", Tr.t("Tecnología")],
+        ["Television", Tr.t("Televisión")], ["Vehicle", Tr.t("Vehículos")]]
     readonly property var resolutions: [
-        ["", "Cualquiera"], ["1920 x 1080", "1920×1080"], ["2560 x 1440", "2560×1440"], ["3840 x 2160", "3840×2160 (4K)"],
+        ["", Tr.t("Cualquiera")], ["1920 x 1080", "1920×1080"], ["2560 x 1440", "2560×1440"], ["3840 x 2160", Tr.t("3840×2160 (4K)")],
         ["1366 x 768", "1366×768"], ["1280 x 720", "1280×720"]]
 
     function doSearch() {
@@ -38,7 +38,7 @@ Item {
         grid.positionViewAtBeginning()
     }
     function open(wp) { linkDialog.openWith(wp.url) }
-    function typeName(t) { return ({ video: "Vídeo", scene: "Escena", web: "Web", application: "Programa", preset: "Ajuste" })[t] || "Fondo" }
+    function typeName(t) { return ({ video: Tr.t("Vídeo"), scene: Tr.t("Escena"), web: Tr.t("Web"), application: Tr.t("Programa"), preset: Tr.t("Ajuste") })[t] || Tr.t("Fondo") }
 
     onVisibleChanged: if (visible && !started) doSearch()
     Component.onCompleted: if (visible && !started) doSearch()
@@ -66,13 +66,13 @@ Item {
             TextField {
                 id: search
                 Layout.fillWidth: true
-                placeholderText: "Buscar en el Workshop de Wallpaper Engine: miku, lofi, paisaje…  (Enter)"
-                Accessible.name: "Buscar en el Workshop de Wallpaper Engine"
+                placeholderText: Tr.t("Buscar en el Workshop de Wallpaper Engine: miku, lofi, paisaje…  (Enter)")
+                Accessible.name: Tr.t("Buscar en el Workshop de Wallpaper Engine")
                 onAccepted: page.doSearch()
                 Keys.onEscapePressed: { text = ""; page.doSearch() }
             }
             Button {
-                text: "Buscar"
+                text: Tr.t("Buscar")
                 highlighted: true
                 onClicked: page.doSearch()
             }
@@ -88,22 +88,22 @@ Item {
                 id: sortBox
                 visible: !page.mine
                 readonly property var ids: ["trend", "mostrecent", "totaluniquesubscribers", "toprated"]
-                label: "Orden"
-                model: ["Populares", "Recientes", "Más suscritos", "Mejor valorados"]
+                label: Tr.t("Orden")
+                model: ["Populares", Tr.t("Recientes"), Tr.t("Más suscritos"), Tr.t("Mejor valorados")]
                 currentIndex: Math.max(0, ids.indexOf(page.sorting))
                 onActivated: { page.sorting = ids[currentIndex]; page.doSearch() }
             }
             Desplegable {
                 id: genreBox
                 visible: !page.mine
-                label: "Género"
+                label: Tr.t("Género")
                 model: page.genres.map(g => g[1])
                 onActivated: page.doSearch()
             }
             Desplegable {
                 id: resBox
                 visible: !page.mine
-                label: "Resolución"
+                label: Tr.t("Resolución")
                 model: page.resolutions.map(r => r[1])
                 onActivated: page.doSearch()
             }
@@ -117,21 +117,21 @@ Item {
                 opacity: 0.7
                 size: 0.9
                 text: (page.mine
-                       ? (SteamWorkshop.searched ? SteamWorkshop.total + " fondos en tu equipo" : "Tus suscripciones")
-                       : (SteamWorkshop.searched ? SteamWorkshop.total.toLocaleString(Qt.locale("es_ES"), "f", 0) + " fondos" : "Workshop de Wallpaper Engine"))
-                      + " · solo Wallpaper Engine · " + (Bridge.steam.adult ? "contenido para adultos permitido" : "solo contenido apto")
-                      + " · se guardan en «" + Bridge.folderName + "»"
+                       ? (SteamWorkshop.searched ? SteamWorkshop.total + Tr.t(" fondos en tu equipo") : Tr.t("Tus suscripciones"))
+                       : (SteamWorkshop.searched ? SteamWorkshop.total.toLocaleString(Qt.locale("es_ES"), "f", 0) + Tr.t(" fondos") : Tr.t("Workshop de Wallpaper Engine")))
+                      + Tr.t(" · solo Wallpaper Engine · ") + (Bridge.steam.adult ? Tr.t("contenido para adultos permitido") : Tr.t("solo contenido apto"))
+                      + Tr.t(" · se guardan en «") + Bridge.folderName + "»"
             }
             Texto {
                 visible: Bridge.steam.loggedIn === true
                 opacity: 0.7
                 size: 0.9
-                text: "Steam: " + Bridge.steam.account
+                text: Tr.t("Steam: ") + Bridge.steam.account
                 Layout.fillWidth: false
             }
             ToolButton {
                 visible: Bridge.steam.loggedIn === true
-                text: "Cerrar sesión"
+                text: Tr.t("Cerrar sesión")
                 onClicked: Bridge.steamLogout()
             }
         }
@@ -219,8 +219,8 @@ Item {
                         Flow {                       // distintivos, encima de la miniatura
                             anchors { left: parent.left; top: parent.top; right: parent.right; margins: 8 }
                             spacing: 6
-                            Badge { visible: tile.have; text: "✓ Descargado"; color: Qt.darker(palette.highlight, 1.8) }
-                            Badge { visible: tile.wp.local && !tile.have; text: "En tu equipo"; color: "#2e7d32" }
+                            Badge { visible: tile.have; text: Tr.t("✓ Descargado"); color: Qt.darker(palette.highlight, 1.8) }
+                            Badge { visible: tile.wp.local && !tile.have; text: Tr.t("En tu equipo"); color: "#2e7d32" }
                             Badge { visible: tile.wp.type !== "video"; text: page.typeName(tile.wp.type); color: "#5d4037" }
                             Badge { visible: tile.wp.adult; text: tile.wp.rating; color: "#b71c1c" }
                         }
@@ -247,12 +247,12 @@ Item {
                         }
                         ToolButton {
                             icon.name: tile.have ? "dialog-ok-apply" : "download"
-                            text: tile.have ? "Aplicar" : ""
+                            text: tile.have ? Tr.t("Aplicar") : ""
                             display: tile.have ? AbstractButton.TextBesideIcon : AbstractButton.IconOnly
                             enabled: tile.wp.compatible && !Bridge.busy
                             focusPolicy: Qt.NoFocus
                             ToolTip.visible: hovered
-                            ToolTip.text: tile.have ? "Aplicar este fondo" : "Elegir formato y descargar"
+                            ToolTip.text: tile.have ? Tr.t("Aplicar este fondo") : Tr.t("Elegir formato y descargar")
                             Accessible.name: ToolTip.text
                             onClicked: tile.have ? Bridge.applyFile(SteamWorkshop.fileFor(tile.wp.id)) : page.open(tile.wp)
                         }
@@ -284,15 +284,15 @@ Item {
                     visible: !SteamWorkshop.loading
                     text: SteamWorkshop.error !== "" ? SteamWorkshop.error
                         : !SteamWorkshop.searched ? ""
-                        : page.mine ? "No hay suscripciones en tu equipo. Al iniciar sesión e instalar Wallpaper Engine con SteamCMD, "
-                                      + "SteamCMD baja los fondos a los que estás suscrito; también puedes buscarlos en «Explorar»."
-                        : search.text !== "" ? "Nada en el Workshop para «" + search.text + "»"
-                        : "No hay fondos con estos filtros"
+                        : page.mine ? Tr.t("No hay suscripciones en tu equipo. Al iniciar sesión e instalar Wallpaper Engine con SteamCMD, ")
+                                      + Tr.t("SteamCMD baja los fondos a los que estás suscrito; también puedes buscarlos en «Explorar».")
+                        : search.text !== "" ? Tr.t("Nada en el Workshop para «") + search.text + "»"
+                        : Tr.t("No hay fondos con estos filtros")
                 }
                 Button {
                     anchors.horizontalCenter: parent.horizontalCenter
                     visible: SteamWorkshop.error !== "" && !SteamWorkshop.loading
-                    text: "Reintentar"
+                    text: Tr.t("Reintentar")
                     icon.name: "view-refresh"
                     onClicked: page.doSearch()
                 }
@@ -303,7 +303,7 @@ Item {
             Layout.fillWidth: true
             visible: SteamWorkshop.error !== "" && SteamWorkshop.results.length > 0
             Texto { text: "⚠ " + SteamWorkshop.error; color: "#e0575e" }
-            Button { text: "Reintentar"; onClicked: SteamWorkshop.loadMore() }
+            Button { text: Tr.t("Reintentar"); onClicked: SteamWorkshop.loadMore() }
         }
     }
 

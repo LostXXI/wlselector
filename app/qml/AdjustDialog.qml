@@ -19,8 +19,8 @@ Popup {
     property string source: ""     // original del que se parte siempre
     property string preview: ""    // lo que se ve en la vista previa: la imagen, o un fotograma del vídeo
     property bool video: false
-    readonly property string what: video ? "el vídeo" : "la imagen"     // para los textos
-    readonly property string whatCap: video ? "El vídeo" : "La imagen"
+    readonly property string what: video ? Tr.t("el vídeo") : Tr.t("la imagen")     // para los textos
+    readonly property string whatCap: video ? Tr.t("El vídeo") : Tr.t("La imagen")
     property string name: ""
     property int iw: 1
     property int ih: 1
@@ -106,7 +106,7 @@ Popup {
         spacing: 12
 
         Texto {
-            text: "Ajustar fondo · " + dlg.name
+            text: Tr.t("Ajustar fondo · ") + dlg.name
             size: 1.35
             font.weight: Font.DemiBold
             wrapMode: Text.NoWrap
@@ -222,7 +222,7 @@ Popup {
                     anchors.horizontalCenter: frame.horizontalCenter
                     width: area.width
                     horizontalAlignment: Text.AlignHCenter
-                    text: "Tu pantalla · " + dlg.sw + "×" + dlg.sh + "   (arrastra para mover · rueda para acercar)"
+                    text: Tr.t("Tu pantalla · ") + dlg.sw + "×" + dlg.sh + Tr.t("   (arrastra para mover · rueda para acercar)")
                     opacity: 0.7
                     size: 0.9
                 }
@@ -242,35 +242,35 @@ Popup {
                     width: rail.availableWidth
                     spacing: 10
 
-                    Texto { text: "Encajar"; font.weight: Font.DemiBold }
+                    Texto { text: Tr.t("Encajar"); font.weight: Font.DemiBold }
                     GridLayout {
                         Layout.fillWidth: true
                         columns: 2
                         columnSpacing: 6
                         rowSpacing: 6
                         Button {
-                            Layout.fillWidth: true; text: "Rellenar"; onClicked: dlg.setCover()
-                            ToolTip.visible: hovered; ToolTip.text: "Cubre toda la pantalla (lo que hace el escritorio)"
+                            Layout.fillWidth: true; text: Tr.t("Rellenar"); onClicked: dlg.setCover()
+                            ToolTip.visible: hovered; ToolTip.text: Tr.t("Cubre toda la pantalla (lo que hace el escritorio)")
                         }
                         Button {
-                            Layout.fillWidth: true; text: "Entera"; onClicked: dlg.setContain()
-                            ToolTip.visible: hovered; ToolTip.text: dlg.video ? "Se ve el vídeo completo; el resto se rellena" : "Se ve la imagen completa; el resto se rellena"
+                            Layout.fillWidth: true; text: Tr.t("Entera"); onClicked: dlg.setContain()
+                            ToolTip.visible: hovered; ToolTip.text: dlg.video ? Tr.t("Se ve el vídeo completo; el resto se rellena") : Tr.t("Se ve la imagen completa; el resto se rellena")
                         }
                         Button {
-                            Layout.fillWidth: true; text: "Original"; onClicked: dlg.setOriginal()
-                            ToolTip.visible: hovered; ToolTip.text: "Tamaño real: un píxel de " + dlg.what + " = un píxel de la pantalla"
+                            Layout.fillWidth: true; text: Tr.t("Original"); onClicked: dlg.setOriginal()
+                            ToolTip.visible: hovered; ToolTip.text: Tr.t("Tamaño real: un píxel de ") + dlg.what + Tr.t(" = un píxel de la pantalla")
                         }
-                        Button { Layout.fillWidth: true; text: "Centrar"; onClicked: dlg.center() }
+                        Button { Layout.fillWidth: true; text: Tr.t("Centrar"); onClicked: dlg.center() }
                         Button {
-                            Layout.fillWidth: true; text: "Estirar"; onClicked: dlg.setStretch()
-                            ToolTip.visible: hovered; ToolTip.text: dlg.video ? "El vídeo entero ocupa justo la pantalla (puede deformarse)"
-                                                                   : "La imagen entera ocupa justo la pantalla (puede deformarse)"
+                            Layout.fillWidth: true; text: Tr.t("Estirar"); onClicked: dlg.setStretch()
+                            ToolTip.visible: hovered; ToolTip.text: dlg.video ? Tr.t("El vídeo entero ocupa justo la pantalla (puede deformarse)")
+                                                                   : Tr.t("La imagen entera ocupa justo la pantalla (puede deformarse)")
                         }
                     }
 
-                    Texto { text: "Tamaño"; font.weight: Font.DemiBold; Layout.topMargin: 6 }
+                    Texto { text: Tr.t("Tamaño"); font.weight: Font.DemiBold; Layout.topMargin: 6 }
                     Casilla {
-                        text: "Mantener proporción"
+                        text: Tr.t("Mantener proporción")
                         checked: dlg.keepRatio
                         onToggled: {
                             dlg.keepRatio = checked
@@ -278,9 +278,9 @@ Popup {
                             if (checked && dlg.stretched) dlg.setZoomY(dlg.zoomX)
                         }
                         ToolTip.visible: hovered
-                        ToolTip.text: "Desmárcala para cambiar el ancho y el alto por separado (" + dlg.what + " se estira)"
+                        ToolTip.text: Tr.t("Desmárcala para cambiar el ancho y el alto por separado (") + dlg.what + Tr.t(" se estira)")
                     }
-                    Texto { text: "Ancho · " + Math.round(dlg.zoomX * 100) + " %"; size: 0.9; opacity: 0.75 }
+                    Texto { text: Tr.t("Ancho · ") + Math.round(dlg.zoomX * 100) + " %"; size: 0.9; opacity: 0.75 }
                     RowLayout {
                         Layout.fillWidth: true
                         ToolButton { text: "−"; onClicked: dlg.setZoomX(dlg.zoomX / 1.05) }
@@ -293,7 +293,7 @@ Popup {
                         }
                         ToolButton { text: "+"; onClicked: dlg.setZoomX(dlg.zoomX * 1.05) }
                     }
-                    Texto { text: "Alto · " + Math.round(dlg.zoomY * 100) + " %"; size: 0.9; opacity: 0.75 }
+                    Texto { text: Tr.t("Alto · ") + Math.round(dlg.zoomY * 100) + " %"; size: 0.9; opacity: 0.75 }
                     RowLayout {
                         Layout.fillWidth: true
                         ToolButton { text: "−"; onClicked: dlg.setZoomY(dlg.zoomY / 1.05) }
@@ -310,13 +310,13 @@ Popup {
                         wrapMode: Text.Wrap
                         size: 0.9
                         opacity: 0.75
-                        text: "En pantalla ocupa " + Math.round(dlg.shownW) + "×" + Math.round(dlg.shownH) + " píxeles"
-                              + (dlg.stretched ? "\n" + dlg.whatCap + (dlg.video ? " está estirado" : " está estirada") + " (ancho y alto distintos)." : "")
-                              + (Math.max(dlg.zoomX, dlg.zoomY) > 1.01 ? (dlg.video ? "\nAgrandado: puede verse menos nítido." : "\nAgrandada: puede verse menos nítida.") : "")
+                        text: Tr.t("En pantalla ocupa ") + Math.round(dlg.shownW) + "×" + Math.round(dlg.shownH) + Tr.t(" píxeles")
+                              + (dlg.stretched ? "\n" + dlg.whatCap + (dlg.video ? Tr.t(" está estirado") : Tr.t(" está estirada")) + Tr.t(" (ancho y alto distintos).") : "")
+                              + (Math.max(dlg.zoomX, dlg.zoomY) > 1.01 ? (dlg.video ? Tr.t("\nAgrandado: puede verse menos nítido.") : Tr.t("\nAgrandada: puede verse menos nítida.")) : "")
                     }
 
-                    Texto { text: "Posición"; font.weight: Font.DemiBold; Layout.topMargin: 6 }
-                    Texto { text: "Horizontal"; size: 0.9; opacity: 0.75 }
+                    Texto { text: Tr.t("Posición"); font.weight: Font.DemiBold; Layout.topMargin: 6 }
+                    Texto { text: Tr.t("Horizontal"); size: 0.9; opacity: 0.75 }
                     Slider {
                         Layout.fillWidth: true
                         // Siempre se puede mover: hasta media pantalla más allá de cada borde.
@@ -326,7 +326,7 @@ Popup {
                         value: Math.max(a, Math.min(b, dlg.ox))
                         onMoved: dlg.ox = value
                     }
-                    Texto { text: "Vertical"; size: 0.9; opacity: 0.75 }
+                    Texto { text: Tr.t("Vertical"); size: 0.9; opacity: 0.75 }
                     Slider {
                         Layout.fillWidth: true
                         readonly property real a: Math.min(0, dlg.sh - dlg.shownH) - dlg.sh / 2
@@ -336,22 +336,22 @@ Popup {
                         onMoved: dlg.oy = value
                     }
 
-                    Texto { text: "Relleno"; font.weight: Font.DemiBold; Layout.topMargin: 6 }
+                    Texto { text: Tr.t("Relleno"); font.weight: Font.DemiBold; Layout.topMargin: 6 }
                     Texto {
                         Layout.fillWidth: true
                         wrapMode: Text.Wrap
                         size: 0.9
                         opacity: 0.75
-                        text: "Lo que se ve donde " + dlg.what + " no llega"
-                              + (dlg.covers ? " (ahora " + dlg.what + " cubre toda la pantalla, así que no se nota)." : ":")
+                        text: Tr.t("Lo que se ve donde ") + dlg.what + Tr.t(" no llega")
+                              + (dlg.covers ? Tr.t(" (ahora ") + dlg.what + Tr.t(" cubre toda la pantalla, así que no se nota).") : ":")
                     }
                     Opcion {
-                        text: dlg.video ? "El mismo vídeo desenfocado" : "La misma imagen desenfocada"
+                        text: dlg.video ? Tr.t("El mismo vídeo desenfocado") : Tr.t("La misma imagen desenfocada")
                         checked: dlg.fill === "blur"
                         onClicked: dlg.fill = "blur"
                     }
                     Opcion {
-                        text: "Negro"
+                        text: Tr.t("Negro")
                         checked: dlg.fill === "black"
                         onClicked: dlg.fill = "black"
                     }
@@ -362,12 +362,12 @@ Popup {
                         wrapMode: Text.Wrap
                         size: 0.9
                         opacity: 0.7
-                        text: (dlg.video ? "Vídeo: " : "Imagen: ") + dlg.iw + "×" + dlg.ih + " · Pantalla: " + dlg.sw + "×" + dlg.sh
+                        text: (dlg.video ? Tr.t("Vídeo: ") : Tr.t("Imagen: ")) + dlg.iw + "×" + dlg.ih + Tr.t(" · Pantalla: ") + dlg.sw + "×" + dlg.sh
                               + (dlg.video
-                                 ? "\n\nSe crea una copia del vídeo con este encuadre (con su audio) junto al original, que no se modifica. "
-                                   + "Convertirlo tarda un poco: el avance se ve abajo. Si vuelves a ajustarlo, se parte otra vez del original."
-                                 : "\n\nSe guarda una copia en JPG de máxima calidad junto al original, que no se modifica. "
-                                   + "Si vuelves a ajustarla, se parte otra vez del original.")
+                                 ? Tr.t("\n\nSe crea una copia del vídeo con este encuadre (con su audio) junto al original, que no se modifica. ")
+                                   + Tr.t("Convertirlo tarda un poco: el avance se ve abajo. Si vuelves a ajustarlo, se parte otra vez del original.")
+                                 : Tr.t("\n\nSe guarda una copia en JPG de máxima calidad junto al original, que no se modifica. ")
+                                   + Tr.t("Si vuelves a ajustarla, se parte otra vez del original."))
                     }
                 }
             }
@@ -377,23 +377,23 @@ Popup {
             Layout.fillWidth: true
             columns: win.narrow ? 1 : 2
             Texto {
-                text: "Flechas: mover · +/−: zoom · Esc: cancelar"
+                text: Tr.t("Flechas: mover · +/−: zoom · Esc: cancelar")
                 opacity: 0.72
                 size: 0.9
             }
             Flow {
                 Layout.fillWidth: win.narrow
                 spacing: 8
-                Button { text: "Cancelar"; onClicked: dlg.close() }
+                Button { text: Tr.t("Cancelar"); onClicked: dlg.close() }
                 Button {
-                    text: "Guardar"
+                    text: Tr.t("Guardar")
                     icon.name: "document-save"
                     onClicked: dlg.save(false)
                     ToolTip.visible: hovered
-                    ToolTip.text: "Guarda la copia ajustada en la biblioteca (si ya era tu fondo, se actualiza)"
+                    ToolTip.text: Tr.t("Guarda la copia ajustada en la biblioteca (si ya era tu fondo, se actualiza)")
                 }
                 Button {
-                    text: "Guardar y aplicar"
+                    text: Tr.t("Guardar y aplicar")
                     icon.name: "dialog-ok-apply"
                     highlighted: true
                     enabled: !Bridge.busy

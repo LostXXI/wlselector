@@ -12,6 +12,7 @@ Item {
     property alias source: img.source
     property alias status: img.status
     property alias sourceSize: img.sourceSize
+    property alias verticalAlignment: img.verticalAlignment   // qué parte se ve al recortar (AlignTop: la de arriba)
     property real radius: 8
 
     Image {

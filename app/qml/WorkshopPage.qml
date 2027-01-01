@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
-// Workshop: buscar y descargar fondos de Wallhaven. Las descargas van a la carpeta de fondos y aparecen
-// solas en la biblioteca. Solo contenido apto (SFW). No se conecta a internet hasta abrir esta página.
+// Workshop: buscar y descargar fondos de Wallhaven o de yande.re (la misma página, con «shop» y «yandere»). Las
+// descargas van a la carpeta de fondos y aparecen solas en la biblioteca. Solo contenido apto (SFW). No se conecta a
+// internet hasta abrir esta página.
 pragma ComponentBehavior: Bound
 
 import QtQuick
@@ -11,6 +12,9 @@ import QtQuick.Layouts
 Item {
     id: page
 
+    property QtObject shop: Workshop        // Workshop (Wallhaven) o Yandere
+    property bool yandere: false
+    readonly property string siteName: yandere ? "yande.re" : "Wallhaven"
     property string sorting: "popular"     // popular | recent | toplist | random
     property bool catGeneral: true
     property bool catAnime: true
@@ -25,7 +29,7 @@ Item {
     }
     function doSearch() {
         started = true
-        Workshop.search(search.text, sorting, categories(),
+        page.shop.search(search.text, sorting, categories(),
                         forMyScreen ? Bridge.screenWidth + "x" + Bridge.screenHeight : "")
         grid.positionViewAtBeginning()
     }
@@ -40,21 +44,21 @@ Item {
     onVisibleChanged: if (visible && !started) doSearch()
     Component.onCompleted: if (visible && !started) doSearch()
 
-    Binding { target: Workshop; property: "folder"; value: Bridge.defaultFolder }
-    Binding { target: Workshop; property: "libraryPaths"; value: Bridge.wallpapers.map(w => w.path) }
+    Binding { target: page.shop; property: "folder"; value: Bridge.defaultFolder }
+    Binding { target: page.shop; property: "libraryPaths"; value: Bridge.wallpapers.map(w => w.path) }
 
     Connections {
-        target: Workshop
+        target: page.shop
         function onDownloadFinished(id, path, applyAfter) {
             if (applyAfter) {
                 Bridge.applyFile(path)
             } else {
                 // Se añade a la biblioteca enseguida (también si se había eliminado antes).
                 Bridge.importPaths([path])
-                page.notify("Descargado en «" + Bridge.folderName + "»: " + path.split("/").pop(), false)
+                page.notify(Tr.t("Descargado en «") + Bridge.folderName + "»: " + path.split("/").pop(), false)
             }
         }
-        function onDownloadFailed(id, message) { page.notify("No se pudo descargar: " + message, true) }
+        function onDownloadFailed(id, message) { page.notify(Tr.t("No se pudo descargar: ") + message, true) }
     }
 
     ColumnLayout {
@@ -67,13 +71,16 @@ Item {
             TextField {
                 id: search
                 Layout.fillWidth: true
-                placeholderText: "Buscar en Wallhaven: miku, cyberpunk, paisaje…  (Enter)"
-                Accessible.name: "Buscar en Wallhaven"
+                placeholderText: page.yandere ? Tr.t("Buscar en yande.re: miku, genshin impact, landscape…  (varias, con comas; Enter)")
+                                              : Tr.t("Buscar en Wallhaven: miku, cyberpunk, paisaje…  (Enter)")
+                Accessible.name: page.yandere ? Tr.t("Buscar en yande.re") : Tr.t("Buscar en Wallhaven")
+                ToolTip.visible: page.yandere && hovered && text === ""
+                ToolTip.text: Tr.t("yande.re busca por etiquetas en inglés: «miku» encuentra hatsune_miku. Separa varias con comas.")
                 onAccepted: page.doSearch()
                 Keys.onEscapePressed: { text = ""; page.doSearch() }
             }
             Button {
-                text: "Buscar"
+                text: Tr.t("Buscar")
                 icon.name: "search"
                 highlighted: true
                 onClicked: page.doSearch()
@@ -84,28 +91,30 @@ Item {
             Layout.fillWidth: true
             spacing: 8
             Desplegable {
-                readonly property var ids: ["popular", "recent", "toplist", "random"]
-                label: "Orden"
-                model: ["Populares", "Recientes", "Top del mes", "Aleatorio"]
+                // yande.re sin «Aleatorio»: su orden al azar no devuelve nada en cuanto se busca una etiqueta
+                readonly property var ids: page.yandere ? ["popular", "recent", "toplist"] : ["popular", "recent", "toplist", "random"]
+                label: Tr.t("Orden")
+                model: [Tr.t("Populares"), Tr.t("Recientes"), Tr.t("Top del mes"), Tr.t("Aleatorio")].slice(0, ids.length)
                 currentIndex: Math.max(0, ids.indexOf(page.sorting))
                 onActivated: { page.sorting = ids[currentIndex]; page.doSearch() }
             }
             Item { width: 6; height: 1 }
             Flow {  // etiqueta + chips: el grupo salta de línea entero (y, si no cabe, se parte)
+                visible: !page.yandere      // yande.re es todo anime: no tiene categorías
                 width: page.width < win.em * 30 ? parent.width : undefined
                 spacing: 8
                 rightPadding: 14            // separación entre grupos
-                Label { text: "Categoría"; height: Math.max(32, implicitHeight + 12); verticalAlignment: Text.AlignVCenter; opacity: 0.7; rightPadding: 2 }
+                Label { text: Tr.t("Categoría"); height: Math.max(32, implicitHeight + 12); verticalAlignment: Text.AlignVCenter; opacity: 0.7; rightPadding: 2 }
                 FilterChip {
-                    text: "Anime"; autoExclusive: false; checked: page.catAnime
+                    text: Tr.t("Anime"); autoExclusive: false; checked: page.catAnime
                     onClicked: { page.catAnime = checked; page.doSearch() }
                 }
                 FilterChip {
-                    text: "General"; autoExclusive: false; checked: page.catGeneral
+                    text: Tr.t("General"); autoExclusive: false; checked: page.catGeneral
                     onClicked: { page.catGeneral = checked; page.doSearch() }
                 }
                 FilterChip {
-                    text: "Personas"; autoExclusive: false; checked: page.catPeople
+                    text: Tr.t("Personas"); autoExclusive: false; checked: page.catPeople
                     onClicked: { page.catPeople = checked; page.doSearch() }
                 }
             }
@@ -113,10 +122,10 @@ Item {
                 width: page.width < win.em * 30 ? parent.width : undefined
                 spacing: 8
                 rightPadding: 14            // separación entre grupos
-                Label { text: "Tamaño"; height: Math.max(32, implicitHeight + 12); verticalAlignment: Text.AlignVCenter; opacity: 0.7; rightPadding: 2 }
+                Label { text: Tr.t("Tamaño"); height: Math.max(32, implicitHeight + 12); verticalAlignment: Text.AlignVCenter; opacity: 0.7; rightPadding: 2 }
                 FilterChip {
                     width: page.width < win.em * 30 ? Math.min(implicitWidth, parent.width) : implicitWidth
-                    text: "Para mi pantalla (" + Bridge.screenWidth + "×" + Bridge.screenHeight + " o más)"
+                    text: Tr.t("Para mi pantalla (") + Bridge.screenWidth + "×" + Bridge.screenHeight + Tr.t(" o más)")
                     autoExclusive: false; checked: page.forMyScreen
                     onClicked: { page.forMyScreen = checked; page.doSearch() }
                 }
@@ -126,9 +135,12 @@ Item {
         Texto {
             opacity: 0.7
             size: 0.9
-            text: Workshop.searched
-                  ? Workshop.total.toLocaleString(Qt.locale("es_ES"), "f", 0) + " fondos en Wallhaven · solo contenido apto · se guardan en «" + Bridge.folderName + "» · necesita internet (lo descargado funciona sin conexión)"
-                  : "Fondos de wallhaven.cc · solo contenido apto · se guardan en «" + Bridge.folderName + "»"
+            text: page.shop.searched
+                  ? page.shop.total.toLocaleString(Qt.locale("es_ES"), "f", 0)
+                    + (page.yandere ? Tr.t(" ilustraciones en yande.re · solo contenido apto · se guardan en «") : Tr.t(" fondos en Wallhaven · solo contenido apto · se guardan en «"))
+                    + Bridge.folderName + Tr.t("» · necesita internet (lo descargado funciona sin conexión)")
+                  : (page.yandere ? Tr.t("Ilustraciones de yande.re · solo contenido apto · se guardan en «") : Tr.t("Fondos de wallhaven.cc · solo contenido apto · se guardan en «"))
+                    + Bridge.folderName + "»"
         }
 
         GridView {
@@ -140,7 +152,7 @@ Item {
             readonly property int columns: Math.max(1, Math.floor(width / Math.max(280, win.em * 15)))
             cellWidth: Math.floor(width / columns)
             cellHeight: cellWidth * 10 / 16 + Math.max(56, win.em * 2 + 20)
-            model: Workshop.model
+            model: page.shop.model
             cacheBuffer: cellHeight * 3
             ScrollBar.vertical: ScrollBar { }
             // Siempre hay 3 páginas cargadas por delante de lo que se ve (72 fondos de margen): al bajar
@@ -148,14 +160,14 @@ Item {
             readonly property real pageHeight: Math.ceil(24 / columns) * cellHeight
             function keepAhead() {
                 if (count > 0 && contentHeight - (contentY + height) < pageHeight * 3)
-                    Workshop.loadMore()   // no hace nada si ya está cargando o no hay más
+                    page.shop.loadMore()   // no hace nada si ya está cargando o no hay más
             }
             onContentYChanged: keepAhead()
             onCountChanged: Qt.callLater(keepAhead)
             onHeightChanged: Qt.callLater(keepAhead)
             Connections {
-                target: Workshop
-                function onLoadingChanged() { if (!Workshop.loading) Qt.callLater(grid.keepAhead) }
+                target: page.shop
+                function onLoadingChanged() { if (!page.shop.loading) Qt.callLater(grid.keepAhead) }
             }
             FastWheel { flick: grid }
 
@@ -165,8 +177,8 @@ Item {
                 required property int index
                 width: grid.cellWidth
                 height: grid.cellHeight
-                readonly property bool have: Workshop.downloaded.indexOf(wp.id) >= 0
-                readonly property var pct: Workshop.progress[wp.id]
+                readonly property bool have: page.shop.downloaded.indexOf(wp.id) >= 0
+                readonly property var pct: page.shop.progress[wp.id]
 
                 Rectangle {                      // recta y con borde fino, como en la Biblioteca
                     anchors.fill: parent
@@ -203,13 +215,15 @@ Item {
                             anchors.fill: parent
                             radius: 0
                             source: tile.wp.thumb
+                            // las ilustraciones suelen ser verticales y lo importante (la cara) está arriba
+                            verticalAlignment: page.yandere ? Image.AlignTop : Image.AlignVCenter
                         }
                         Rectangle {
                             visible: tile.have
                             anchors { left: parent.left; top: parent.top; margins: 8 }
                             height: haveLabel.implicitHeight + 6; width: haveLabel.implicitWidth + 14
                             color: Qt.darker(palette.highlight, 1.8)
-                            Texto { id: haveLabel; anchors.centerIn: parent; text: "✓ Descargado"; color: "white"; size: 0.9 }
+                            Texto { id: haveLabel; anchors.centerIn: parent; text: Tr.t("✓ Descargado"); color: "white"; size: 0.9 }
                         }
                         ProgressBar {
                             visible: tile.pct !== undefined
@@ -227,15 +241,15 @@ Item {
                         }
                         ToolButton {
                             icon.name: tile.have ? "dialog-ok-apply" : "download"
-                            text: tile.have ? "Aplicar" : ""
+                            text: tile.have ? Tr.t("Aplicar") : ""
                             display: tile.have ? AbstractButton.TextBesideIcon : AbstractButton.IconOnly
                             enabled: tile.pct === undefined && !Bridge.busy
                             focusPolicy: Qt.NoFocus
                             ToolTip.visible: hovered
-                            ToolTip.text: tile.have ? "Aplicar este fondo" : "Descargar a «" + Bridge.folderName + "»"
+                            ToolTip.text: tile.have ? Tr.t("Aplicar este fondo") : Tr.t("Descargar a «") + Bridge.folderName + "»"
                             Accessible.name: ToolTip.text
-                            onClicked: tile.have ? Bridge.applyFile(Workshop.fileFor(tile.wp.id))
-                                                 : Workshop.download(tile.wp, false)
+                            onClicked: tile.have ? Bridge.applyFile(page.shop.fileFor(tile.wp.id))
+                                                 : page.shop.download(tile.wp, false)
                         }
                     }
                 }
@@ -243,7 +257,7 @@ Item {
 
             footer: Item {
                 width: grid.width
-                height: Workshop.loading && Workshop.results.length > 0 ? 56 : 0
+                height: page.shop.loading && page.shop.results.length > 0 ? 56 : 0
                 BusyIndicator { anchors.centerIn: parent; running: parent.height > 0; visible: running }
             }
 
@@ -251,27 +265,27 @@ Item {
             Column {
                 anchors.centerIn: parent
                 spacing: 10
-                visible: Workshop.results.length === 0
+                visible: page.shop.results.length === 0
                 width: Math.min(parent.width - 40, 480)
                 BusyIndicator {
                     anchors.horizontalCenter: parent.horizontalCenter
-                    running: Workshop.loading
+                    running: page.shop.loading
                     visible: running
                 }
                 Texto {
                     width: parent.width
                     horizontalAlignment: Text.AlignHCenter
                     size: 1.2
-                    visible: !Workshop.loading
-                    text: Workshop.error !== "" ? Workshop.error
-                        : Workshop.searched ? (search.text !== "" ? "Nada en Wallhaven para «" + search.text + "»"
-                                                                  : "No hay fondos con estos filtros")
+                    visible: !page.shop.loading
+                    text: page.shop.error !== "" ? page.shop.error
+                        : page.shop.searched ? (search.text !== "" ? (page.yandere ? Tr.t("Nada en yande.re para «") : Tr.t("Nada en Wallhaven para «")) + search.text + "»"
+                                                                  : Tr.t("No hay fondos con estos filtros"))
                         : ""
                 }
                 Button {
                     anchors.horizontalCenter: parent.horizontalCenter
-                    visible: Workshop.error !== "" && !Workshop.loading
-                    text: "Reintentar"
+                    visible: page.shop.error !== "" && !page.shop.loading
+                    text: Tr.t("Reintentar")
                     icon.name: "view-refresh"
                     onClicked: page.doSearch()
                 }
@@ -281,9 +295,9 @@ Item {
         // Error al cargar más páginas (con resultados ya en pantalla)
         RowLayout {
             Layout.fillWidth: true
-            visible: Workshop.error !== "" && Workshop.results.length > 0
-            Texto { text: "⚠ " + Workshop.error; color: "#e0575e" }
-            Button { text: "Reintentar"; onClicked: Workshop.loadMore() }
+            visible: page.shop.error !== "" && page.shop.results.length > 0
+            Texto { text: "⚠ " + page.shop.error; color: "#e0575e" }
+            Button { text: Tr.t("Reintentar"); onClicked: page.shop.loadMore() }
         }
     }
 
@@ -293,14 +307,14 @@ Item {
         property var wp: null
         property var tags: []
         property string uploader: ""
-        readonly property bool have: wp !== null && Workshop.downloaded.indexOf(wp.id) >= 0
-        readonly property var pct: wp ? Workshop.progress[wp.id] : undefined
+        readonly property bool have: wp !== null && page.shop.downloaded.indexOf(wp.id) >= 0
+        readonly property var pct: wp ? page.shop.progress[wp.id] : undefined
 
         function openFor(w) {
             wp = w
-            tags = []
-            uploader = ""
-            Workshop.fetchTags(w.id)
+            tags = w.tags || []               // yande.re las trae con los resultados
+            uploader = w.uploader || ""
+            if (!w.tags) page.shop.fetchTags(w.id)
             open()
         }
 
@@ -313,7 +327,7 @@ Item {
         Overlay.modal: Rectangle { color: Qt.rgba(0, 0, 0, 0.6) }
 
         Connections {
-            target: Workshop
+            target: page.shop
             function onTagsReady(id, tags, uploader) {
                 if (details.wp && details.wp.id === id) { details.tags = tags; details.uploader = uploader }
             }
@@ -348,9 +362,9 @@ Item {
             Texto {
                 text: details.wp
                       ? details.wp.resolution + "  ·  " + page.shortSize(details.wp.size)
-                        + "  ·  " + ({ anime: "Anime", general: "General", people: "Personas" }[details.wp.category] || details.wp.category)
-                        + "  ·  ♥ " + details.wp.favorites
-                        + (details.uploader ? "  ·  subido por " + details.uploader : "")
+                        + (details.wp.category ? "  ·  " + ({ anime: Tr.t("Anime"), general: Tr.t("General"), people: Tr.t("Personas") }[details.wp.category] || details.wp.category) : "")
+                        + (page.yandere ? "  ·  ★ " : "  ·  ♥ ") + details.wp.favorites
+                        + (details.uploader ? Tr.t("  ·  subido por ") + details.uploader : "")
                       : ""
                 size: 1.05
             }
@@ -369,7 +383,7 @@ Item {
                         autoExclusive: false
                         implicitHeight: win.em + 8
                         ToolTip.visible: hovered
-                        ToolTip.text: "Buscar «" + tagChip.modelData + "» en Workshop"
+                        ToolTip.text: Tr.t("Buscar «") + tagChip.modelData + Tr.t("» en Workshop")
                         onClicked: page.searchTag(tagChip.modelData)
                     }
                 }
@@ -379,11 +393,11 @@ Item {
                 spacing: 8
                 Button {
                     id: webButton
-                    text: "Ver en Wallhaven"
+                    text: page.yandere ? Tr.t("Ver en yande.re") : Tr.t("Ver en Wallhaven")
                     icon.name: "internet-services"
                     onClicked: Qt.openUrlExternally(details.wp.url)
                     ToolTip.visible: hovered
-                    ToolTip.text: "Abre la página del fondo (autor, fuente original y comentarios)"
+                    ToolTip.text: Tr.t("Abre la página del fondo (autor, fuente original y comentarios)")
                 }
                 Item {                       // separa los botones de la derecha, si caben en una línea
                     readonly property real free: parent.width - webButton.width - closeButton.width - getButton.width - applyButton.width - 4 * 8
@@ -398,25 +412,25 @@ Item {
                 }
                 Button {
                     id: closeButton
-                    text: "Cerrar"
+                    text: Tr.t("Cerrar")
                     onClicked: details.close()
                 }
                 Button {
                     id: getButton
-                    text: details.have ? "Ya descargado" : "Descargar"
+                    text: details.have ? Tr.t("Ya descargado") : Tr.t("Descargar")
                     icon.name: "download"
                     enabled: !details.have && details.pct === undefined
-                    onClicked: Workshop.download(details.wp, false)
+                    onClicked: page.shop.download(details.wp, false)
                 }
                 Button {
                     id: applyButton
-                    text: details.have ? "Aplicar" : "Descargar y aplicar"
+                    text: details.have ? Tr.t("Aplicar") : Tr.t("Descargar y aplicar")
                     icon.name: "dialog-ok-apply"
                     highlighted: true
                     enabled: details.pct === undefined && !Bridge.busy
                     onClicked: {
-                        if (details.have) Bridge.applyFile(Workshop.fileFor(details.wp.id))
-                        else Workshop.download(details.wp, true)
+                        if (details.have) Bridge.applyFile(page.shop.fileFor(details.wp.id))
+                        else page.shop.download(details.wp, true)
                         details.close()
                     }
                 }

@@ -220,16 +220,16 @@ func (b *bridge) removeMany(ids []string, trashFiles bool) {
 }
 
 func removedText(trashed, kept int, trashFiles bool) string {
-	const why = "no se pudieron mover a la papelera (p. ej. fondos del sistema)"
+	why := tr("no se pudieron mover a la papelera (p. ej. fondos del sistema)")
 	switch {
 	case trashed > 0 && kept > 0:
-		return fmt.Sprintf("%d fondo(s) eliminados: los archivos están en la papelera · %d %s: solo se quitaron de la biblioteca", trashed, kept, why)
+		return trf("%d fondo(s) eliminados: los archivos están en la papelera · %d %s: solo se quitaron de la biblioteca", trashed, kept, why)
 	case trashed > 0:
-		return fmt.Sprintf("%d fondo(s) eliminados: los archivos están en la papelera", trashed)
+		return trf("%d fondo(s) eliminados: los archivos están en la papelera", trashed)
 	case trashFiles:
-		return fmt.Sprintf("%d fondo(s) quitados de la biblioteca; %s", kept, why)
+		return trf("%d fondo(s) quitados de la biblioteca; %s", kept, why)
 	}
-	return fmt.Sprintf("%d fondo(s) quitados de la biblioteca (los archivos siguen en su carpeta)", kept)
+	return trf("%d fondo(s) quitados de la biblioteca (los archivos siguen en su carpeta)", kept)
 }
 
 func (b *bridge) regenerateThumbs() {

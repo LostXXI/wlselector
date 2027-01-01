@@ -16,11 +16,14 @@ Popup {
     property string name: ""
     property var props: []           // name, type, label, original, feature, default, editable, min, max, step, precision, options, condition
     // Lo que enciende un interruptor (ver scene.Features): el nombre que se pone delante del que le dio el autor.
-    readonly property var featureNames: ({ "música": "Reproductor de música", "reloj": "Reloj", "fps": "Contador de FPS",
-                                           "audio": "Reacciona al sonido", "ratón": "Sigue al ratón" })
+    readonly property var featureNames: ({ "música": Tr.t("Reproductor de música"), "reloj": Tr.t("Reloj"), "fps": Tr.t("Contador de FPS"),
+                                           "audio": Tr.t("Reacciona al sonido"), "ratón": Tr.t("Sigue al ratón") })
     // ...salvo que su nombre (ya en español) lo diga: «Mostrar reloj» no necesita «Reloj ·» delante.
-    readonly property var featureWords: ({ "música": ["música", "reproductor"], "reloj": ["reloj", "hora"], "fps": ["fps"],
-                                           "audio": ["audio", "sonido", "música"], "ratón": ["ratón", "cursor"] })
+    // Si el nombre ya lo dice (en cualquiera de los idiomas), no se repite delante.
+    readonly property var featureWords: ({ "música": ["música", "reproductor", "music", "player", "音楽", "プレーヤー"],
+                                           "reloj": ["reloj", "hora", "clock", "time", "時計", "時刻"], "fps": ["fps"],
+                                           "audio": ["audio", "sonido", "música", "sound", "music", "オーディオ", "音"],
+                                           "ratón": ["ratón", "cursor", "mouse", "マウス", "カーソル"] })
     function featurePrefix(p) {
         if (!p.feature) return ""
         const label = String(p.label).toLowerCase()
@@ -141,7 +144,7 @@ Popup {
     ColorDialog {
         id: colorDialog
         property string target: ""
-        title: "Elegir color"
+        title: Tr.t("Elegir color")
         onAccepted: dlg.set(target, dlg.fromColor(selectedColor))
     }
 
@@ -157,7 +160,7 @@ Popup {
         spacing: 12
 
         Texto {
-            text: "Ajustar escena · " + dlg.name
+            text: Tr.t("Ajustar escena · ") + dlg.name
             size: 1.35
             font.weight: Font.DemiBold
             wrapMode: Text.NoWrap
@@ -204,7 +207,7 @@ Popup {
                         anchors { right: parent.right; bottom: parent.bottom; margins: 8 }
                         radius: 4; height: dlabel.implicitHeight + 6; width: dlabel.implicitWidth + 12
                         color: Qt.rgba(0, 0, 0, 0.7)
-                        Texto { id: dlabel; anchors.centerIn: parent; text: "Dibujando…"; color: "white"; size: 0.9; wrapMode: Text.NoWrap }
+                        Texto { id: dlabel; anchors.centerIn: parent; text: Tr.t("Dibujando…"); color: "white"; size: 0.9; wrapMode: Text.NoWrap }
                     }
                     Texto {
                         anchors.centerIn: parent
@@ -212,8 +215,8 @@ Popup {
                         horizontalAlignment: Text.AlignHCenter
                         visible: !dlg.engine || (dlg.failure !== "" && dlg.frameFile === "")
                         color: "white"
-                        text: !dlg.engine ? "Para dibujar escenas hace falta instalar Wallpaper Engine (Ajustes → Steam y Wallpaper Engine → «Instalar Wallpaper Engine»)."
-                                          : "No se pudo dibujar la vista previa: " + dlg.failure
+                        text: !dlg.engine ? Tr.t("Para dibujar escenas hace falta instalar Wallpaper Engine (Ajustes → Steam y Wallpaper Engine → «Instalar Wallpaper Engine»).")
+                                          : Tr.t("No se pudo dibujar la vista previa: ") + dlg.failure
                     }
                 }
                 Rectangle {
@@ -232,8 +235,8 @@ Popup {
                     horizontalAlignment: Text.AlignHCenter
                     opacity: 0.7
                     size: 0.9
-                    text: "Un fotograma con estas opciones · en el escritorio se mueve"
-                          + (dlg.missing.length ? "\nAún no se dibujan: " + dlg.missing.join(", ") : "")
+                    text: Tr.t("Un fotograma con estas opciones · en el escritorio se mueve")
+                          + (dlg.missing.length ? Tr.t("\nAún no se dibujan: ") + dlg.missing.join(", ") : "")
                 }
             }
 
@@ -253,7 +256,7 @@ Popup {
 
                     Texto {
                         visible: dlg.editableCount === 0
-                        text: "El autor de esta escena no dejó opciones para cambiar."
+                        text: Tr.t("El autor de esta escena no dejó opciones para cambiar.")
                         opacity: 0.75
                     }
 
@@ -273,7 +276,7 @@ Popup {
                             HoverHandler { id: rowHover }
                             ToolTip.visible: rowHover.hovered && (row.p.original || "") !== ""
                             ToolTip.delay: 700
-                            ToolTip.text: "Texto del autor: " + (row.p.original || "")
+                            ToolTip.text: Tr.t("Texto del autor: ") + (row.p.original || "")
 
                             // Grupo: un título
                             Texto {
@@ -292,7 +295,7 @@ Popup {
                             // Opciones que aún no se pueden cambiar (una imagen propia…)
                             Texto {
                                 visible: !row.p.editable && row.p.type !== "group" && row.p.type !== "text"
-                                text: row.p.label + " — aún no se puede cambiar desde WLSelector"
+                                text: row.p.label + Tr.t(" — aún no se puede cambiar desde WLSelector")
                                 size: 0.9
                                 opacity: 0.72
                             }
@@ -348,7 +351,7 @@ Popup {
                                         colorDialog.open()
                                     }
                                     ToolTip.visible: hovered
-                                    ToolTip.text: "Elegir color"
+                                    ToolTip.text: Tr.t("Elegir color")
                                 }
                                 TextField {
                                     Layout.fillWidth: true
@@ -374,9 +377,9 @@ Popup {
                         Layout.topMargin: 12
                         size: 0.9
                         opacity: 0.7
-                        text: "• = cambiada (no es la del autor).\n\nCada escena guarda sus opciones. Al ponerla, WLSelector la "
-                              + "dibuja con ellas y la graba en un bucle de 30 s; la primera vez con unas opciones nuevas tarda "
-                              + "un poco (el avance se ve abajo)."
+                        text: Tr.t("• = cambiada (no es la del autor).\n\nCada escena guarda sus opciones. Al ponerla, WLSelector la ")
+                              + Tr.t("dibuja con ellas y la graba en un bucle de 30 s; la primera vez con unas opciones nuevas tarda ")
+                              + Tr.t("un poco (el avance se ve abajo).")
                     }
                 }
             }
@@ -386,30 +389,30 @@ Popup {
             Layout.fillWidth: true
             columns: win.narrow ? 1 : 2
             Button {
-                text: "Valores del autor"
+                text: Tr.t("Valores del autor")
                 icon.name: "edit-undo"
                 enabled: dlg.changedCount > 0
                 onClicked: dlg.resetAll()
                 ToolTip.visible: hovered
-                ToolTip.text: "Vuelve a dejar todas las opciones como las dejó el autor de la escena"
+                ToolTip.text: Tr.t("Vuelve a dejar todas las opciones como las dejó el autor de la escena")
             }
             Flow {
                 Layout.fillWidth: true
                 layoutDirection: Qt.RightToLeft
                 spacing: 8
                 Button {
-                    text: "Guardar y aplicar"
+                    text: Tr.t("Guardar y aplicar")
                     icon.name: "dialog-ok-apply"
                     highlighted: true
                     enabled: !Bridge.busy && dlg.engine
                     onClicked: dlg.save(true)
                 }
                 Button {
-                    text: "Guardar"
+                    text: Tr.t("Guardar")
                     icon.name: "document-save"
                     onClicked: dlg.save(false)
                 }
-                Button { text: "Cancelar"; onClicked: dlg.close() }
+                Button { text: Tr.t("Cancelar"); onClicked: dlg.close() }
             }
         }
     }

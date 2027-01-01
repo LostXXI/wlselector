@@ -10,6 +10,7 @@ package scene
 // el original que una traducción a medias.
 
 import (
+	"os"
 	"regexp"
 	"strings"
 	"unicode"
@@ -22,17 +23,29 @@ func localized(all map[string]map[string]string) map[string]string {
 	for lang, m := range all {
 		lower[strings.ToLower(lang)] = m
 	}
-	for _, lang := range []string{"es-419", "es-es", "es-mx", "es"} {
-		if m := lower[lang]; len(m) > 0 {
+	lang := Language()
+	prefer := map[string][]string{"es": {"es-419", "es-es", "es-mx", "es"}, "en": {"en-us", "en-gb", "en"},
+		"ja": {"ja-jp", "ja"}}[lang]
+	for _, l := range prefer {
+		if m := lower[l]; len(m) > 0 {
 			return m
 		}
 	}
-	for lang, m := range lower {
-		if strings.HasPrefix(lang, "es") && len(m) > 0 {
+	for l, m := range lower {
+		if strings.HasPrefix(l, lang) && len(m) > 0 {
 			return m
 		}
 	}
 	return lower["en-us"]
+}
+
+// Language es el idioma de la interfaz: es, en o ja (WLSELECTOR_LANG, que pone la ventana; es si no está).
+func Language() string {
+	switch l := os.Getenv("WLSELECTOR_LANG"); l {
+	case "en", "ja":
+		return l
+	}
+	return "es"
 }
 
 // lookup busca una etiqueta («user_clock») en las traducciones de la escena.

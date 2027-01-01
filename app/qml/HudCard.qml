@@ -37,7 +37,7 @@ Item {
     opacity: modelData.missing ? 0.35 : 1
 
     Accessible.role: Accessible.Button
-    Accessible.name: modelData.name + (({ video: ", vídeo", scene: ", escena" })[modelData.kind] || ", imagen")
+    Accessible.name: modelData.name + (({ video: Tr.t(", vídeo"), scene: Tr.t(", escena") })[modelData.kind] || Tr.t(", imagen"))
 
     Item {
         id: body
@@ -71,8 +71,8 @@ Item {
                 wrapMode: Text.Wrap
                 color: "#c8d0d8"
                 font.pixelSize: 15 * card.u
-                text: card.modelData.missing ? "Archivo no encontrado"
-                      : card.thumb === "" ? "Generando miniatura…" : "Cargando…"
+                text: card.modelData.missing ? Tr.t("Archivo no encontrado")
+                      : card.thumb === "" ? Tr.t("Generando miniatura…") : Tr.t("Cargando…")
             }
         }
 
@@ -89,9 +89,9 @@ Item {
             anchors { left: parent.left; top: parent.top; margins: 12 }
             spacing: 6
             visible: card.selected
-            Badge { text: ({ video: "▶ Vídeo", scene: "✦ Escena" })[card.modelData.kind] || "Imagen" }
-            Badge { text: "★ Favorito"; visible: card.modelData.favorite }
-            Badge { text: "✓ Actual"; visible: card.isCurrentWallpaper; lit: true; litColor: card.accent }
+            Badge { text: ({ video: Tr.t("▶ Vídeo"), scene: Tr.t("✦ Escena") })[card.modelData.kind] || Tr.t("Imagen") }
+            Badge { text: Tr.t("★ Favorito"); visible: card.modelData.favorite }
+            Badge { text: Tr.t("✓ Actual"); visible: card.isCurrentWallpaper; lit: true; litColor: card.accent }
         }
 
         Rectangle {                      // velo de profundidad (tarjetas laterales)

@@ -262,35 +262,47 @@ var (
 )
 
 // Las etiquetas de Wallpaper Engine que traen muchas escenas en vez de un texto propio.
-var weLabels = map[string]string{
-	"ui_browse_properties_scheme_color": "Color del esquema",
-	"ui_browse_properties_alignment":    "Alineación",
-	"ui_browse_properties_volume":       "Volumen",
-	"ui_browse_properties_rate":         "Velocidad",
-	"ui_editor_properties_color":        "Color",
-	"ui_editor_properties_speed":        "Velocidad",
-	"ui_editor_properties_alpha":        "Opacidad",
-	"ui_editor_properties_scale":        "Escala",
-	"ui_editor_properties_brightness":   "Brillo",
-	"ui_editor_properties_text":         "Texto",
+var weLabels = map[string]map[string]string{
+	"ui_browse_properties_scheme_color": {"es": "Color del esquema", "en": "Scheme color", "ja": "スキームの色"},
+	"ui_browse_properties_alignment":    {"es": "Alineación", "en": "Alignment", "ja": "配置"},
+	"ui_browse_properties_volume":       {"es": "Volumen", "en": "Volume", "ja": "音量"},
+	"ui_browse_properties_rate":         {"es": "Velocidad", "en": "Speed", "ja": "速度"},
+	"ui_editor_properties_color":        {"es": "Color", "en": "Color", "ja": "色"},
+	"ui_editor_properties_speed":        {"es": "Velocidad", "en": "Speed", "ja": "速度"},
+	"ui_editor_properties_alpha":        {"es": "Opacidad", "en": "Opacity", "ja": "不透明度"},
+	"ui_editor_properties_scale":        {"es": "Escala", "en": "Scale", "ja": "拡大率"},
+	"ui_editor_properties_brightness":   {"es": "Brillo", "en": "Brightness", "ja": "明るさ"},
+	"ui_editor_properties_text":         {"es": "Texto", "en": "Text", "ja": "テキスト"},
 }
 
-// propertyLabel deja el texto de una propiedad legible y en español (ver traducir.go): las traducciones de la escena
-// (loc), las etiquetas de Wallpaper Engine o lo que escribió el autor traducido; y quita el HTML (los autores ponen
-// enlaces e imágenes de donaciones: no se carga nada, solo queda el texto). original es el texto del autor si label es
-// una traducción suya (vacío si no).
+// propertyLabel deja el texto de una propiedad legible y en el idioma de la interfaz (Language; ver traducir.go): las
+// traducciones de la escena (loc), las etiquetas de Wallpaper Engine o lo que escribió el autor, traducido al español si
+// es el idioma; y quita el HTML (los autores ponen enlaces e imágenes de donaciones: no se carga nada, solo queda el
+// texto). original es el texto del autor si label es una traducción suya (vacío si no).
 func propertyLabel(s string, loc map[string]string) (label, original string) {
+	lang := Language()
 	if t, ok := lookup(loc, strings.TrimSpace(s)); ok {
 		s = t
 	} else if t, ok := weLabels[strings.ToLower(strings.TrimSpace(s))]; ok {
-		return t, ""
+		return t[lang], ""
 	}
 	s = cleanLabel(s)
 	if strings.Contains(s, "\n") || len([]rune(s)) > 60 { // un texto largo (créditos, avisos) no es una opción
 		return s, ""
 	}
-	if t, ok := toSpanish(s); ok && t != s {
-		return t, s
+	switch lang {
+	case "es":
+		if t, ok := toSpanish(s); ok && t != s {
+			return t, s
+		}
+	case "en": // de «中文 / English», la parte en inglés
+		if parts := splitBilingual(s); len(parts) > 1 {
+			for _, p := range parts {
+				if !hasCJK(p) {
+					return strings.TrimSpace(p), s
+				}
+			}
+		}
 	}
 	return s, ""
 }

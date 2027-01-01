@@ -248,9 +248,9 @@ func (b *bridge) nextJob() {
 	}
 	j := t.queue[0]
 	t.queue, t.running = t.queue[1:], true
-	text := fmt.Sprintf("Ajustando «%s»", j.name)
+	text := trf("Ajustando «%s»", j.name)
 	if n := len(t.queue); n > 0 {
-		text += fmt.Sprintf(" (quedan %d)", n)
+		text += trf(" (quedan %d)", n)
 	}
 	b.showTask(text)
 	b.runTask(func(r result) {
@@ -305,7 +305,7 @@ func (b *bridge) linkDownload(url, format string, convertTo int, reencode bool, 
 		return
 	}
 	b.tasks.running = true
-	b.showTask(fmt.Sprintf("Descargando «%s»", title))
+	b.showTask(trf("Descargando «%s»", title))
 	args := []string{"link-download", url, "--format", format, "--title", title}
 	if convertTo > 0 {
 		args = append(args, "--convert", strconv.Itoa(convertTo))

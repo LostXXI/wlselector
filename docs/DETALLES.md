@@ -46,6 +46,17 @@ uso desde la terminal y notas de desarrollo. Para instalar, mira el [README](../
   `~/.cache/wlselector/workshop` (máx. 200 MB) y si Wallhaven falla (502/503) se reintenta cada medio segundo.
   **Cada día a las 23:59** se borran las búsquedas y las miniaturas guardadas (si WLSelector estaba cerrado, al
   abrirlo). Las descargas no se tocan.
+- **yande.re** (Workshop → yande.re): ilustraciones de anime con la API pública de Moebooru (`post.xml` y
+  `tag.json`, sin cuenta ni clave), en la misma página que Wallhaven y con lo mismo: orden (populares, recientes, top
+  del mes; sin «aleatorio», porque su orden al azar no devuelve nada en cuanto hay una etiqueta), «Para mi
+  pantalla», panel con la imagen grande (la versión «sample», no el original de hasta 30 MB), etiquetas, autor y
+  puntuación, caché y descargas como `<carpeta propia>/yandere-<id>.jpg|png` (el archivo original). Se busca por
+  etiquetas en inglés: lo que escribes se convierte en la etiqueta más usada que lo contiene como palabra entera
+  («miku» → `hatsune_miku`, «genshin impact» → `genshin_impact`); varias, separadas por comas. **Solo contenido
+  apto**, sin opción para cambiarlo: `rating:s` y, además, sin las etiquetas de lo que yande.re aún cuenta como apto
+  pero no lo es para todos (ropa interior, transparencias, bañadores…; la lista está en `internal/workshop/yandere.go`).
+  Se quitan en la búsqueda y otra vez al leer los resultados. Aun así, el «apto» de yande.re es más permisivo que el
+  de Wallhaven. Las miniaturas se recortan por arriba (las ilustraciones suelen ser verticales).
 - **Descargar con enlace** (botón azul en la cabecera de la Biblioteca): descarga un fondo desde un enlace (YouTube, Reddit, X, Vimeo, una página
   con un vídeo incrustado o un enlace directo a un vídeo o imagen) con **yt-dlp**. La ventana tiene la vista
   previa fija a la izquierda (miniatura y, con ▶, el vídeo en baja calidad sin descargarlo; necesita
@@ -521,6 +532,18 @@ Ctrl+F buscar · Ctrl+O añadir archivos · Ctrl+Mayús+O añadir carpeta · Ctr
 Ctrl+Z deshacer «quitar» · en la rejilla: Enter aplicar, F favorito, Supr quitar. En **Ajustes** puedes elegir
 cuándo se pausa el vídeo, qué hacer con vídeos grandes y la ilustración del selector.
 
+## Idioma
+
+Las ventanas están en **español, inglés o japonés** (Ajustes → Idioma · Language). Cambia al momento en la ventana
+principal, y el selector rápido y los iconos del escritorio lo toman en cuanto se abren o en unos segundos. El
+japonés necesita una letra con caracteres japoneses instalada (p. ej. Noto Sans CJK); casi todos los escritorios la
+traen. Los mensajes de error que vienen de la CLI (`wlselector`) y la propia CLI siguen en español.
+
+Para quien toque el código: los textos se escriben en español en los QML dentro de `Tr.t("…")` (Go: `tr`/`trf`, y
+los avisos `notice`/`problem`), y su traducción va en `app/qml/idiomas/en.json` y `ja.json`, con la frase en español
+como clave. Lo que no está traducido sale en español. `go test ./cmd/wlselector-gui` falla si a un texto le falta su
+traducción o si una traducción cambia los huecos de fmt (`%s`, `%d`…).
+
 ## Uso desde la terminal
 
 ```text
@@ -663,7 +686,7 @@ necesitaría tu sesión web de Steam, y nunca la pide.
   equipo no se toca: se copia su vídeo.
 - **Contenido para adultos:** los fondos clasificados como *Questionable* o *Mature* están bloqueados al principio, como
   en Steam: no se descargan y su miniatura no se enseña. Se activa en *Ajustes → Steam y Wallpaper Engine* confirmando que eres
-  mayor de edad (o con `wlselector steam adult on`). Solo afecta a Steam: el Workshop de Wallhaven sigue siendo solo apto.
+  mayor de edad (o con `wlselector steam adult on`). Solo afecta a Steam: Wallhaven y yande.re siguen siendo solo aptos.
 - **Escenas:** son imágenes por capas con efectos (olas, pulso, viento en el pelo, rayos de luz…) que Wallpaper Engine
   dibuja en tiempo real. WLSelector las dibuja con su propio motor (`internal/scene`) y las graba en un **vídeo en bucle de
   30 s** a la altura elegida (o la de la escena, hasta 2160p), con un fundido de 2 s entre el final y el principio para
@@ -728,11 +751,12 @@ necesitaría tu sesión web de Steam, y nunca la pide.
     los vídeos de fondo. Mientras no se elige, sigue al sonido de los vídeos (apagado de serie). Se puede cambiar con
     la escena puesta (llega en 2 s); se pausan cuando la escena deja de verse. Los archivos se sacan del paquete a
     `$XDG_RUNTIME_DIR/wlselector/sonidos-*` (en memoria) solo si van a sonar, y se borran al quitar la escena.
-    Las **opciones de cada escena** salen en español: primero las traducciones que trae la propia escena (muchas
-    traen «es-419» o «es-es» en su `localization`), y si no, las de Wallpaper Engine o lo que escribió el autor en
-    inglés o en chino, traducido con un diccionario de lo que suelen decir («显示时钟 / Show Clock» → «Mostrar reloj»,
-    «鼠标轨迹总开关» → «Activar estela del ratón (general)»). Lo que no se entiende entero se deja como está, y con el
-    ratón encima se ve el texto del autor.
+    Las **opciones de cada escena** salen en el idioma de la ventana: primero las traducciones que trae la propia
+    escena (muchas traen «es-419», «en-us» o «ja-jp» en su `localization`), y si no, las de Wallpaper Engine o lo que
+    escribió el autor. En español, lo del autor en inglés o en chino se traduce con un diccionario de lo que suelen
+    decir («显示时钟 / Show Clock» → «Mostrar reloj», «鼠标轨迹总开关» → «Activar estela del ratón (general)»); en
+    inglés se usa la parte en inglés de los textos bilingües; en japonés, sin tabla «ja-jp», la de inglés o lo del
+    autor tal cual. Lo que no se entiende entero se deja como está, y con el ratón encima se ve el texto del autor.
     Los **clics** (botones, menús y ventanas que se arrastran en algunas escenas) llegan con el botón izquierdo solo
     cuando se pulsa sobre el escritorio: un clic sobre una ventana o un panel no toca la escena (en X11 se mira qué
     hay bajo el ratón; en Wayland y en Plasma lo dice el propio escritorio). Responden las capas que esperan esos
@@ -875,7 +899,7 @@ Todo es Go, salvo el QML y un puente pequeño con Qt en C++, `internal/qml/puent
 - `internal/steam`: SteamCMD (instalar, iniciar sesión leyendo sus preguntas, descargar del Workshop de Wallpaper Engine),
   la búsqueda en la página pública del Workshop, la API pública de los fondos y `project.json`.
 - `internal/hw`: tarjetas gráficas (integrada/dedicada), lo que decodifica cada una (VA-API con purego) y a qué formato convertir.
-- `internal/workshop`: búsquedas en Wallhaven, caché y descargas.
+- `internal/workshop`: búsquedas en Wallhaven y yande.re (`yandere.go`), caché y descargas.
 - `internal/icons`: iconos del escritorio (modelo común, pcmanfm-qt y Caja). `internal/caja`: colocación y dibujo como Caja.
 - `cmd/wlselector`: la CLI (y `media.go`: ffprobe/ffmpeg).
 - `cmd/wlselector-gui`: la interfaz. Llama a la CLI con `--json` en segundo plano, así la ventana nunca se bloquea.

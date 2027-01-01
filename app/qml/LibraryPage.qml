@@ -93,9 +93,9 @@ Item {
             TextField {                  // el sitio que queda; si es poco, una línea para él solo
                 id: search
                 width: tools.width - tools.others < win.em * 13 ? tools.width : tools.width - tools.others
-                placeholderText: "Buscar fondos por nombre…  (Ctrl+F)"
+                placeholderText: Tr.t("Buscar fondos por nombre…  (Ctrl+F)")
                 onTextChanged: page.beginRestore()
-                Accessible.name: "Buscar fondos"
+                Accessible.name: Tr.t("Buscar fondos")
                 Keys.onDownPressed: grid.forceActiveFocus()
                 Keys.onReturnPressed: grid.forceActiveFocus()
                 Keys.onEscapePressed: { text = ""; grid.forceActiveFocus() }
@@ -105,33 +105,33 @@ Item {
                 id: screenBox
                 visible: Bridge.screenPicker
                 // [{text, value}]: value "" = esta pantalla, nombre = esa pantalla, "*" = todas
-                readonly property var options: [{ text: "Esta pantalla (" + Bridge.hostScreen + ")", value: "" }]
-                    .concat(Bridge.screens.map(s => ({ text: s.label + (s.primary ? " (principal)" : ""), value: s.name })))
-                    .concat([{ text: "Todas las pantallas", value: "*" }])
+                readonly property var options: [{ text: Tr.t("Esta pantalla (") + Bridge.hostScreen + ")", value: "" }]
+                    .concat(Bridge.screens.map(s => ({ text: s.label + (s.primary ? Tr.t(" (principal)") : ""), value: s.name })))
+                    .concat([{ text: Tr.t("Todas las pantallas"), value: "*" }])
                 model: options.map(o => o.text)
                 currentIndex: Math.max(0, options.findIndex(o => o.value === Bridge.target))
                 onActivated: (i) => Bridge.target = options[i].value
                 width: Math.min(tools.width, win.narrow ? win.em * 11 : Math.max(implicitWidth, 260))
                 ToolTip.visible: hovered
-                ToolTip.text: "Pantalla donde se aplica el fondo"
-                Accessible.name: "Aplicar en"
+                ToolTip.text: Tr.t("Pantalla donde se aplica el fondo")
+                Accessible.name: Tr.t("Aplicar en")
             }
             Button {
                 id: selectButton
-                text: "Seleccionar"
+                text: Tr.t("Seleccionar")
                 icon.name: "checkbox"
                 checkable: true
                 checked: page.selecting
                 onToggled: page.selecting = checked
                 ToolTip.visible: hovered
-                ToolTip.text: "Elegir varios fondos para eliminarlos"
+                ToolTip.text: Tr.t("Elegir varios fondos para eliminarlos")
             }
             ComboBox {
                 id: sortBox
-                model: ["Nombre (A-Z)", "Más recientes", "Más grandes"]
+                model: [Tr.t("Nombre (A-Z)"), Tr.t("Más recientes"), Tr.t("Más grandes")]
                 currentIndex: page.sortMode
                 onActivated: (i) => page.sortMode = i
-                Accessible.name: "Ordenar por"
+                Accessible.name: Tr.t("Ordenar por")
             }
         }
 
@@ -149,22 +149,22 @@ Item {
                 anchors { left: parent.left; right: parent.right; top: parent.top; margins: 8 }
                 columns: win.narrow ? 1 : 2
                 Texto {
-                    text: page.pickedCount === 0 ? "Haz clic en los fondos que quieras elegir"
-                        : page.pickedCount === 1 ? "1 fondo seleccionado" : page.pickedCount + " fondos seleccionados"
+                    text: page.pickedCount === 0 ? Tr.t("Haz clic en los fondos que quieras elegir")
+                        : page.pickedCount === 1 ? Tr.t("1 fondo seleccionado") : page.pickedCount + Tr.t(" fondos seleccionados")
                     font.weight: Font.DemiBold
                 }
                 Flow {
                     Layout.fillWidth: win.narrow
                     spacing: 8
-                    Button { text: "Seleccionar todo"; onClicked: page.pickAll(); ToolTip.visible: hovered; ToolTip.text: "Todos los que se ven ahora (Ctrl+A)" }
-                    Button { text: "Ninguno"; enabled: page.pickedCount > 0; onClicked: page.pickNone() }
+                    Button { text: Tr.t("Seleccionar todo"); onClicked: page.pickAll(); ToolTip.visible: hovered; ToolTip.text: Tr.t("Todos los que se ven ahora (Ctrl+A)") }
+                    Button { text: Tr.t("Ninguno"); enabled: page.pickedCount > 0; onClicked: page.pickNone() }
                     Button {
-                        text: "Eliminar…"
+                        text: Tr.t("Eliminar…")
                         icon.name: "edit-delete"
                         enabled: page.pickedCount > 0
                         onClicked: deleteDialog.open()
                     }
-                    Button { text: "Cancelar"; onClicked: page.stopSelecting() }
+                    Button { text: Tr.t("Cancelar"); onClicked: page.stopSelecting() }
                 }
             }
         }
@@ -172,17 +172,17 @@ Item {
         Flow {
             Layout.fillWidth: true
             spacing: 8
-            FilterChip { text: "Todos"; count: page.counts.all; checked: page.filter === "all"; onClicked: page.filter = "all" }
-            FilterChip { text: "Animados"; count: page.counts.video; checked: page.filter === "video"; onClicked: page.filter = "video" }
-            FilterChip { text: "Estáticos"; count: page.counts.static; checked: page.filter === "static"; onClicked: page.filter = "static" }
+            FilterChip { text: Tr.t("Todos"); count: page.counts.all; checked: page.filter === "all"; onClicked: page.filter = "all" }
+            FilterChip { text: Tr.t("Animados"); count: page.counts.video; checked: page.filter === "video"; onClicked: page.filter = "video" }
+            FilterChip { text: Tr.t("Estáticos"); count: page.counts.static; checked: page.filter === "static"; onClicked: page.filter = "static" }
             FilterChip {
-                text: "Escenas"; count: page.counts.scene
+                text: Tr.t("Escenas"); count: page.counts.scene
                 visible: page.counts.scene > 0
                 checked: page.filter === "scene"; onClicked: page.filter = "scene"
             }
-            FilterChip { text: "Favoritos"; count: page.counts.fav; checked: page.filter === "fav"; onClicked: page.filter = "fav" }
+            FilterChip { text: Tr.t("Favoritos"); count: page.counts.fav; checked: page.filter === "fav"; onClicked: page.filter = "fav" }
             FilterChip {
-                text: "Sin archivo"; count: page.counts.missing
+                text: Tr.t("Sin archivo"); count: page.counts.missing
                 visible: page.counts.missing > 0
                 checked: page.filter === "missing"; onClicked: page.filter = "missing"
             }
@@ -251,10 +251,10 @@ Item {
                     width: parent.width
                     horizontalAlignment: Text.AlignHCenter
                     size: 1.2
-                    text: !Bridge.loaded ? "Cargando biblioteca…"
-                        : page.all.length === 0 ? "Tu biblioteca está vacía"
-                        : search.text !== "" ? "Ningún fondo coincide con «" + search.text + "»"
-                        : "No hay fondos en este filtro"
+                    text: !Bridge.loaded ? Tr.t("Cargando biblioteca…")
+                        : page.all.length === 0 ? Tr.t("Tu biblioteca está vacía")
+                        : search.text !== "" ? Tr.t("Ningún fondo coincide con «") + search.text + "»"
+                        : Tr.t("No hay fondos en este filtro")
                 }
                 Texto {
                     width: parent.width
@@ -262,14 +262,14 @@ Item {
                     opacity: 0.7
                     visible: Bridge.loaded && page.all.length === 0
                     text: (Bridge.defaultFolder !== ""
-                           ? "Copia tus imágenes y vídeos en tu carpeta «" + Bridge.folderName + "» y aparecerán aquí solos. "
+                           ? Tr.t("Copia tus imágenes y vídeos en tu carpeta «") + Bridge.folderName + Tr.t("» y aparecerán aquí solos. ")
                            : "")
-                        + "También puedes añadir otra carpeta o arrastrar archivos a esta ventana. Los archivos no se copian ni se modifican."
+                        + Tr.t("También puedes añadir otra carpeta o arrastrar archivos a esta ventana. Los archivos no se copian ni se modifican.")
                 }
                 Button {
                     anchors.horizontalCenter: parent.horizontalCenter
                     visible: Bridge.loaded && page.all.length === 0 && Bridge.defaultFolder !== ""
-                    text: "Abrir la carpeta " + Bridge.folderName
+                    text: Tr.t("Abrir la carpeta ") + Bridge.folderName
                     icon.name: "folder-pictures"
                     highlighted: true
                     onClicked: Bridge.openDefaultFolder()
@@ -281,22 +281,22 @@ Item {
     // Confirmación de «Eliminar…» (modo «Seleccionar»)
     Dialogo {
         id: deleteDialog
-        title: page.pickedCount === 1 ? "¿Eliminar 1 fondo?" : "¿Eliminar " + page.pickedCount + " fondos?"
+        title: page.pickedCount === 1 ? Tr.t("¿Eliminar 1 fondo?") : Tr.t("¿Eliminar ") + page.pickedCount + Tr.t(" fondos?")
         onAboutToShow: trashBox.checked = true
             Casilla {
                 id: trashBox
-                text: "Mover también los archivos a la papelera"
+                text: Tr.t("Mover también los archivos a la papelera")
             }
             Texto {
                 opacity: 0.8
                 text: trashBox.checked
-                      ? "Los archivos irán a la papelera: si te arrepientes, los recuperas desde ahí y vuelven a aparecer en WLSelector. Los fondos del sistema (los de neko-void) no se pueden borrar: solo se quitan de la biblioteca."
-                      : "Solo se quitan de WLSelector. Los archivos se quedan en su carpeta y no vuelven a aparecer en la biblioteca."
+                      ? Tr.t("Los archivos irán a la papelera: si te arrepientes, los recuperas desde ahí y vuelven a aparecer en WLSelector. Los fondos del sistema (los de neko-void) no se pueden borrar: solo se quitan de la biblioteca.")
+                      : Tr.t("Solo se quitan de WLSelector. Los archivos se quedan en su carpeta y no vuelven a aparecer en la biblioteca.")
             }
         footer: DialogButtonBox {
-            Button { text: "Cancelar"; DialogButtonBox.buttonRole: DialogButtonBox.RejectRole }
+            Button { text: Tr.t("Cancelar"); DialogButtonBox.buttonRole: DialogButtonBox.RejectRole }
             Button {
-                text: trashBox.checked ? "Eliminar" : "Quitar de la biblioteca"
+                text: trashBox.checked ? Tr.t("Eliminar") : Tr.t("Quitar de la biblioteca")
                 icon.name: trashBox.checked ? "edit-delete" : "list-remove"
                 DialogButtonBox.buttonRole: DialogButtonBox.AcceptRole
             }
@@ -312,18 +312,18 @@ Item {
         id: menu
         property var target: null
         MenuItem {
-            text: "Aplicar"
+            text: Tr.t("Aplicar")
             icon.name: "dialog-ok-apply"
             enabled: menu.target && !menu.target.missing && menu.target.id !== Bridge.currentId
             onTriggered: Bridge.apply(menu.target.id)
         }
         MenuItem {
-            text: menu.target && menu.target.favorite ? "Quitar de favoritos" : "Marcar como favorito"
+            text: menu.target && menu.target.favorite ? Tr.t("Quitar de favoritos") : Tr.t("Marcar como favorito")
             icon.name: menu.target && menu.target.favorite ? "starred-symbolic" : "non-starred-symbolic"
             onTriggered: Bridge.setFavorite(menu.target.id, !menu.target.favorite)
         }
         MenuItem {
-            text: "Optimizar para mi pantalla…"
+            text: Tr.t("Optimizar para mi pantalla…")
             icon.name: "transform-scale"
             visible: menu.target && menu.target.kind === "video" && !menu.target.missing
             height: visible ? implicitHeight : 0
@@ -331,7 +331,7 @@ Item {
             onTriggered: Bridge.requestOptimize(menu.target.path)
         }
         MenuItem {
-            text: "Ajustar a mi pantalla…"
+            text: Tr.t("Ajustar a mi pantalla…")
             icon.name: "transform-crop"
             visible: menu.target && (menu.target.kind === "static" || menu.target.kind === "video") && !menu.target.missing
             height: visible ? implicitHeight : 0
@@ -339,20 +339,20 @@ Item {
             onTriggered: Bridge.openAdjust(menu.target.path, menu.target.name)
         }
         MenuItem {
-            text: "Ajustar escena…"
+            text: Tr.t("Ajustar escena…")
             icon.name: "configure"
             visible: menu.target && menu.target.kind === "scene" && !menu.target.missing
             height: visible ? implicitHeight : 0
             onTriggered: Bridge.openScene(menu.target.id, menu.target.path, menu.target.name)
         }
         MenuItem {
-            text: "Abrir carpeta contenedora"
+            text: Tr.t("Abrir carpeta contenedora")
             icon.name: "folder-open"
             onTriggered: Bridge.revealInFolder(menu.target.path)
         }
         MenuSeparator { }
         MenuItem {
-            text: "Quitar de la biblioteca…"
+            text: Tr.t("Quitar de la biblioteca…")
             icon.name: "list-remove"
             onTriggered: page.removeRequested(menu.target)
         }

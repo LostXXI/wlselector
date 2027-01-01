@@ -74,7 +74,7 @@ func startUI(widgets bool) bool {
 		return false
 	}
 	qml.Dir = dir
-	return true
+	return connectLanguage()
 }
 
 func timing() {
@@ -122,8 +122,9 @@ func runHud() int {
 	s.onToggle = func() { w.Call("close") }
 	s.onShow = func(images bool) {
 		t0 := time.Now()
-		b.loadStatus() // el fondo actual pudo cambiar mientras estaba oculto
-		b.loadList()   // y la lista, si se preparó al iniciar sesión (la vigilancia empieza al mostrarse; sin cambios no se redibuja)
+		refreshLanguage() // pudo cambiarse en Ajustes mientras estaba oculto
+		b.loadStatus()    // el fondo actual pudo cambiar mientras estaba oculto
+		b.loadList()      // y la lista, si se preparó al iniciar sesión (la vigilancia empieza al mostrarse; sin cambios no se redibuja)
 		w.Call(map[bool]string{false: "reopen", true: "reopenImages"}[images])
 		if b.glass { // KWin puede ignorar el desenfoque hasta que la ventana se ve
 			w.BlurBehind()
@@ -272,7 +273,7 @@ func darkColors() []qml.Color {
 
 // ── Workshop ────────────────────────────────────────────────────────────────
 
-// workshopPage conecta internal/workshop con la página («Workshop» en QML, app/qml/Taller.qml).
+// workshopPage conecta internal/workshop con su página («Workshop» o «Yandere» en QML, app/qml/Taller.qml).
 type workshopPage struct {
 	*qml.Object
 	rows *qml.Model
@@ -281,19 +282,31 @@ type workshopPage struct {
 func (p workshopPage) Clear()                       { p.rows.Reset(nil) }
 func (p workshopPage) Append(rows []map[string]any) { p.rows.Append(rows) }
 
+// connectWorkshop conecta las dos páginas: Wallhaven («Workshop» en QML) y yande.re («Yandere»).
 func connectWorkshop() bool {
+	return connectShop("Workshop", workshop.New) && connectShop("Yandere", workshop.NewYandere)
+}
+
+func connectShop(name string, create func(workshop.UI, func(func())) *workshop.Workshop) bool {
 	o := qml.NewObject("Taller.qml")
 	if o == nil {
 		return false
 	}
-	w := workshop.New(workshopPage{o, o.Model("model", "wp")}, qml.Post)
+	w := create(workshopPage{o, o.Model("model", "wp")}, qml.Post)
 	o.Do("setFolder", func(a qml.Args) { w.SetFolder(a.Str(0)) })
 	o.Do("setLibraryPaths", func(a qml.Args) { w.SetLibraryPaths(a.Strs(0)) })
 	o.Do("search", func(a qml.Args) { w.Search(a.Str(0), a.Str(1), a.Str(2), a.Str(3)) })
 	o.Do("loadMore", func(qml.Args) { w.LoadMore() })
 	o.Do("fetchTags", func(a qml.Args) { w.FetchTags(a.Str(0)) })
-	o.Do("download", func(a qml.Args) { w.Download(a.At(0).Get("id").StrOr(""), a.At(0).Get("full").StrOr(""), a.Bool(1)) })
+	o.Do("download", func(a qml.Args) {
+		wp := a.At(0)
+		file := wp.Get("file").StrOr("") // el original (yande.re); en Wallhaven, el mismo que se ve
+		if file == "" {
+			file = wp.Get("full").StrOr("")
+		}
+		w.Download(wp.Get("id").StrOr(""), file, a.Bool(1))
+	})
 	o.Handle("fileFor", func(a qml.Args) any { return w.FileFor(a.Str(0)) })
-	o.Expose("Workshop")
+	o.Expose(name)
 	return true
 }

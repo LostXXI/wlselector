@@ -56,19 +56,19 @@ Item {
         if (root.dm.selectedCount === 0) return
         if (!root.dm.useTrash) { askDelete(); return }
         if (root.dm.confirmTrash)
-            confirm("¿Mover a la papelera " + countText() + "?", function () { root.dm.trashSelected() })
+            confirm(Tr.t("¿Mover a la papelera ") + countText() + "?", function () { root.dm.trashSelected() })
         else
             root.dm.trashSelected()
     }
     function askDelete() {
         if (root.dm.selectedCount === 0) return
         if (root.dm.confirmDelete)
-            confirm("¿Eliminar definitivamente " + countText() + "?\nNo se puede deshacer.", function () { root.dm.deleteSelected() })
+            confirm(Tr.t("¿Eliminar definitivamente ") + countText() + Tr.t("?\nNo se puede deshacer."), function () { root.dm.deleteSelected() })
         else
             root.dm.deleteSelected()
     }
     function countText() {
-        return root.dm.selectedCount === 1 ? "el elemento seleccionado" : "los " + root.dm.selectedCount + " elementos seleccionados"
+        return root.dm.selectedCount === 1 ? Tr.t("el elemento seleccionado") : Tr.t("los ") + root.dm.selectedCount + Tr.t(" elementos seleccionados")
     }
     function startRename(row) {
         if (row < 0 || row >= root.dm.count) return
@@ -92,8 +92,8 @@ Item {
     function tipFor(row) {
         const p = root.dm.properties(row)
         if (!p.name) return ""
-        let t = p.name + "\nTipo: " + p.type + "\nModificado: " + p.modified
-        if (p.mime !== "inode/directory") t += "\nTamaño: " + p.size
+        let t = p.name + Tr.t("\nTipo: ") + p.type + Tr.t("\nModificado: ") + p.modified
+        if (p.mime !== "inode/directory") t += Tr.t("\nTamaño: ") + p.size
         return t
     }
 
@@ -463,15 +463,15 @@ Item {
         width: 300
         readonly property bool single: root.dm.selectedCount === 1
         readonly property bool dirItem: single && root.repeaterItem(root.menuRow) !== null && root.repeaterItem(root.menuRow).isDir
-        MItem { text: "Abrir"; font.bold: true; onTriggered: root.dm.openSelected() }
+        MItem { text: Tr.t("Abrir"); font.bold: true; onTriggered: root.dm.openSelected() }
         Menu {
             id: openWithMenu
-            title: "Abrir con"
+            title: Tr.t("Abrir con")
             Instantiator {
                 model: root.apps
                 delegate: MenuItem {
                     required property var modelData
-                    text: modelData.name + (modelData.isDefault ? "  (predeterminada)" : "")
+                    text: modelData.name + (modelData.isDefault ? Tr.t("  (predeterminada)") : "")
                     icon.source: modelData.icon !== "" ? "image://icono/" + modelData.icon : ""
                     icon.width: 16; icon.height: 16
                     onTriggered: root.dm.openWith(root.menuRow, modelData.id)
@@ -479,34 +479,34 @@ Item {
                 onObjectAdded: (i, o) => openWithMenu.insertItem(i, o)
                 onObjectRemoved: (i, o) => openWithMenu.removeItem(o)
             }
-            MItem { text: "(ninguna aplicación)"; enabled: false; visible: root.apps.length === 0 }
+            MItem { text: Tr.t("(ninguna aplicación)"); enabled: false; visible: root.apps.length === 0 }
         }
         MenuSeparator { }
-        MItem { text: "Cortar"; onTriggered: root.dm.copySelected(true) }
-        MItem { text: "Copiar"; onTriggered: root.dm.copySelected(false) }
-        MItem { text: "Copiar la ruta completa"; onTriggered: root.dm.copyPaths() }
-        MItem { text: "Pegar dentro de la carpeta"; visible: itemMenu.dirItem; enabled: root.dm.canPaste(); onTriggered: root.dm.paste(root.menuRow) }
-        MItem { text: root.dm.useTrash ? "Mover a la papelera" : "Eliminar"; onTriggered: root.askTrash() }
-        MItem { text: "Eliminar definitivamente"; visible: root.dm.useTrash; onTriggered: root.askDelete() }
-        MItem { text: "Renombrar"; visible: itemMenu.single; onTriggered: root.startRename(root.menuRow) }
+        MItem { text: Tr.t("Cortar"); onTriggered: root.dm.copySelected(true) }
+        MItem { text: Tr.t("Copiar"); onTriggered: root.dm.copySelected(false) }
+        MItem { text: Tr.t("Copiar la ruta completa"); onTriggered: root.dm.copyPaths() }
+        MItem { text: Tr.t("Pegar dentro de la carpeta"); visible: itemMenu.dirItem; enabled: root.dm.canPaste(); onTriggered: root.dm.paste(root.menuRow) }
+        MItem { text: root.dm.useTrash ? Tr.t("Mover a la papelera") : Tr.t("Eliminar"); onTriggered: root.askTrash() }
+        MItem { text: Tr.t("Eliminar definitivamente"); visible: root.dm.useTrash; onTriggered: root.askDelete() }
+        MItem { text: Tr.t("Renombrar"); visible: itemMenu.single; onTriggered: root.startRename(root.menuRow) }
         MSep { visible: !root.dm.allSticky }
         MItem {
-            text: "Fijar en la posición actual"
+            text: Tr.t("Fijar en la posición actual")
             visible: !root.dm.allSticky
             checkable: true
             checked: itemMenu.visible && root.repeaterItem(root.menuRow) !== null && root.repeaterItem(root.menuRow).sticky
             onTriggered: root.dm.setStickySelected(checked)
         }
         MenuSeparator { }
-        MItem { text: "Propiedades"; visible: itemMenu.single; onTriggered: { propsDialog.info = root.dm.properties(root.menuRow); propsDialog.open() } }
+        MItem { text: Tr.t("Propiedades"); visible: itemMenu.single; onTriggered: { propsDialog.info = root.dm.properties(root.menuRow); propsDialog.open() } }
     }
 
     Menu {                                            // el acceso de la Papelera (como pcmanfm-qt)
         id: trashMenu
         width: 260
-        MenuItem { text: "Abrir"; font.bold: true; onTriggered: root.dm.open(root.menuRow) }
+        MenuItem { text: Tr.t("Abrir"); font.bold: true; onTriggered: root.dm.open(root.menuRow) }
         MItem {
-            text: "Fijar en la posición actual"
+            text: Tr.t("Fijar en la posición actual")
             visible: !root.dm.allSticky
             checkable: true
             checked: trashMenu.visible && root.repeaterItem(root.menuRow) !== null && root.repeaterItem(root.menuRow).sticky
@@ -514,43 +514,43 @@ Item {
         }
         MenuSeparator { }
         MenuItem {
-            text: "Vaciar la papelera"
+            text: Tr.t("Vaciar la papelera")
             enabled: trashMenu.visible && root.dm.trashCount() > 0
-            onTriggered: root.confirm("¿Vaciar la papelera?\nSe eliminarán definitivamente todos sus elementos.", function () { root.dm.emptyTrash() })
+            onTriggered: root.confirm(Tr.t("¿Vaciar la papelera?\nSe eliminarán definitivamente todos sus elementos."), function () { root.dm.emptyTrash() })
         }
     }
 
     Menu {                                            // mismo orden que el de pcmanfm-qt 2.x
         id: desktopMenu
         width: 340
-        MenuItem { text: "Abrir en una terminal"; icon.source: "image://icono/utilities-terminal"; onTriggered: root.dm.openTerminal() }
+        MenuItem { text: Tr.t("Abrir en una terminal"); icon.source: "image://icono/utilities-terminal"; onTriggered: root.dm.openTerminal() }
         Menu {
-            title: "Crear nuevo"
-            MenuItem { text: "Carpeta"; icon.source: "image://icono/folder-new"; onTriggered: root.newFolder() }
-            MenuItem { text: "Archivo vacío"; icon.source: "image://icono/document-new"; onTriggered: root.newFile() }
+            title: Tr.t("Crear nuevo")
+            MenuItem { text: Tr.t("Carpeta"); icon.source: "image://icono/folder-new"; onTriggered: root.newFolder() }
+            MenuItem { text: Tr.t("Archivo vacío"); icon.source: "image://icono/document-new"; onTriggered: root.newFile() }
         }
-        MenuItem { text: "Pegar"; icon.source: "image://icono/edit-paste"; enabled: desktopMenu.visible && root.dm.canPaste(); onTriggered: root.dm.paste(-1) }
-        MenuItem { text: "Seleccionar todo"; icon.source: "image://icono/edit-select-all"; onTriggered: root.dm.selectAll() }
+        MenuItem { text: Tr.t("Pegar"); icon.source: "image://icono/edit-paste"; enabled: desktopMenu.visible && root.dm.canPaste(); onTriggered: root.dm.paste(-1) }
+        MenuItem { text: Tr.t("Seleccionar todo"); icon.source: "image://icono/edit-select-all"; onTriggered: root.dm.selectAll() }
         Menu {
-            title: "Ordenar"
-            MenuItem { text: "Por nombre"; checkable: true; checked: root.dm.sortColumn === "name"; onTriggered: root.dm.setSort("name") }
-            MenuItem { text: "Por tipo"; checkable: true; checked: root.dm.sortColumn === "type"; onTriggered: root.dm.setSort("type") }
-            MenuItem { text: "Por tamaño"; checkable: true; checked: root.dm.sortColumn === "size"; onTriggered: root.dm.setSort("size") }
-            MenuItem { text: "Por fecha de modificación"; checkable: true; checked: root.dm.sortColumn === "mtime"; onTriggered: root.dm.setSort("mtime") }
+            title: Tr.t("Ordenar")
+            MenuItem { text: Tr.t("Por nombre"); checkable: true; checked: root.dm.sortColumn === "name"; onTriggered: root.dm.setSort("name") }
+            MenuItem { text: Tr.t("Por tipo"); checkable: true; checked: root.dm.sortColumn === "type"; onTriggered: root.dm.setSort("type") }
+            MenuItem { text: Tr.t("Por tamaño"); checkable: true; checked: root.dm.sortColumn === "size"; onTriggered: root.dm.setSort("size") }
+            MenuItem { text: Tr.t("Por fecha de modificación"); checkable: true; checked: root.dm.sortColumn === "mtime"; onTriggered: root.dm.setSort("mtime") }
             MenuSeparator { }
-            MenuItem { text: "Ascendente"; checkable: true; checked: root.dm.sortAscending; onTriggered: root.dm.setSortAscending(true) }
-            MenuItem { text: "Descendente"; checkable: true; checked: !root.dm.sortAscending; onTriggered: root.dm.setSortAscending(false) }
+            MenuItem { text: Tr.t("Ascendente"); checkable: true; checked: root.dm.sortAscending; onTriggered: root.dm.setSortAscending(true) }
+            MenuItem { text: Tr.t("Descendente"); checkable: true; checked: !root.dm.sortAscending; onTriggered: root.dm.setSortAscending(false) }
             MenuSeparator { }
-            MenuItem { text: "Carpetas primero"; checkable: true; checked: root.dm.folderFirst; onTriggered: root.dm.setFolderFirst(checked) }
-            MenuItem { text: "Ocultos al final"; checkable: true; checked: root.dm.hiddenLast; onTriggered: root.dm.setHiddenLast(checked) }
+            MenuItem { text: Tr.t("Carpetas primero"); checkable: true; checked: root.dm.folderFirst; onTriggered: root.dm.setFolderFirst(checked) }
+            MenuItem { text: Tr.t("Ocultos al final"); checkable: true; checked: root.dm.hiddenLast; onTriggered: root.dm.setHiddenLast(checked) }
         }
-        MenuItem { text: "Mostrar ocultos"; checkable: true; checked: root.dm.showHidden; onTriggered: root.dm.setShowHidden(checked) }
+        MenuItem { text: Tr.t("Mostrar ocultos"); checkable: true; checked: root.dm.showHidden; onTriggered: root.dm.setShowHidden(checked) }
         MenuSeparator { }
-        MenuItem { text: "Ocultar los elementos del escritorio"; checkable: true; checked: root.dm.hideItems; onTriggered: root.dm.setHideItems(checked) }
-        MenuItem { text: "Crear lanzador"; enabled: !root.dm.hideItems; onTriggered: launcherDialog.open() }
-        MenuItem { text: "Preferencias del escritorio"; icon.source: "image://icono/preferences-desktop"; onTriggered: prefsDialog.open() }
+        MenuItem { text: Tr.t("Ocultar los elementos del escritorio"); checkable: true; checked: root.dm.hideItems; onTriggered: root.dm.setHideItems(checked) }
+        MenuItem { text: Tr.t("Crear lanzador"); enabled: !root.dm.hideItems; onTriggered: launcherDialog.open() }
+        MenuItem { text: Tr.t("Preferencias del escritorio"); icon.source: "image://icono/preferences-desktop"; onTriggered: prefsDialog.open() }
         MenuSeparator { }
-        MenuItem { text: "Cambiar el fondo (WLSelector)…"; icon.source: "image://icono/preferences-desktop-wallpaper"; onTriggered: root.dm.openWLSelector() }
+        MenuItem { text: Tr.t("Cambiar el fondo (WLSelector)…"); icon.source: "image://icono/preferences-desktop-wallpaper"; onTriggered: root.dm.openWLSelector() }
     }
 
     // ── Menús de Caja (MATE), con sus textos traducidos ──
@@ -633,12 +633,12 @@ Item {
         property string text
         anchors.centerIn: Overlay.overlay
         modal: true
-        title: "Confirmar"
+        title: Tr.t("Confirmar")
         width: Math.min(420, root.width - 32)
         Label { width: parent.width; text: confirmDialog.text; wrapMode: Text.Wrap }
         footer: DialogButtonBox {
-            Button { text: "Sí"; DialogButtonBox.buttonRole: DialogButtonBox.AcceptRole }
-            Button { text: "No"; DialogButtonBox.buttonRole: DialogButtonBox.RejectRole }
+            Button { text: Tr.t("Sí"); DialogButtonBox.buttonRole: DialogButtonBox.AcceptRole }
+            Button { text: Tr.t("No"); DialogButtonBox.buttonRole: DialogButtonBox.RejectRole }
         }
         onAccepted: { if (root.confirmAction) root.confirmAction(); root.confirmAction = null; desk.forceActiveFocus() }
         onRejected: { root.confirmAction = null; desk.forceActiveFocus() }
@@ -649,7 +649,7 @@ Item {
         property var info: ({})
         anchors.centerIn: Overlay.overlay
         modal: true
-        title: "Propiedades"
+        title: Tr.t("Propiedades")
         width: Math.min(500, root.width - 32)
         ColumnLayout {
             width: parent.width
@@ -664,26 +664,26 @@ Item {
                 columnSpacing: 14
                 rowSpacing: 6
                 Layout.fillWidth: true
-                Label { text: "Tipo:"; opacity: 0.7 }
+                Label { text: Tr.t("Tipo:"); opacity: 0.7 }
                 Label { text: propsDialog.info.type || ""; wrapMode: Text.Wrap; Layout.fillWidth: true }
-                Label { text: "Tamaño:"; opacity: 0.7 }
+                Label { text: Tr.t("Tamaño:"); opacity: 0.7 }
                 Label { text: propsDialog.info.size || ""; Layout.fillWidth: true }
-                Label { text: "Ubicación:"; opacity: 0.7 }
+                Label { text: Tr.t("Ubicación:"); opacity: 0.7 }
                 Label { text: propsDialog.info.location || ""; wrapMode: Text.WrapAnywhere; Layout.fillWidth: true }
-                Label { text: "Destino / orden:"; opacity: 0.7; visible: !!propsDialog.info.target }
+                Label { text: Tr.t("Destino / orden:"); opacity: 0.7; visible: !!propsDialog.info.target }
                 Label { text: propsDialog.info.target || ""; visible: !!propsDialog.info.target; wrapMode: Text.WrapAnywhere; Layout.fillWidth: true }
-                Label { text: "Modificado:"; opacity: 0.7 }
+                Label { text: Tr.t("Modificado:"); opacity: 0.7 }
                 Label { text: propsDialog.info.modified || ""; wrapMode: Text.Wrap; Layout.fillWidth: true }
-                Label { text: "Último acceso:"; opacity: 0.7 }
+                Label { text: Tr.t("Último acceso:"); opacity: 0.7 }
                 Label { text: propsDialog.info.accessed || ""; wrapMode: Text.Wrap; Layout.fillWidth: true }
-                Label { text: "Propietario:"; opacity: 0.7 }
+                Label { text: Tr.t("Propietario:"); opacity: 0.7 }
                 Label { text: propsDialog.info.owner || ""; wrapMode: Text.Wrap; Layout.fillWidth: true }
-                Label { text: "Permisos:"; opacity: 0.7 }
+                Label { text: Tr.t("Permisos:"); opacity: 0.7 }
                 Label { text: propsDialog.info.permissions || ""; font.family: "monospace" }
             }
         }
         footer: DialogButtonBox {
-            Button { text: "Cerrar"; DialogButtonBox.buttonRole: DialogButtonBox.RejectRole }
+            Button { text: Tr.t("Cerrar"); DialogButtonBox.buttonRole: DialogButtonBox.RejectRole }
         }
         onClosed: desk.forceActiveFocus()
     }
@@ -692,7 +692,7 @@ Item {
         id: launcherDialog
         anchors.centerIn: Overlay.overlay
         modal: true
-        title: "Crear lanzador"
+        title: Tr.t("Crear lanzador")
         width: Math.min(460, root.width - 32)
         onOpened: { lName.text = ""; lCmd.text = ""; lIcon.text = ""; lTerm.checked = false; lName.forceActiveFocus() }
         GridLayout {
@@ -700,24 +700,24 @@ Item {
             columns: 2
             columnSpacing: 12
             rowSpacing: 8
-            Label { text: "Nombre:" }
-            TextField { id: lName; Layout.fillWidth: true; placeholderText: "Mi programa" }
-            Label { text: "Orden:" }
+            Label { text: Tr.t("Nombre:") }
+            TextField { id: lName; Layout.fillWidth: true; placeholderText: Tr.t("Mi programa") }
+            Label { text: Tr.t("Orden:") }
             TextField { id: lCmd; Layout.fillWidth: true; placeholderText: "firefox" }
-            Label { text: "Icono:" }
+            Label { text: Tr.t("Icono:") }
             RowLayout {
                 Layout.fillWidth: true
-                TextField { id: lIcon; Layout.fillWidth: true; placeholderText: "nombre del icono o ruta" }
+                TextField { id: lIcon; Layout.fillWidth: true; placeholderText: Tr.t("nombre del icono o ruta") }
                 Image { source: "image://icono/" + (lIcon.text !== "" ? lIcon.text : "application-x-executable"); sourceSize: Qt.size(32, 32) }
             }
             Item { width: 1 }
-            CheckBox { id: lTerm; text: "Ejecutar en una terminal" }
+            CheckBox { id: lTerm; text: Tr.t("Ejecutar en una terminal") }
         }
         footer: DialogButtonBox {
-            Button { text: "Crear"; enabled: lName.text.trim() !== "" && lCmd.text.trim() !== ""; DialogButtonBox.buttonRole: DialogButtonBox.AcceptRole }
-            Button { text: "Cancelar"; DialogButtonBox.buttonRole: DialogButtonBox.RejectRole }
+            Button { text: Tr.t("Crear"); enabled: lName.text.trim() !== "" && lCmd.text.trim() !== ""; DialogButtonBox.buttonRole: DialogButtonBox.AcceptRole }
+            Button { text: Tr.t("Cancelar"); DialogButtonBox.buttonRole: DialogButtonBox.RejectRole }
         }
-        onAccepted: { if (!root.dm.createLauncher(lName.text, lCmd.text, lIcon.text, lTerm.checked)) root.say("No se pudo crear el lanzador") }
+        onAccepted: { if (!root.dm.createLauncher(lName.text, lCmd.text, lIcon.text, lTerm.checked)) root.say(Tr.t("No se pudo crear el lanzador")) }
         onClosed: desk.forceActiveFocus()
     }
 
@@ -727,7 +727,7 @@ Item {
         id: prefsDialog
         anchors.centerIn: Overlay.overlay
         modal: true
-        title: "Preferencias del escritorio"
+        title: Tr.t("Preferencias del escritorio")
         width: Math.min(720, root.width - 40)
         height: Math.min(680, root.height - 40)
         property var p: ({})
@@ -770,9 +770,9 @@ Item {
             TabBar {
                 id: tabs
                 Layout.fillWidth: true
-                TabButton { text: "General" }
-                TabButton { text: "Fondo" }
-                TabButton { text: "Avanzado" }
+                TabButton { text: Tr.t("General") }
+                TabButton { text: Tr.t("Fondo") }
+                TabButton { text: Tr.t("Avanzado") }
             }
         }
 
@@ -787,25 +787,25 @@ Item {
                     width: parent.width
                     spacing: 10
                     Group {
-                        title: "Iconos"
+                        title: Tr.t("Iconos")
                         RowLayout {
                             anchors.fill: parent
-                            Label { text: "Tamaño de los iconos:" }
+                            Label { text: Tr.t("Tamaño de los iconos:") }
                             ComboBox { id: pIcon; model: prefsDialog.sizes.map(s => s + " × " + s); Layout.fillWidth: true }
                         }
                     }
                     Group {
-                        title: "Texto de los nombres"
+                        title: Tr.t("Texto de los nombres")
                         GridLayout {
                             anchors.fill: parent
                             columns: 2
-                            Label { text: "Letra:" }
+                            Label { text: Tr.t("Letra:") }
                             RowLayout {
                                 Layout.fillWidth: true
                                 ComboBox { id: pFont; Layout.fillWidth: true }
                                 SpinBox { id: pFontSize; from: 5; to: 72 }
                             }
-                            Label { text: "Color del texto:" }
+                            Label { text: Tr.t("Color del texto:") }
                             RowLayout {
                                 TextField { id: pFg; Layout.preferredWidth: 90 }
                                 Rectangle { width: 22; height: 22; radius: 3; color: pFg.text; border.color: "gray" }
@@ -814,7 +814,7 @@ Item {
                                     Swatch { required property string modelData; hex: modelData; onPicked: (h) => pFg.text = h }
                                 }
                             }
-                            CheckBox { id: pShadowOn; text: "Color de la sombra:" }
+                            CheckBox { id: pShadowOn; text: Tr.t("Color de la sombra:") }
                             RowLayout {
                                 enabled: pShadowOn.checked
                                 TextField { id: pShadow; Layout.preferredWidth: 90 }
@@ -827,17 +827,17 @@ Item {
                         }
                     }
                     Group {
-                        title: "Espaciado"
+                        title: Tr.t("Espaciado")
                         ColumnLayout {
                             anchors.fill: parent
                             RowLayout {
-                                Label { text: "Márgenes mínimos de los elementos:" }
+                                Label { text: Tr.t("Márgenes mínimos de los elementos:") }
                                 SpinBox { id: pMw; from: 0; to: 48; onValueModified: if (pLock.checked) pMh.value = value }
                                 Label { text: "×" }
                                 SpinBox { id: pMh; from: 0; to: 48; onValueModified: if (pLock.checked) pMw.value = value }
-                                CheckBox { id: pLock; text: "Bloquear"; onToggled: if (checked) pMh.value = pMw.value }
+                                CheckBox { id: pLock; text: Tr.t("Bloquear"); onToggled: if (checked) pMh.value = pMw.value }
                             }
-                            Label { text: "Márgenes del área de trabajo:" }
+                            Label { text: Tr.t("Márgenes del área de trabajo:") }
                             GridLayout {                    // en cruz, como pcmanfm-qt
                                 columns: 3
                                 Layout.alignment: Qt.AlignHCenter
@@ -853,8 +853,8 @@ Item {
                             }
                         }
                     }
-                    CheckBox { id: pSticky; text: "Fijar todos los elementos en su posición" }
-                    CheckBox { id: pSingle; text: "Abrir con un solo clic" }
+                    CheckBox { id: pSticky; text: Tr.t("Fijar todos los elementos en su posición") }
+                    CheckBox { id: pSingle; text: Tr.t("Abrir con un solo clic") }
                 }
             }
 
@@ -864,9 +864,9 @@ Item {
                 Label {
                     Layout.fillWidth: true
                     wrapMode: Text.Wrap
-                    text: "El fondo del escritorio (imágenes y vídeos animados) lo pone WLSelector."
+                    text: Tr.t("El fondo del escritorio (imágenes y vídeos animados) lo pone WLSelector.")
                 }
-                Button { text: "Abrir WLSelector"; onClicked: { prefsDialog.close(); root.dm.openWLSelector() } }
+                Button { text: Tr.t("Abrir WLSelector"); onClicked: { prefsDialog.close(); root.dm.openWLSelector() } }
                 Item { Layout.fillHeight: true }
             }
 
@@ -874,38 +874,38 @@ Item {
             ColumnLayout {
                 spacing: 10
                 Group {
-                    title: "Accesos visibles"
+                    title: Tr.t("Accesos visibles")
                     ColumnLayout {
                         anchors.fill: parent
-                        CheckBox { id: pHome; text: "Carpeta personal"; icon.source: "image://icono/user-home" }
-                        CheckBox { id: pTrash; text: "Papelera"; icon.source: "image://icono/user-trash" }
-                        CheckBox { id: pComputer; text: "Equipo"; icon.source: "image://icono/computer" }
-                        CheckBox { id: pNetwork; text: "Red"; icon.source: "image://icono/folder-network" }
+                        CheckBox { id: pHome; text: Tr.t("Carpeta personal"); icon.source: "image://icono/user-home" }
+                        CheckBox { id: pTrash; text: Tr.t("Papelera"); icon.source: "image://icono/user-trash" }
+                        CheckBox { id: pComputer; text: Tr.t("Equipo"); icon.source: "image://icono/computer" }
+                        CheckBox { id: pNetwork; text: Tr.t("Red"); icon.source: "image://icono/folder-network" }
                     }
                 }
                 Group {
-                    title: "Escritorio"
+                    title: Tr.t("Escritorio")
                     RowLayout {
                         anchors.fill: parent
-                        Label { text: "Carpeta del escritorio:" }
+                        Label { text: Tr.t("Carpeta del escritorio:") }
                         TextField { text: prefsDialog.p.folder || ""; readOnly: true; Layout.fillWidth: true }
                     }
                 }
-                CheckBox { id: pNoTips; text: "No mostrar descripciones de los archivos" }
-                CheckBox { id: pHidden; text: "Mostrar archivos ocultos" }
+                CheckBox { id: pNoTips; text: Tr.t("No mostrar descripciones de los archivos") }
+                CheckBox { id: pHidden; text: Tr.t("Mostrar archivos ocultos") }
                 Label {
                     Layout.fillWidth: true
                     wrapMode: Text.Wrap
                     opacity: 0.75
                     font.pixelSize: 11
-                    text: "Se guardan en " + root.dm.settingsFile + " (el perfil «" + (prefsDialog.p.profile || "") + "» del escritorio de pcmanfm-qt)."
+                    text: Tr.t("Se guardan en ") + root.dm.settingsFile + Tr.t(" (el perfil «") + (prefsDialog.p.profile || "") + Tr.t("» del escritorio de pcmanfm-qt).")
                 }
                 Item { Layout.fillHeight: true }
             }
         }
         footer: DialogButtonBox {
-            Button { text: "Aceptar"; DialogButtonBox.buttonRole: DialogButtonBox.AcceptRole }
-            Button { text: "Cancelar"; DialogButtonBox.buttonRole: DialogButtonBox.RejectRole }
+            Button { text: Tr.t("Aceptar"); DialogButtonBox.buttonRole: DialogButtonBox.AcceptRole }
+            Button { text: Tr.t("Cancelar"); DialogButtonBox.buttonRole: DialogButtonBox.RejectRole }
         }
         onAccepted: {
             const sc = []

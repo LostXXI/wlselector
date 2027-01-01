@@ -31,6 +31,7 @@ func runDesktop() int {
 	if !startUI(true) {
 		return 1
 	}
+	followLanguage()
 	if !capture {
 		go ensureThumbnailer()
 	}
