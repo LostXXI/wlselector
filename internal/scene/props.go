@@ -54,6 +54,10 @@ func (p Property) Editable() bool {
 	return false
 }
 
+// HasValue dice si la propiedad tiene un valor que usa la escena: las que se pueden cambiar y las imágenes propias
+// («scenetexture»: un archivo de la carpeta de la escena; ver usertex.go).
+func (p Property) HasValue() bool { return p.Editable() || p.Type == "scenetexture" }
+
 // ReadProperties lee las propiedades de la escena de esa carpeta, en el orden en que las puso el autor. La
 // «schemecolor» (el color que Wallpaper Engine usa para su interfaz) también se lista: muchas escenas la usan.
 func ReadProperties(dir string) ([]Property, error) {
@@ -108,7 +112,7 @@ func readProperty(name string, m map[string]any, loc map[string]string) Property
 	case "combo":
 		pr.Value = valueText(m["value"])
 		pr.Options = comboOptions(m["options"], loc)
-	case "textinput":
+	case "textinput", "scenetexture":
 		pr.Value = str(m["value"])
 	}
 	return pr
@@ -131,7 +135,7 @@ func comboOptions(v any, loc map[string]string) []Option {
 func Defaults(props []Property) Values {
 	v := Values{}
 	for _, p := range props {
-		if p.Editable() {
+		if p.HasValue() {
 			v[p.Name] = p.Value
 		}
 	}
@@ -143,7 +147,7 @@ func Defaults(props []Property) Values {
 func Merge(props []Property, user Values) Values {
 	v := Defaults(props)
 	for _, p := range props {
-		if u, ok := user[p.Name]; ok && p.Editable() {
+		if u, ok := user[p.Name]; ok && p.HasValue() {
 			if c, err := p.Parse(u); err == nil {
 				v[p.Name] = c
 			}
@@ -188,6 +192,15 @@ func (p Property) Parse(v any) (any, error) {
 		return nil, fmt.Errorf("%s no tiene la opción «%s»", p.Name, s)
 	case "textinput":
 		return s, nil
+	case "scenetexture": // un archivo de la carpeta de la escena (o "", la imagen del autor)
+		s = strings.TrimSpace(s)
+		if s == "" {
+			return "", nil
+		}
+		if rel, ok := safe(s); ok && rel != "." {
+			return rel, nil
+		}
+		return nil, fmt.Errorf("%s espera un archivo dentro de la carpeta de la escena, no «%s»", p.Name, s)
 	}
 	return nil, fmt.Errorf("%s no se puede cambiar", p.Name)
 }

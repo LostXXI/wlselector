@@ -44,13 +44,18 @@ type userTexture struct {
 	Type string `json:"type"`
 }
 
-// withUserTextures pone las portadas de lo que suena en sus ranuras. El nombre lleva detrás, tras un salto de línea,
-// la imagen del autor: es la que se ve mientras no hay portada (en el editor de Wallpaper Engine, el «hueco»). Las
-// demás (null, o el nombre de una opción con la que el usuario elige su imagen) dejan la del autor.
+// withUserTextures marca las ranuras que no usan la imagen del autor: las portadas de lo que suena ({"name":
+// "$mediaThumbnail", "type": "system"}) y las imágenes propias del usuario (el nombre de una propiedad «scenetexture»:
+// ver usertex.go). El nombre lleva detrás, tras un salto de línea, la imagen del autor: es la que se ve mientras no hay
+// otra (en el editor de Wallpaper Engine, el «hueco»). Las demás (null) dejan la del autor.
 func withUserTextures(textures []*string, user []json.RawMessage) []*string {
 	for i, raw := range user {
 		var u userTexture
-		if json.Unmarshal(raw, &u) != nil || u.Type != "system" || !strings.HasPrefix(u.Name, "$media") {
+		var prop string
+		switch {
+		case json.Unmarshal(raw, &prop) == nil && prop != "":
+			u.Name = userPrefix + prop
+		case json.Unmarshal(raw, &u) != nil || u.Type != "system" || !strings.HasPrefix(u.Name, "$media"):
 			continue
 		}
 		for len(textures) <= i {
@@ -69,7 +74,7 @@ func withUserTextures(textures []*string, user []json.RawMessage) []*string {
 // authorTexture da la imagen del autor de una ranura con portada (para medir la capa: la portada puede tener otra
 // forma, y se estira al tamaño que tenía la del autor, como en Wallpaper Engine).
 func authorTexture(name string) string {
-	if sys, fallback, ok := strings.Cut(name, "\n"); ok && strings.HasPrefix(sys, "$media") {
+	if sys, fallback, ok := strings.Cut(name, "\n"); ok && (strings.HasPrefix(sys, "$media") || strings.HasPrefix(sys, userPrefix)) {
 		return fallback
 	}
 	return name

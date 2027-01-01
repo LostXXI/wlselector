@@ -133,6 +133,19 @@ for p in mpv mpvpaper ffmpeg ffprobe; do
         echo '#!/bin/sh'
         echo "# WLSelector (AppImage): $p con las bibliotecas que trae; ver usr/herramientas/LICENCIAS."
         echo '[ -n "${LIBVA_DRIVERS_PATH:-}" ] || export LIBVA_DRIVERS_PATH=/usr/lib/x86_64-linux-gnu/dri:/usr/lib64/dri-nonfree:/usr/lib64/dri-freeworld:/usr/lib64/dri:/usr/lib/dri:/run/opengl-driver/lib/dri'
+        if [ "$p" = mpvpaper ]; then
+            # mpvpaper usa el EGL de Mesa del sistema, y el de una distribución reciente pide la Wayland con la que se
+            # compiló (Mesa con Wayland 1.24: wl_fixes_interface). Con la de dentro (1.23) no arranca («Failed to get
+            # EGL display»). Si la del sistema vale (tiene wl_proxy_marshal_flags: la 1.20 o más nueva), se carga
+            # antes; si no (Ubuntu 20.04, Debian 11), la de dentro. Primero las carpetas de 64 bits (en Fedora, /usr/lib
+            # es la de 32).
+            echo 'for d in /usr/lib/x86_64-linux-gnu /usr/lib64 /usr/lib /lib/x86_64-linux-gnu /lib64; do'
+            echo '    if [ -e "$d/libwayland-client.so.0" ]; then'
+            echo '        grep -q wl_proxy_marshal_flags "$d/libwayland-client.so.0" && export LD_PRELOAD="$d/libwayland-client.so.0${LD_PRELOAD:+:$LD_PRELOAD}"'
+            echo '        break'
+            echo '    fi'
+            echo 'done'
+        fi
         echo 'exec "$(dirname "$(readlink -f "$0")")/../libexec/'"$p"'" "$@"'
     } > "$HT/bin/$p"
     chmod 755 "$HT/bin/$p"

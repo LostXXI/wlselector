@@ -26,6 +26,7 @@ import (
 
 	"github.com/LostXXI/wlselector/internal/backend"
 	"github.com/LostXXI/wlselector/internal/jsonv"
+	"github.com/LostXXI/wlselector/internal/livefeed"
 	"github.com/LostXXI/wlselector/internal/pause"
 	"github.com/LostXXI/wlselector/internal/sys"
 )
@@ -295,8 +296,9 @@ func (b *Backend) sceneBody(path string) string {
   d.writeConfig("Cli", %s);
   d.writeConfig("Fps", %d);
   d.writeConfig("Quality", %s);
+  d.writeConfig("Still", %s);
   %s`, jsonv.Text(path), jsonv.Text(sceneCLI()), SceneSettings.FPS,
-		strconv.FormatFloat(SceneSettings.Quality, 'f', 2, 64), scenePause(b.PauseSettings()))
+		strconv.FormatFloat(SceneSettings.Quality, 'f', 2, 64), jsonv.Text(livefeed.CachedStill(path)), scenePause(b.PauseSettings()))
 }
 
 // sceneCLI es el programa wlselector que dibuja las escenas.

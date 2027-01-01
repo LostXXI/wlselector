@@ -63,6 +63,16 @@ WallpaperItem {
 
     Rectangle { anchors.fill: parent; color: "black" }
 
+    // Mientras la escena empieza, la imagen fija de la última vez (la deja la propia escena), en vez de negro.
+    Image {
+        anchors.fill: parent
+        visible: source != "" && scene.opacity < 1
+        source: root.configuration.Still ? "file://" + root.configuration.Still.split("/").map(encodeURIComponent).join("/") : ""
+        fillMode: Image.PreserveAspectCrop
+        asynchronous: false   // (una imagen local: así ya está al primer fotograma del fondo)
+        cache: false
+    }
+
     WLScene {
         id: scene
         anchors.fill: parent
@@ -72,7 +82,7 @@ WallpaperItem {
         quality: root.configuration.Quality
         paused: root.covered || root.lowBattery
         opacity: showing ? 1 : 0
-        Behavior on opacity { NumberAnimation { duration: 400 } }
+        Behavior on opacity { NumberAnimation { duration: 250 } }
     }
 
     Text {

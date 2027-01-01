@@ -820,6 +820,31 @@ necesitaría tu sesión web de Steam, y nunca la pide.
     Las capas enganchadas a un punto del esqueleto lo siguen; los huesos con físicas rebotan (un muelle con la masa,
     rigidez y rozamiento del autor), y los scripts pueden mover huesos (arrastrarlos con el ratón), darles impulsos
     y manejar las capas de animación (`getAnimationLayer`, `createAnimationLayer`, `playSingleAnimation`).
+  - **Cambiar de fondo sin esperas:** al abrir una escena, casi todo el tiempo hasta verla se iba en descomprimir sus
+    texturas (muchas son PNG dentro del `.tex`) una tras otra. Ahora se descomprimen a la vez en todos los núcleos
+    mientras se dibuja el primer fotograma (`internal/scene/prefetch.go`; como mucho 768 MB esperando a la vez, lo que
+    no cabe se lee al usarlo), y se pasan a RGBA sin `image/draw`: el primer fotograma tarda la mitad (de 1,3 s a
+    0,6 s en la escena más pesada probada). La escena en vivo guarda lo que dibuja al segundo de empezar
+    (`~/.cache/wlselector/frame-<id>.png`, con las opciones de ese momento) y la próxima vez se pone debajo al
+    instante: en sway, niri, Mango y los demás Wayland ya no se dibuja antes (antes, casi un segundo la primera vez;
+    mientras, debajo queda el fondo de antes), y en Plasma el fondo «WLSelector · Escena» la muestra mientras la
+    escena empieza en vez de negro (y la lanza a los 30 ms, no a los 300). En X11 se sigue dibujando antes la
+    primera vez (hace falta para montar la imagen de todo el escritorio). Medido en ventanas de prueba: la orden
+    `apply` tarda 0,05–0,4 s y el fondo nuevo se ve en 0,3–0,6 s (una escena nueva, en torno a 1 s).
+  - **Presets (plantillas)**, como los de «Pixels» (3122339805): en el Workshop llevan las etiquetas *Scene* y
+    *Preset*, y no son una escena entera, sino los valores de las opciones de otra (`"preset"` en su `project.json`;
+    la escena base es su `"dependency"`) y sus archivos (GIF, MP4, JPG en `files/`). WLSelector descarga también la
+    escena base (si no está ya), la copia, pone encima los archivos del preset y escribe un `project.json` con su
+    título, su vista previa y sus valores (`internal/steam/preset.go`); la base se borra después y en la biblioteca
+    queda una escena normal, con las opciones del preset. Las imágenes propias de las opciones de tipo
+    `scenetexture` (en «Pixels», la foto de cada ventana; en el material, `"usertextures": ["customimageleft"]`) se
+    leen del archivo elegido: imagen (PNG, JPG, WebP… con ffmpeg si Go no la sabe leer), GIF animado o vídeo (en
+    bucle, con ffmpeg). Solo vale un archivo de dentro de la carpeta de la escena (sin `..` ni enlaces que salgan
+    de ella) y de 256 MB como mucho; si no, se ve la imagen del autor. Las ventanas de «Pixels» se arrastran por su
+    barra de título (una capa de color sólido: también reciben el ratón), pero al volver a abrir la escena vuelven a
+    su sitio (Wallpaper Engine tampoco lo guarda). `applyUserProperties` se llama una vez al empezar, cuando ya
+    arrancaron todos los scripts, con todas las opciones. Aún no hay cómo elegir otra imagen desde la ventana
+    (sí con `wlselector scene set`); el GIF o el vídeo de una opción pierde la transparencia.
   - **Lo que aún no dibuja:** las deformaciones por vértice de algunas marionetas («blend shapes»; la malla se ve
     sin ellas) y algunos efectos de terceros con código que solo acepta HLSL. Se dibuja sin ello y se avisa:
     antes de descargar si la escena ya está en el equipo, y al terminar si no.

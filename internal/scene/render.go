@@ -203,6 +203,7 @@ type renderer struct {
 	clippable map[*effectUse]bool // si cada efecto se puede recortar (ver clippable)
 	passMVP   [16]float32         // g_ModelViewProjectionMatrix de la pasada que se dibuja (ver drawPass)
 	textures  map[string]*texture
+	prefetch  *prefetcher               // las texturas que se descomprimen a la vez al abrir la escena (hasta el primer fotograma)
 	puppets   map[*puppetDef]*gpuPuppet // mallas de las marionetas ya subidas
 	mediaTex  map[string]*texture       // las portadas de lo que suena ($mediaThumbnail…), con su número de cambio
 	mediaSeq  uint64
@@ -261,6 +262,7 @@ func newRenderer(s *Scene, w, h int, fps float64) (*renderer, error) {
 	if r.snapshot, err = newTargetOf(w, h, r.hdr); err != nil {
 		return nil, err
 	}
+	r.startPrefetch()
 	return r, nil
 }
 
@@ -359,18 +361,26 @@ func (r *renderer) texture(name, effect string) *texture {
 	if strings.HasPrefix(name, "$media") {
 		return r.mediaTexture(name, effect)
 	}
+	if strings.HasPrefix(name, userPrefix) {
+		return r.userTexture(name, effect)
+	}
 	key := effect + "|" + name
 	if t, ok := r.textures[key]; ok {
 		return t
 	}
 	r.textures[key] = nil
-	data, err := r.s.assets.read("materials/"+name+".tex", effect)
-	if err != nil {
-		return nil
-	}
-	tx, err := wepkg.DecodeTex(data)
-	if err != nil {
-		return nil
+	pre := r.prefetch.take(key) // ya descomprimida a la vez que las demás (ver prefetch.go)
+	var tx *wepkg.Texture
+	if pre != nil {
+		tx = pre.tx
+	} else {
+		data, err := r.s.assets.read("materials/"+name+".tex", effect)
+		if err != nil {
+			return nil
+		}
+		if tx, err = wepkg.DecodeTex(data); err != nil {
+			return nil
+		}
 	}
 	if tx.Video() {
 		v := r.openVideo(tx)
@@ -383,9 +393,15 @@ func (r *renderer) texture(name, effect string) *texture {
 		return v.tex
 	}
 	pages := decodePages(tx) // las demás hojas de una animación grande, mientras se descomprime la primera
-	pix, w, h, ch, err := tx.RGBA(0)
-	if err != nil {
-		return nil
+	var pix []byte
+	var w, h, ch int
+	if pre != nil && pre.pix != nil {
+		pix, w, h, ch = pre.pix, pre.w, pre.h, pre.ch
+	} else {
+		var err error
+		if pix, w, h, ch, err = tx.RGBA(0); err != nil {
+			return nil
+		}
 	}
 	t := &texture{gl: upload(pix, w, h, ch, tx.Interpolate(), tx.Clamp(), true), channels: ch, rough: !tx.Interpolate()}
 	tw, th := float32(tx.TexWidth), float32(tx.TexHeight)
@@ -494,6 +510,7 @@ func (r *renderer) render(t float64) {
 		}
 	}
 	r.bloom()
+	r.prefetch = nil // lo que no usó el primer fotograma (capas ocultas…) se lee cuando haga falta
 }
 
 // hidden dice si alguna de sus capas o grupos padre está oculto (como en Wallpaper Engine: ocultar un grupo oculta lo

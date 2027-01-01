@@ -131,6 +131,7 @@ func (s *Scene) RunFifo(path string, w, h, fps int, idle time.Duration, mouse fu
 	buf := append([]byte("FRAME\n"), make([]byte, FifoFrameSize(w, h))...)
 	frame := time.Second / time.Duration(fps)
 	sceneTime := 2.0 // como en el bucle: empieza con las partículas ya en marcha
+	drawn := 0       // fotogramas dibujados (ver saveStill)
 
 	for {
 		f, err := waitReader(path, idle, stop)
@@ -157,7 +158,10 @@ func (s *Scene) RunFifo(path string, w, h, fps int, idle time.Duration, mouse fu
 			}
 			l.r.render(sceneTime)
 			conv.convert(l.r.frame, buf[6:])
-			_, err = f.Write(buf) // espera mientras mpv está en pausa
+			_, err = f.Write(buf)      // espera mientras mpv está en pausa
+			if drawn++; drawn == fps { // al segundo: los vídeos de dentro ya tienen imagen
+				l.saveStill(s.StillOut)
+			}
 			if d := frame - time.Since(now); d > 0 {
 				time.Sleep(d)
 			}
