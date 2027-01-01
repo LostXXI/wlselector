@@ -88,6 +88,8 @@ var gl struct {
 	TexParameteri            func(target, pname uint32, param int32)
 	GenerateMipmap           func(target uint32)
 	PixelStorei              func(pname uint32, param int32)
+	GetIntegerv              func(pname uint32, data *int32)
+	IsEnabled                func(cap uint32) bool
 	GenFramebuffers          func(n int32, ids *uint32)
 	DeleteFramebuffers       func(n int32, ids *uint32)
 	BindFramebuffer          func(target, id uint32)
@@ -203,7 +205,8 @@ var loadOnce = sync.OnceValue(func() error {
 	fns := map[string]any{
 		"glGetString": &gl.GetString, "glGenTextures": &gl.GenTextures, "glDeleteTextures": &gl.DeleteTextures,
 		"glBindTexture": &gl.BindTexture, "glTexImage2D": &gl.TexImage2D, "glTexSubImage2D": &gl.TexSubImage2D, "glTexParameteri": &gl.TexParameteri,
-		"glGenerateMipmap": &gl.GenerateMipmap, "glPixelStorei": &gl.PixelStorei, "glGenFramebuffers": &gl.GenFramebuffers,
+		"glGenerateMipmap": &gl.GenerateMipmap, "glPixelStorei": &gl.PixelStorei,
+		"glGetIntegerv": &gl.GetIntegerv, "glIsEnabled": &gl.IsEnabled, "glGenFramebuffers": &gl.GenFramebuffers,
 		"glDeleteFramebuffers": &gl.DeleteFramebuffers, "glBindFramebuffer": &gl.BindFramebuffer,
 		"glFramebufferTexture2D": &gl.FramebufferTexture2D, "glCheckFramebufferStatus": &gl.CheckFramebufferStatus,
 		"glViewport": &gl.Viewport, "glScissor": &gl.Scissor, "glCreateShader": &gl.CreateShader, "glDeleteShader": &gl.DeleteShader,

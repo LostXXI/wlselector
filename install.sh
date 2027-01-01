@@ -8,7 +8,7 @@
 #
 #   ./install.sh                 detecta el escritorio y pregunta en cada paso
 #   ./install.sh --kde | --mate | --gnome | --xfce | --lxqt | --x11 | --niri | --wlroots  fuerza el escritorio
-#                                (gnome = GNOME, Cinnamon y Budgie; wlroots = Wayfire, sway, labwc, Hyprland, river…;
+#                                (gnome = GNOME, Cinnamon y Budgie; wlroots = Wayfire, sway, labwc, Hyprland, Mango, river…;
 #                                x11 = i3, Openbox, IceWM, JWM, bspwm…)
 #   ./install.sh --deps-only     solo instala las dependencias
 #   ./install.sh --uninstall     desinstala WLSelector y los paquetes que instaló este script (los que ya tenías, no);
@@ -97,7 +97,7 @@ for a in "$@"; do
         --gnome|--cinnamon|--budgie) ESCRITORIO=gnome ;;
         --xfce|--lxqt|--x11|--i3|--openbox|--icewm|--jwm|--bspwm|--fluxbox) ESCRITORIO=x11 ;;
         --niri) ESCRITORIO=niri ;;
-        --wlroots|--wayfire|--sway|--labwc|--hyprland|--river) ESCRITORIO=wlroots ;;
+        --wlroots|--wayfire|--sway|--labwc|--hyprland|--river|--mango) ESCRITORIO=wlroots ;;
         # (los nombres en español siguen funcionando, por compatibilidad)
         --deps-only|--solo-dependencias) SOLO_DEPS=1 ;;
         --yes|-y|--si|--sí) SI=1 ;;
@@ -313,13 +313,13 @@ if [ -z "$ESCRITORIO" ]; then
         *mate*) ESCRITORIO=mate ;;
         *gnome*|*cinnamon*|*budgie*) ESCRITORIO=gnome ;;
         *niri*) ESCRITORIO=niri ;;
-        *wayfire*|*sway*|*labwc*|*hyprland*|*river*|*wlroots*|*cosmic*) ESCRITORIO=wlroots ;;
+        *wayfire*|*sway*|*labwc*|*hyprland*|*river*|*wlroots*|*cosmic*|*mango*) ESCRITORIO=wlroots ;;
         *xfce*|*lxqt*) [ -n "${WAYLAND_DISPLAY:-}" ] || ESCRITORIO=x11 ;;
     esac
 fi
 # Si XDG_CURRENT_DESKTOP no lo dice (vacío, o p. ej. «LXQt» puesto para pcmanfm-qt), el compositor en marcha.
 if [ -z "$ESCRITORIO" ]; then
-    for c in wayfire sway labwc Hyprland river dwl cosmic-comp; do
+    for c in wayfire sway labwc Hyprland river dwl cosmic-comp mango; do
         pgrep -x "$c" >/dev/null 2>&1 && { ESCRITORIO=wlroots; break; }
     done
     [ -z "$ESCRITORIO" ] && pgrep -x niri >/dev/null 2>&1 && ESCRITORIO=niri
@@ -330,8 +330,8 @@ fi
 if [ -z "$ESCRITORIO" ]; then
     aviso "no reconozco tu escritorio (XDG_CURRENT_DESKTOP=${XDG_CURRENT_DESKTOP:-vacío})."
     echo "WLSelector funciona en KDE Plasma, MATE, GNOME, Cinnamon, Budgie, XFCE, LXQt, gestores de ventanas de X11 (i3,"
-    echo "Openbox, IceWM, JWM…), niri y compositores wlroots (Wayfire, sway, labwc…). Elige con --kde, --mate, --gnome, --xfce,"
-    echo "--lxqt, --x11, --niri o --wlroots."
+    echo "Openbox, IceWM, JWM…), niri y compositores wlroots (Wayfire, sway, labwc, Hyprland, Mango…). Elige con --kde, --mate,"
+    echo "--gnome, --xfce, --lxqt, --x11, --niri o --wlroots."
     exit 1
 fi
 
@@ -979,9 +979,9 @@ elif [ "$ESCRITORIO" = x11 ]; then
     hacer "$BIN/wlselector" x11-shortcut --gui "$BIN/wlselector-gui" || aviso "no se pudo registrar el atajo; hazlo en Ajustes → «Registrar atajo»."
     ATAJOS="Meta+Alt+W abre el selector. En XFCE y LXQt, Meta+Alt+D muestra los iconos con un vídeo de fondo."
 elif [ "$ESCRITORIO" = wlroots ]; then
-    # Arranque al iniciar sesión (autostart XDG y, en Wayfire, sway y labwc, su archivo) y atajo Meta+Alt+W.
+    # Arranque al iniciar sesión (autostart XDG y, en Wayfire, sway, labwc, Hyprland y Mango, su archivo) y atajo Meta+Alt+W.
     hacer "$BIN/wlselector" wlr-shortcut --gui "$BIN/wlselector-gui"
-    ATAJOS="En Wayfire, sway, labwc e Hyprland, Meta+Alt+W abre el selector. En river añade el atajo a mano (docs/DETALLES.md);
+    ATAJOS="En Wayfire, sway, labwc, Hyprland y Mango, Meta+Alt+W abre el selector. En river añade el atajo a mano (docs/DETALLES.md);
     en COSMIC, en Ajustes → Teclado → Atajos de teclado → Atajos personalizados."
 elif [ "$ESCRITORIO" = niri ]; then
     # ~/.config/niri/wlselector.kdl: atajo Meta+Alt+W y restaurar el fondo de vídeo al iniciar sesión.

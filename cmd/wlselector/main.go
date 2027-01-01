@@ -361,11 +361,14 @@ func run(args []string) error {
 	case gnome.Watcher:
 		return gnome.RunWatcher()
 	case "_x11-restore":
+		prepareSelector()
 		return x11.Restore()
 	case "_niri-restore":
+		prepareSelector()
 		n, err := niri.Backend{}.Restore()
 		return say(fmt.Sprint("Vídeos de fondo restaurados: ", n), err)
 	case "_wlr-restore":
+		prepareSelector()
 		n, err := wlr.Backend{}.Restore()
 		return say(fmt.Sprint("Fondos restaurados: ", n), err)
 
@@ -429,6 +432,26 @@ func run(args []string) error {
 	a := &app{Service: &core.Service{Library: lib, Backend: detectBackend()}, json: opts.has("--json"), progress: opts.has("--progress")}
 	a.SceneVideo, a.SceneLive = a.sceneVideo, a.sceneLive
 	return f(a, slices.DeleteFunc(opts, func(s string) bool { return s == "--json" || s == "--progress" }))
+}
+
+// prepareSelector deja preparado (oculto) el selector rápido al iniciar sesión, para que Meta+Alt+W lo muestre al
+// instante. Lo hace el arranque de WLSelector porque sway, Hyprland, labwc, niri, Mango y los gestores de X11 no leen el
+// autostart XDG (~/.config/autostart), que es donde se apunta en los demás escritorios. Si ya hay uno (o está apagado
+// en Ajustes), «--oculto» no hace nada.
+func prepareSelector() {
+	var c *exec.Cmd
+	if img := os.Getenv("APPIMAGE"); img != "" && sys.IsFile(img) {
+		c = exec.Command(img, "gui", "--hud", "--oculto") // el AppImage: su montaje se va al acabar este proceso
+	} else if exe, err := os.Executable(); err == nil {
+		gui := filepath.Join(filepath.Dir(exe), "wlselector-gui")
+		if !sys.IsFile(gui) {
+			return
+		}
+		c = exec.Command(gui, "--hud", "--oculto")
+	} else {
+		return
+	}
+	sys.Detach(c)
 }
 
 // say imprime el mensaje si no hubo error.

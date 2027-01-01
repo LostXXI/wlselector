@@ -177,3 +177,9 @@ Programas del sistema que usa WLSelector para dibujar el fondo, con su licencia:
   escena salen con lo que hacen (reproductor de música, reloj, FPS, sonido, ratón), aunque el autor los llame
   «newproperty24»; y no se guarda ningún fondo que traiga programas escondidos (`internal/guard`), ni texturas con
   tamaños imposibles.
+- 2027-01-01: **sway 1.12 y Mango 0.19.23** probados en este PC, cada uno en una ventana dentro de KDE con una carpeta
+  personal falsa (capturas con wlr-screencopy y el cursor movido con swaymsg / un ratón virtual): imagen, vídeo, escena,
+  ratón en la escena y selector rápido, todo bien en los dos. Mango no se reconocía (ahora sí: `XDG_CURRENT_DESKTOP=mango`,
+  `MANGO_INSTANCE_SIGNATURE`; arranque y atajo en `~/.config/mango/config.conf`). En los compositores que no leen el
+  autostart XDG (sway, Hyprland, labwc, niri, Mango, gestores de X11) el selector no quedaba preparado al iniciar sesión:
+  ahora lo deja preparado el arranque de WLSelector (`_wlr-restore`, `_niri-restore`, `_x11-restore`).

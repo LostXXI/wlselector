@@ -246,7 +246,7 @@ func (NoDesktop) Name() string               { return "ninguno" }
 func (NoDesktop) Capabilities() Capabilities { return Capabilities{} }
 func (u NoDesktop) Apply(*Wallpaper, string) error {
 	return &Error{Unsupported, "WLSelector todavía no sabe poner el fondo en " + u.Desktop +
-		". Funciona en KDE Plasma, MATE, XFCE, LXQt, GNOME, Cinnamon, Budgie, niri, Wayfire, sway, labwc, Hyprland y los gestores de ventanas de X11."}
+		". Funciona en KDE Plasma, MATE, XFCE, LXQt, GNOME, Cinnamon, Budgie, niri, Wayfire, sway, labwc, Hyprland, Mango y los gestores de ventanas de X11."}
 }
 func (NoDesktop) Current(string) (*Wallpaper, error) { return nil, nil }
 func (NoDesktop) Monitors() []Monitor                { return nil }

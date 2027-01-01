@@ -267,7 +267,7 @@ las dos cosas.
   imagen en una y vídeo en la otra, dos vídeos distintos, pausa por pantalla y el selector rápido abriéndose
   en la pantalla activa. Workshop, Descargar con enlace (con vista previa) y la descarga también funcionan.*
 
-### Instalar con Wayfire, sway, labwc, Hyprland o river (wlroots) — también en Arch / Artix
+### Instalar con Wayfire, sway, labwc, Hyprland, Mango o river (wlroots) — también en Arch / Artix
 
 `./install.sh` detecta estos compositores (o usa `--wlroots`). En **Arch/Artix** instala con `pacman`:
 
@@ -284,9 +284,12 @@ Después de compilar, `~/.local/bin/wlselector wlr-shortcut --gui ~/.local/bin/w
 restaurándose al iniciar sesión y el atajo **Meta+Alt+W**: en **Wayfire**, en `wayfire.ini` (`[autostart]` y `[command]`);
 en **sway**, en `~/.config/sway/config`; en **labwc**, en `~/.config/labwc/autostart` y `rc.xml`; en **Hyprland**, en
 `~/.config/hypr/hyprland.lua` (las versiones nuevas, con `hl.on("hyprland.start", …)` y `hl.bind("SUPER + ALT + W", …)`) o
-en `hyprland.conf` (las anteriores, con `exec-once` y `bind`). En sway, labwc e Hyprland es un bloque marcado
-«WLSelector (inicio…)» … «WLSelector (fin)»; si no tenías ese archivo, se parte del del sistema. En river el arranque va por
-el autostart XDG y el atajo se añade a mano.
+en `hyprland.conf` (las anteriores, con `exec-once` y `bind`); en **Mango**, en `~/.config/mango/config.conf`
+(`exec_once=` y `bind=SUPER+ALT,w,spawn,…`). En sway, labwc, Hyprland y Mango es un bloque marcado
+«WLSelector (inicio…)» … «WLSelector (fin)»; si no tenías ese archivo, se parte del del sistema. Si en Mango usas
+`config.toml` (y no `config.conf`), WLSelector no lo toca (TOML no deja añadir un bloque sin reabrir sus tablas) y te
+dice qué añadir a mano. En river el arranque va por el autostart XDG y el atajo se añade a mano. Como estos compositores
+no leen `~/.config/autostart`, es el arranque de WLSelector el que deja preparado el selector rápido.
 
 #### Cómo funciona con wlroots
 
@@ -745,9 +748,13 @@ necesitaría tu sesión web de Steam, y nunca la pide.
   - **Resplandor (bloom)**: lo más claro de la escena se desenfoca y se suma encima, con los shaders de Wallpaper
     Engine. Las escenas «HDR» se dibujan en coma flotante (lo que brilla más que el blanco resplandece) y su
     resplandor se calcula en luz lineal; su brillo cuadra con las vistas previas de los autores.
-  - **Vídeos dentro de la escena** (en algunas, el fondo entero es un vídeo 4K): ffmpeg lo decodifica en bucle al
-    tamaño en que se dibuja; el vídeo se guarda una vez en `~/.cache/wlselector/videos-de-escenas/` (los que no se usan
-    en un mes se borran). Los **rayos de luz** (capas de forma con el efecto `lightshafts`) se dibujan: su luz se
+  - **Vídeos dentro de la escena** (en algunas, el fondo entero es un vídeo 4K a 60 fps): ffmpeg lo decodifica en
+    bucle al tamaño en que se dibuja, en YUV 4:2:0, y la gráfica lo pasa a RGBA; el vídeo se guarda una vez en
+    `~/.cache/wlselector/videos-de-escenas/` (los que no se usan en un mes se borran). Si es más grande que la pantalla,
+    la primera vez se hace en segundo plano (con la prioridad más baja) una **copia ligera** al tamaño y a los fps de la
+    escena (`…-1920x1080-30.mp4`) y la escena pasa a ella sin cortarse; las veces siguientes empieza con ella. Medido con
+    una escena con un vídeo 4K a 60 fps: de casi 6 núcleos a 1 (i5-8300H) y de 2,5 a 0,7 (i7-8550U). Si ffmpeg no puede
+    hacer la copia (sin x264), se apunta en `….fallo` y se sigue con el original. Los **rayos de luz** (capas de forma con el efecto `lightshafts`) se dibujan: su luz se
     suma a la escena.
   - **Marionetas** (el «puppet warp» de Wallpaper Engine: pelo que se mece, respiración, parpadeos, colas): la
     imagen se deforma con su esqueleto y sus animaciones, que se mezclan o se suman según sus capas de animación
