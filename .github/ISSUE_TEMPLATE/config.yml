@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Cómo informar de un fallo (órdenes para sacar los registros)
+    url: https://github.com/LostXXI/wlselector/blob/main/docs/INFORMAR-FALLOS.md
+    about: Qué órdenes usar para el informe y los registros de cada parte de WLSelector.
