@@ -710,6 +710,38 @@ GridLayout {
                         onToggled: Bridge.setSceneSettings(Bridge.sceneSettings.live, Bridge.sceneSettings.fps, Bridge.sceneSettings.quality,
                                                            Bridge.sceneSettings.sound !== false, checked)
                     }
+                    RowLayout {
+                        spacing: 12
+                        enabled: Bridge.sceneSettings.live === true && Bridge.sceneSettings.desktopLive === true
+                        Switch {
+                            id: scenePlaySwitch
+                            text: "Reproducir la música y los sonidos de las escenas"
+                            checked: Bridge.sceneSettings.play === true && parent.enabled
+                            onToggled: Bridge.setScenePlay(checked, Math.round(scenePlaySlider.value))
+                        }
+                        Label {
+                            text: "Volumen"
+                            opacity: scenePlaySwitch.checked ? 0.8 : 0.4
+                        }
+                        Slider {
+                            id: scenePlaySlider
+                            from: 0; to: 100; stepSize: 5
+                            value: Bridge.sceneSettings.playVolume !== undefined ? Bridge.sceneSettings.playVolume : 50
+                            enabled: scenePlaySwitch.checked
+                            Layout.preferredWidth: win.em * 10
+                            onMoved: scenePlayTimer.restart()
+                            Accessible.name: "Volumen de la música de las escenas"
+                        }
+                        Label {
+                            text: Math.round(scenePlaySlider.value) + " %"
+                            opacity: scenePlaySwitch.checked ? 0.8 : 0.4
+                        }
+                    }
+                    Timer {                                  // el volumen se guarda al dejar de mover el control
+                        id: scenePlayTimer
+                        interval: 400
+                        onTriggered: Bridge.setScenePlay(scenePlaySwitch.checked, Math.round(scenePlaySlider.value))
+                    }
                     Casilla {
                         id: cameraBox
                         text: "La cámara sigue al ratón"
@@ -753,8 +785,8 @@ GridLayout {
                     Hint {
                         text: "Las escenas que se mueven con la música escuchan lo que suena en el equipo mientras se ven (no se graba "
                               + "nada). Las que muestran la canción (título, portada, barra de progreso) la leen de los reproductores "
-                              + "(Spotify, el navegador, Elisa, VLC…). La música y los sonidos que traen algunas escenas suenan si está activado «Reproducir el sonido "
-                              + "de los vídeos», con ese volumen. Menos fotogramas o menos calidad gastan menos batería y gráfica. Los cambios se ven al volver a "
+                              + "(Spotify, el navegador, Elisa, VLC…). La música y los sonidos que traen algunas escenas suenan con «Reproducir la música y los "
+                              + "sonidos de las escenas» (se callan cuando la escena no se ve). Menos fotogramas o menos calidad gastan menos batería y gráfica. Los cambios se ven al volver a "
                               + "poner la escena."
                     }
                 }

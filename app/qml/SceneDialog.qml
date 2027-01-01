@@ -14,10 +14,19 @@ Popup {
     property string wid: ""          // id en la biblioteca
     property string path: ""         // su project.json
     property string name: ""
-    property var props: []           // name, type, label, feature, default, editable, min, max, step, precision, options, condition
+    property var props: []           // name, type, label, original, feature, default, editable, min, max, step, precision, options, condition
     // Lo que enciende un interruptor (ver scene.Features): el nombre que se pone delante del que le dio el autor.
     readonly property var featureNames: ({ "música": "Reproductor de música", "reloj": "Reloj", "fps": "Contador de FPS",
                                            "audio": "Reacciona al sonido", "ratón": "Sigue al ratón" })
+    // ...salvo que su nombre (ya en español) lo diga: «Mostrar reloj» no necesita «Reloj ·» delante.
+    readonly property var featureWords: ({ "música": ["música", "reproductor"], "reloj": ["reloj", "hora"], "fps": ["fps"],
+                                           "audio": ["audio", "sonido", "música"], "ratón": ["ratón", "cursor"] })
+    function featurePrefix(p) {
+        if (!p.feature) return ""
+        const label = String(p.label).toLowerCase()
+        if ((featureWords[p.feature] || []).some(w => label.includes(w))) return ""
+        return featureNames[p.feature] + " · "
+    }
     property var values: ({})        // los valores que se están eligiendo
     property var defaults: ({})      // los del autor
     property var missing: []
@@ -260,6 +269,12 @@ Popup {
                             visible: dlg.shown(p)
                             spacing: 4
 
+                            // Si el nombre es una traducción de WLSelector, el del autor al dejar el ratón encima
+                            HoverHandler { id: rowHover }
+                            ToolTip.visible: rowHover.hovered && (row.p.original || "") !== ""
+                            ToolTip.delay: 700
+                            ToolTip.text: "Texto del autor: " + (row.p.original || "")
+
                             // Grupo: un título
                             Texto {
                                 visible: row.p.type === "group"
@@ -285,7 +300,7 @@ Popup {
                             // Casilla (con lo que enciende, si WLSelector lo reconoce: los autores no siempre lo dicen)
                             Casilla {
                                 visible: row.p.type === "bool"
-                                text: (row.p.feature ? dlg.featureNames[row.p.feature] + " · " : "") + row.p.label + (row.isChanged ? "  •" : "")
+                                text: dlg.featurePrefix(row.p) + row.p.label + (row.isChanged ? "  •" : "")
                                 checked: row.v === true
                                 onToggled: dlg.set(row.p.name, checked)
                             }

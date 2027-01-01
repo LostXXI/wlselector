@@ -44,6 +44,13 @@ func (b *bridge) connectScenes() {
 			b.sceneSettings("--gpu", v)
 		}
 	})
+	b.Do("setScenePlay", func(a qml.Args) { // la música y los sonidos que traen las escenas, y su volumen
+		play := "off"
+		if a.Bool(0) {
+			play = "on"
+		}
+		b.sceneSettings("--play", play, "--play-volume", strconv.Itoa(min(max(a.Int(1), 0), 100)))
+	})
 	b.Do("setSceneSettings", func(a qml.Args) {
 		live := "off"
 		if a.Bool(0) {
