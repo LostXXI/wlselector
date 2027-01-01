@@ -14,7 +14,10 @@ Popup {
     property string wid: ""          // id en la biblioteca
     property string path: ""         // su project.json
     property string name: ""
-    property var props: []           // name, type, label, default, editable, min, max, step, precision, options, condition
+    property var props: []           // name, type, label, feature, default, editable, min, max, step, precision, options, condition
+    // Lo que enciende un interruptor (ver scene.Features): el nombre que se pone delante del que le dio el autor.
+    readonly property var featureNames: ({ "música": "Reproductor de música", "reloj": "Reloj", "fps": "Contador de FPS",
+                                           "audio": "Reacciona al sonido", "ratón": "Sigue al ratón" })
     property var values: ({})        // los valores que se están eligiendo
     property var defaults: ({})      // los del autor
     property var missing: []
@@ -279,10 +282,10 @@ Popup {
                                 opacity: 0.72
                             }
 
-                            // Casilla
+                            // Casilla (con lo que enciende, si WLSelector lo reconoce: los autores no siempre lo dicen)
                             Casilla {
                                 visible: row.p.type === "bool"
-                                text: row.p.label + (row.isChanged ? "  •" : "")
+                                text: (row.p.feature ? dlg.featureNames[row.p.feature] + " · " : "") + row.p.label + (row.isChanged ? "  •" : "")
                                 checked: row.v === true
                                 onToggled: dlg.set(row.p.name, checked)
                             }

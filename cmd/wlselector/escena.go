@@ -22,6 +22,7 @@ import (
 	"github.com/LostXXI/wlselector/internal/audio"
 	"github.com/LostXXI/wlselector/internal/backend"
 	"github.com/LostXXI/wlselector/internal/core"
+	"github.com/LostXXI/wlselector/internal/gnome"
 	"github.com/LostXXI/wlselector/internal/gpu"
 	"github.com/LostXXI/wlselector/internal/media"
 	"github.com/LostXXI/wlselector/internal/plasma"
@@ -198,6 +199,12 @@ func findProperty(props []scene.Property, name string) (scene.Property, bool) {
 	return scene.Property{}, false
 }
 
+// featureName es el nombre para el usuario de lo que enciende un interruptor (ver scene.Features).
+func featureName(f string) string {
+	return map[string]string{scene.FeatureMusic: "reproductor de música", scene.FeatureClock: "reloj",
+		scene.FeatureFPS: "contador de FPS", scene.FeatureAudio: "reacciona al sonido", scene.FeatureMouse: "sigue al ratón"}[f]
+}
+
 // sceneProps muestra las propiedades con sus valores (los del usuario o, si no los cambió, los del autor).
 func (a *app) sceneProps(dir, key string) error {
 	props, err := sceneOptions(dir)
@@ -206,6 +213,14 @@ func (a *app) sceneProps(dir, key string) error {
 	}
 	user := loadSceneValues(key)
 	vals := scene.Merge(props, user)
+	features := scene.Features(dir) // qué enciende cada interruptor (reloj, reproductor…): su nombre no siempre lo dice
+	for _, p := range props {
+		if features[p.Name] == "" && p.Type == "bool" {
+			if f := scene.FeatureOfName(p.Name, p.Label); f != "" {
+				features[p.Name] = f
+			}
+		}
+	}
 	var missing []string
 	width, height := 1920.0, 1080.0
 	if we := steam.EngineAssets(); we != "" {
@@ -218,7 +233,7 @@ func (a *app) sceneProps(dir, key string) error {
 		list := []any{}
 		for _, p := range props {
 			_, changed := user[p.Name]
-			list = append(list, map[string]any{"name": p.Name, "type": p.Type, "label": p.Label, "default": p.Value,
+			list = append(list, map[string]any{"name": p.Name, "type": p.Type, "label": p.Label, "feature": features[p.Name], "default": p.Value,
 				"value": vals[p.Name], "changed": changed, "editable": p.Editable(), "shown": p.Shown(vals), "condition": p.Condition,
 				"min": p.Min, "max": p.Max, "step": p.Step, "precision": p.Precision, "options": p.Options})
 		}
@@ -248,6 +263,9 @@ func (a *app) sceneProps(dir, key string) error {
 			mark := ""
 			if _, ok := user[p.Name]; ok {
 				mark = "  (cambiado)"
+			}
+			if f := features[p.Name]; f != "" && p.Type == "bool" {
+				mark += "  ← " + featureName(f)
 			}
 			fmt.Printf("  %-22s %-10s %s%s\n", p.Name, p.Type, describeValue(p, vals[p.Name]), mark)
 		}
@@ -682,10 +700,24 @@ func fifoSceneLive(path, dir, fifo string, w, h, fps, screenW, screenH int, o op
 	} else if at, ok := o.value("--at"); ok && os.Getenv("WAYLAND_DISPLAY") == "" {
 		var mx, my int
 		if _, err := fmt.Sscanf(at, "%d,%d", &mx, &my); err == nil {
-			p := xwin.NewPointer()
-			defer p.Close()
+			// X11: se le pregunta al servidor. Cinnamon con Wayland (por Xwayland, que no ve el ratón encima de los iconos
+			// de Nemo): a Cinnamon; si no contesta, como en X11.
+			var state func() (xwin.PointerState, bool)
+			if gnome.CinnamonWayland() {
+				if c, err := gnome.WatchCinnamonPointer(); err == nil {
+					defer c.Close()
+					state = c.State
+				} else {
+					fmt.Fprintln(os.Stderr, "wlselector: Cinnamon no dice dónde está el ratón; se lee de Xwayland:", err)
+				}
+			}
+			if state == nil {
+				p := xwin.NewPointer()
+				defer p.Close()
+				state = p.State
+			}
 			mouse = func() scene.Pointer {
-				st, ok := p.State()
+				st, ok := state()
 				fx, fy := float64(st.X-mx)/float64(screenW), float64(st.Y-my)/float64(screenH)
 				in := ok && fx >= 0 && fx <= 1 && fy >= 0 && fy <= 1
 				return scene.Pointer{X: fx, Y: fy, In: in, Free: in && st.Desktop, Down: st.Down}

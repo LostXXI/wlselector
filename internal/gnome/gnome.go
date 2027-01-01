@@ -6,8 +6,9 @@
 //   - Imágenes: `picture-uri` (y `picture-uri-dark` en GNOME 42 o posterior, para que no cambie con el modo oscuro) de
 //     `org.gnome.desktop.background`; en Cinnamon, de `org.cinnamon.desktop.background`. El escritorio la cambia al
 //     momento.
-//   - Varias pantallas: como en MATE, solo admiten UNA imagen; se compone una del tamaño de todo el escritorio, cada
-//     fondo recortado a su pantalla, y se muestra con `picture-options = spanned`.
+//   - Varias pantallas: Cinnamon 6.8 o posterior tiene un fondo por pantalla (`picture-uri-list`, una entrada por
+//     conector, con `background-mode = independent`). Los demás, como MATE, solo admiten UNA imagen: se compone una
+//     del tamaño de todo el escritorio, cada fondo recortado a su pantalla, y se muestra con `picture-options = spanned`.
 //   - Vídeos y escenas: los de internal/xvideo (xwinwrap + mpv). En una sesión X11, encima del escritorio de Nemo o de
 //     Budgie si lo hay y, si no, debajo de todas las ventanas. En Wayland, GNOME no deja a los programas poner capas de
 //     fondo, pero sí respeta las ventanas de X11 (por Xwayland) de tipo «escritorio»: las pone debajo de todas, en
@@ -21,6 +22,7 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
+	"regexp"
 	"strings"
 
 	"github.com/LostXXI/wlselector/internal/backend"
@@ -150,6 +152,12 @@ func uriPath(uri string) string {
 
 // shown es la imagen que muestra el escritorio ahora, o "".
 func (b *Backend) shown() string {
+	if b.perMonitorList() {
+		raw, _ := b.gsettings("get", b.schema(), "picture-uri-list")
+		if p := listURI(raw); p != "" {
+			return p
+		}
+	}
 	raw, err := b.gsettings("get", b.schema(), "picture-uri")
 	if err != nil {
 		return ""
@@ -176,6 +184,9 @@ func (b *Backend) render(a xvideo.Assignments, mons []backend.Monitor) error {
 	stills := xvideo.Stills(a, mons)
 	if len(stills) == 0 {
 		return nil
+	}
+	if b.perMonitorList() {
+		return b.renderList(stills)
 	}
 	options, _ := b.gsettings("get", b.schema(), "picture-options")
 	options = strings.Trim(options, "'")
@@ -211,6 +222,54 @@ func (b *Backend) render(a xvideo.Assignments, mons []backend.Monitor) error {
 	}
 	return nil
 }
+
+// perMonitorList: Cinnamon 6.8 o posterior, con un fondo por pantalla (`picture-uri-list` y `background-mode`). Ahí
+// `picture-uri` ya no se usa: Cinnamon la pasa a la lista como el fondo de todas las pantallas.
+func (b *Backend) perMonitorList() bool {
+	return b.kind == "cinnamon" && b.hasKey("picture-uri-list") && b.hasKey("background-mode")
+}
+
+// renderList pone en Cinnamon una entrada por pantalla (por su conector), en modo «independent». La primera vez guarda
+// cómo estaba, para devolverlo al desinstalar (Reset).
+func (b *Backend) renderList(stills []xvideo.Still) error {
+	if _, ok := b.conf.Get("list_before"); !ok {
+		mode, _ := b.gsettings("get", b.schema(), "background-mode")
+		list, _ := b.gsettings("get", b.schema(), "picture-uri-list")
+		if strings.Contains(list, fileURI(sys.CacheDir()+"/")) {
+			list = "" // la imagen compuesta de una versión anterior: al desinstalar, el fondo predeterminado
+		}
+		if err := b.conf.Set("mode_before", mode); err != nil {
+			return err
+		}
+		if err := b.conf.Set("list_before", list); err != nil {
+			return err
+		}
+	}
+	if err := b.set("picture-uri-list", uriList(stills)); err != nil {
+		return err
+	}
+	return b.set("background-mode", "'independent'")
+}
+
+// uriList es el valor de `picture-uri-list` (aa{sv}) con el fondo de cada pantalla, ajustado para cubrirla.
+func uriList(stills []xvideo.Still) string {
+	entries := make([]string, len(stills))
+	for i, s := range stills {
+		entries[i] = fmt.Sprintf("{'connector': <%s>, 'picture-uri': <%s>, 'picture-options': <'zoom'>}",
+			gvar.String(s.Monitor.Name), gvar.String(fileURI(s.Path)))
+	}
+	return "[" + strings.Join(entries, ", ") + "]"
+}
+
+// listURI es el primer fondo de una `picture-uri-list` (en modo «mirror», el de todas las pantallas), o "".
+func listURI(list string) string {
+	if m := listURIEntry.FindStringSubmatch(list); m != nil {
+		return uriPath(gvar.Parse(m[1]))
+	}
+	return ""
+}
+
+var listURIEntry = regexp.MustCompile(`'picture-uri': <('(?:[^'\\]|\\.)*')>`)
 
 func (b *Backend) Apply(w *backend.Wallpaper, monitor string) error {
 	if (w.Kind == backend.Video || w.Kind == backend.Scene) && !b.VideoAvailable() {

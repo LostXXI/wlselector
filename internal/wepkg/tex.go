@@ -103,7 +103,7 @@ func DecodeTex(data []byte) (*Texture, error) {
 	default:
 		return nil, fmt.Errorf("contenedor de textura desconocido (%q)", t.Container)
 	}
-	if count < 0 || count > 4096 || t.TexWidth < 0 || t.TexHeight < 0 || t.TexWidth > 1<<15 || t.TexHeight > 1<<15 {
+	if count < 0 || count > 4096 || t.TexWidth < 0 || t.TexHeight < 0 || t.TexWidth > maxSide || t.TexHeight > maxSide {
 		return nil, errors.New("textura dañada (tamaños)")
 	}
 	for range count {
@@ -143,6 +143,9 @@ func readMip(r *reader, version int) (Mip, error) {
 		}
 	}
 	m := Mip{Width: int(r.int32()), Height: int(r.int32())}
+	if m.Width < 0 || m.Height < 0 || m.Width > maxSide || m.Height > maxSide {
+		return Mip{}, errors.New("textura dañada (tamaño)")
+	}
 	lz4, size := false, int32(0)
 	if version >= 2 {
 		lz4, size = r.int32() == 1, r.int32()
@@ -198,6 +201,10 @@ func (t *Texture) RGBA(n int) (pix []byte, width, height, channels int, err erro
 	}
 	m := t.Images[n][0]
 	if t.FileFormat >= 0 { // un PNG, JPG… dentro
+		// primero su tamaño: una cabecera que diga 65000×65000 pediría gigas de memoria (una trampa, no una imagen)
+		if c, _, err := image.DecodeConfig(bytes.NewReader(m.Data)); err == nil && c.Width*c.Height > maxPixels {
+			return nil, 0, 0, 0, fmt.Errorf("imagen de la textura demasiado grande (%d×%d)", c.Width, c.Height)
+		}
 		img, _, err := image.Decode(bytes.NewReader(m.Data))
 		if err != nil {
 			return nil, 0, 0, 0, fmt.Errorf("imagen de la textura: %w", err)
@@ -220,6 +227,12 @@ func (t *Texture) RGBA(n int) (pix []byte, width, height, channels int, err erro
 	}
 	return nil, 0, 0, 0, fmt.Errorf("formato de textura desconocido (%d)", t.Format)
 }
+
+// maxSide es el lado más grande que se acepta en una textura (el de las gráficas actuales).
+const maxSide = 1 << 15
+
+// maxPixels: los píxeles de la imagen más grande que se descomprime (8192×8192, unos 256 MB; un fondo 8K cabe).
+const maxPixels = 1 << 26
 
 func checkSize(m Mip, bpp int) error {
 	if len(m.Data) < m.Width*m.Height*bpp {

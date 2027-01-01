@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/LostXXI/wlselector/internal/guard"
 	"github.com/LostXXI/wlselector/internal/scene"
 	"github.com/LostXXI/wlselector/internal/steam"
 )
@@ -308,6 +309,9 @@ func (d *download) withSteam(bar progress) (string, error) {
 	p, err := steam.ReadProject(dir)
 	if err != nil {
 		return "", err
+	}
+	if found := guard.Programs(dir); len(found) > 0 { // un .exe escondido en una escena o junto al vídeo: no se guarda
+		return "", errors.New("el fondo " + guard.Describe(found))
 	}
 	if (p.Rating == "Questionable" || p.Rating == "Mature") && !steam.AdultAllowed() { // sin conexión, lo dice project.json
 		return "", errors.New("contenido para adultos (" + p.Rating + "): actívalo en Ajustes → Steam y Wallpaper Engine para usarlo")

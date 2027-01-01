@@ -1076,6 +1076,7 @@ func (s *Scene) parseParticle(o map[string]json.RawMessage) (*object, error) {
 	if v, ok := o["visible"]; ok {
 		obj.visible = parseProp(v, 1).at(0)[0] != 0
 	}
+	obj.off = !obj.visible
 	def, err := s.loadParticle(file, 0)
 	if err != nil {
 		s.missing("partículas con archivos que faltan")
