@@ -207,6 +207,7 @@ type renderer struct {
 	mediaTex  map[string]*texture       // las portadas de lo que suena ($mediaThumbnail…), con su número de cambio
 	mediaSeq  uint64
 	videos    map[string]*videoTex // texturas con un vídeo dentro
+	videoProg *program             // pasa sus fotogramas YUV a RGBA
 	live      bool                 // se dibuja en vivo (no se espera a lo que va lento, como los vídeos)
 	sources   map[string]*source
 	programs  map[string]*program
@@ -268,6 +269,9 @@ func (r *renderer) free() {
 	r.freePuppets()
 	for _, v := range r.videos {
 		v.close()
+	}
+	if r.videoProg != nil {
+		gl.DeleteProgram(r.videoProg.id)
 	}
 	for _, p := range r.pool {
 		p.t.free()
@@ -357,9 +361,6 @@ func (r *renderer) texture(name, effect string) *texture {
 	}
 	key := effect + "|" + name
 	if t, ok := r.textures[key]; ok {
-		if v := r.videos[key]; v != nil {
-			v.update(r)
-		}
 		return t
 	}
 	r.textures[key] = nil
@@ -377,8 +378,8 @@ func (r *renderer) texture(name, effect string) *texture {
 			r.s.missing("vídeos dentro de la escena (falta ffmpeg)")
 			return nil
 		}
-		r.textures[key], r.videos[key] = v.tex, v
-		v.update(r)
+		r.textures[key], r.videos[key] = v.tex, v // luego se pone al día al principio de cada fotograma (ver render)
+		v.updateKeeping(r)
 		return v.tex
 	}
 	pages := decodePages(tx) // las demás hojas de una animación grande, mientras se descomprime la primera
@@ -469,6 +470,9 @@ func (r *renderer) render(t float64) {
 		sc.frame(t)
 	}
 	r.sounds(t)
+	for _, v := range r.videos { // antes de dibujar: se pasan a RGBA en su propio búfer
+		v.update(r)
+	}
 	r.frame.bind()
 	c := r.s.clear
 	gl.ClearColor(float32(c[0]), float32(c[1]), float32(c[2]), 1)
