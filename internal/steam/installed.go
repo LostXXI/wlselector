@@ -138,6 +138,36 @@ func EngineSource() (source, dir string) {
 	return "", ""
 }
 
+// EngineAssetsFor es la carpeta assets con la que se dibuja la escena de la carpeta dir: la de EngineAssets o, si no
+// hay, la del Wallpaper Engine donde está la escena (<WE>/projects/myprojects/<id>: las del editor de Wallpaper
+// Engine o de otros programas, como waywallen, que usan una instalación suya). "" si no hay ninguna.
+func EngineAssetsFor(dir string) string {
+	if a := EngineAssets(); a != "" {
+		return a
+	}
+	return engineAround(dir)
+}
+
+// engineAround busca la carpeta assets de Wallpaper Engine hasta tres carpetas por encima de la escena (projects/
+// myprojects/<id>), siguiendo también los enlaces.
+func engineAround(dir string) string {
+	starts := []string{filepath.Clean(dir)}
+	if c, err := sys.Canonical(dir); err == nil && c != starts[0] {
+		starts = append(starts, c)
+	}
+	for _, d := range starts {
+		for i := 0; i < 3; i++ {
+			if d = filepath.Dir(d); d == filepath.Dir(d) {
+				break
+			}
+			if a := filepath.Join(d, "assets"); hasAssets(a) {
+				return a
+			}
+		}
+	}
+	return ""
+}
+
 // EngineProjects son las carpetas de proyectos propios (projects/myprojects: los que el usuario hizo o guardó con el
 // editor de Wallpaper Engine) de las instalaciones de Wallpaper Engine, si tienen algo.
 func EngineProjects() []string {

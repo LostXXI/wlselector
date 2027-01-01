@@ -158,6 +158,9 @@ func (s *Scene) RunFifo(path string, w, h, fps int, idle time.Duration, mouse fu
 			}
 			l.r.render(sceneTime)
 			conv.convert(l.r.frame, buf[6:])
+			if drawn == 0 && s.FirstFrame != nil { // antes de escribirlo: con mpv en pausa, la escritura espera
+				s.FirstFrame()
+			}
 			_, err = f.Write(buf)      // espera mientras mpv está en pausa
 			if drawn++; drawn == fps { // al segundo: los vídeos de dentro ya tienen imagen
 				l.saveStill(s.StillOut)

@@ -4,6 +4,7 @@
 package scene
 
 import (
+	"fmt"
 	"runtime"
 	"strings"
 	"sync"
@@ -130,6 +131,13 @@ func (r *renderer) startPrefetch() {
 
 func (p *prefetcher) decode(a *assets, n texName, d *decoded) {
 	defer close(d.done)
+	// Va en su propio hilo: una caída aquí cerraría el programa entero sin que nadie pusiera la vista previa (el fondo
+	// se quedaba en negro). Así es un error de esa textura, como si no se pudiera leer.
+	defer func() {
+		if r := recover(); r != nil {
+			d.tx, d.err = nil, fmt.Errorf("no se pudo descomprimir %s: %v", n.name, r)
+		}
+	}()
 	data, err := a.read("materials/"+n.name+".tex", n.effect)
 	if err != nil {
 		d.err = err

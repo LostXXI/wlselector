@@ -14,6 +14,9 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"runtime"
+	"runtime/debug"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -230,7 +233,7 @@ func (a *app) sceneProps(dir, key string) error {
 	}
 	var missing []string
 	width, height := 1920.0, 1080.0
-	if we := steam.EngineAssets(); we != "" {
+	if we := steam.EngineAssetsFor(dir); we != "" {
 		if s, err := scene.LoadWith(dir, we, user); err == nil {
 			missing, width, height = s.Missing, s.Width, s.Height
 			s.Close()
@@ -249,7 +252,7 @@ func (a *app) sceneProps(dir, key string) error {
 			missing = []string{}
 		}
 		printJSON(map[string]any{"key": key, "dir": dir, "title": sceneTitle(dir), "properties": list, "missing": missing,
-			"engine": steam.EngineAssets() != "", "width": width, "height": height})
+			"engine": steam.EngineAssetsFor(dir) != "", "width": width, "height": height})
 		return nil
 	}
 	fmt.Println("Escena:", sceneTitle(dir))
@@ -342,7 +345,7 @@ func (a *app) sceneFrame(dir, key string, o options) error {
 	if t != nil {
 		at = *t
 	}
-	we := steam.EngineAssets()
+	we := steam.EngineAssetsFor(dir)
 	if we == "" {
 		return errNeedEngine
 	}
@@ -417,7 +420,7 @@ const (
 // existe, se usa tal cual.
 func (a *app) sceneVideo(path string) (string, error) {
 	dir := filepath.Dir(path)
-	we := steam.EngineAssets()
+	we := steam.EngineAssetsFor(dir)
 	if we == "" {
 		return "", errNeedEngine
 	}
@@ -530,7 +533,7 @@ func liveScene(o options) error {
 	}
 	defer shm.Close()
 	fail := func(err error) error { shm.SetStatus(2, fps, err.Error()); time.Sleep(30 * time.Second); return err }
-	we := steam.EngineAssets()
+	we := steam.EngineAssetsFor(dir)
 	if we == "" {
 		return fail(errNeedEngine)
 	}
@@ -600,15 +603,30 @@ func sceneMedia(sc *scene.Scene, on bool) func() {
 
 // fifoScene dibuja la escena en vivo en la tubería que lee mpv. Sin manejar SIGTERM: puede estar esperando a que mpv
 // lea (en pausa) y así se cierra en el acto. Si no se puede dibujar (faltan los archivos de Wallpaper Engine, la
-// escena está rota, la gráfica no deja…), pone su vista previa quieta: mejor eso que el fondo en negro.
+// escena está rota, la gráfica no deja…), pone su vista previa quieta: mejor eso que el fondo en negro. Lo mismo si
+// se queda atascada sin dibujar el primer fotograma (ver sceneWatchdog). Lo que dice va al registro de la escena
+// (livefeed.LogPath: ~/.cache/wlselector/escena-<pantalla>.log).
 func fifoScene(path, dir, fifo string, w, h, fps, screenW, screenH int, o options) (err error) {
+	if o.has("--still") { // la puso sceneWatchdog: la escena se atascó
+		return stillScene(dir, fifo, w, h, errors.New("la escena se quedó atascada"))
+	}
+	logf("escena %s (%d×%d a %d fps)", path, w, h, fps)
+	first := make(chan struct{})
+	limit := sceneStartLimit
+	if d, err := time.ParseDuration(os.Getenv("WLSELECTOR_SCENE_START_LIMIT")); err == nil { // pruebas: simular un atasco
+		limit = d
+	}
+	go sceneWatchdog(first, limit)
 	err = func() (err error) {
 		defer func() {
 			if r := recover(); r != nil {
-				err = fmt.Errorf("la escena se cayó: %v", r)
+				err = fmt.Errorf("la escena se cayó: %v\n%s", r, debug.Stack())
 			}
 		}()
-		return fifoSceneLive(path, dir, fifo, w, h, fps, screenW, screenH, o)
+		return fifoSceneLive(path, dir, fifo, w, h, fps, screenW, screenH, o, func() {
+			close(first)
+			logf("primer fotograma dibujado")
+		})
 	}()
 	if err == nil {
 		return nil
@@ -616,27 +634,69 @@ func fifoScene(path, dir, fifo string, w, h, fps, screenW, screenH int, o option
 	if _, gone := os.Stat(fifo); gone != nil { // la cerraron (se puso otro fondo): nada que hacer
 		return err
 	}
-	preview := scene.PreviewOf(dir)
-	if preview == "" {
-		return err
-	}
-	fmt.Fprintf(os.Stderr, "wlselector: %v; se pone su vista previa quieta\n", err)
-	if e := scene.RunStillFifo(fifo, preview, w, h, 30*time.Second, nil); e != nil {
-		fmt.Fprintln(os.Stderr, "wlselector: tampoco se pudo poner la vista previa:", e)
-	}
-	return err
+	return stillScene(dir, fifo, w, h, err)
 }
 
-func fifoSceneLive(path, dir, fifo string, w, h, fps, screenW, screenH int, o options) error {
-	we := steam.EngineAssets()
+// sceneStartLimit es cuánto puede tardar la escena en dibujar su primer fotograma (leer y descomprimir las texturas de
+// las grandes lleva unos segundos en un equipo lento).
+const sceneStartLimit = 25 * time.Second
+
+// sceneWatchdog: si la escena no dibuja su primer fotograma a tiempo (se quedó atascada en la gráfica, el sonido…),
+// apunta en el registro dónde estaba cada hilo y vuelve a arrancar este mismo proceso con --still: pone la vista previa
+// quieta. Sin esto, mpv esperaba para siempre y el fondo se quedaba en negro.
+func sceneWatchdog(first <-chan struct{}, limit time.Duration) {
+	select {
+	case <-first:
+		return
+	case <-time.After(limit):
+	}
+	buf := make([]byte, 1<<20)
+	logf("la escena no dibujó su primer fotograma en %v; dónde estaba:\n%s", limit, buf[:runtime.Stack(buf, true)])
+	exe, err := os.Executable()
+	if err != nil {
+		logf("no se pudo poner la vista previa: %v", err)
+		return
+	}
+	args := append(slices.Clone(os.Args), "--still")
+	if err := syscall.Exec(exe, args, os.Environ()); err != nil {
+		logf("no se pudo poner la vista previa: %v", err)
+	}
+}
+
+// stillScene pone la vista previa quieta de la escena en la tubería (porque no se pudo dibujar: why).
+func stillScene(dir, fifo string, w, h int, why error) error {
+	preview := scene.PreviewOf(dir)
+	if preview == "" {
+		logf("%v; y no tiene vista previa", why)
+		return why
+	}
+	logf("%v; se pone su vista previa quieta", why)
+	if e := scene.RunStillFifo(fifo, preview, w, h, 30*time.Second, nil); e != nil {
+		logf("tampoco se pudo poner la vista previa: %v", e)
+	}
+	return why
+}
+
+// logf escribe en el registro de la escena (su salida de errores: ver livefeed.Start), con la hora.
+func logf(format string, a ...any) {
+	fmt.Fprintf(os.Stderr, "%s wlselector: %s\n", time.Now().Format("15:04:05.000"), fmt.Sprintf(format, a...))
+}
+
+func fifoSceneLive(path, dir, fifo string, w, h, fps, screenW, screenH int, o options, firstFrame func()) error {
+	we := steam.EngineAssetsFor(dir)
 	if we == "" {
 		return errNeedEngine
 	}
+	logf("Wallpaper Engine: %s", we)
 	sc, err := scene.LoadWith(dir, we, loadSceneValues(sceneKey(dir)))
 	if err != nil {
 		return fmt.Errorf("no se pudo leer la escena %s: %w", path, err)
 	}
 	defer sc.Close()
+	if len(sc.Missing) > 0 {
+		logf("le faltan %d archivos: %s", len(sc.Missing), strings.Join(sc.Missing[:min(len(sc.Missing), 10)], ", "))
+	}
+	sc.FirstFrame = firstFrame
 	sc.Storage = sceneStorageFile(sceneKey(dir))
 	sc.StillOut = livefeed.StillPath(path) // para ponerla debajo la próxima vez, sin esperar a dibujarla
 	settings := loadSceneSettings()

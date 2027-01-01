@@ -77,6 +77,16 @@ wlselector scene settings
 
 (`NUMERO` puede ser el de la biblioteca o el del Workshop, el que sale en su enlace de Steam.)
 
+Si la escena **no se ve en el escritorio** (se queda en negro, quieta o sale otra cosa), pega también su registro
+(desde la 0.3.11). Ponla, espera medio minuto y:
+
+```sh
+sed "s|$HOME|~|g" ~/.cache/wlselector/escena-*.log
+```
+
+Y si usas un escritorio con iconos encima del fondo (pcmanfm-qt, Nemo, Caja…), di si los **vídeos** sí se ven detrás
+de ellos: así se sabe si el problema es de la escena o de cómo se pone el fondo.
+
 ### Steam, el Workshop o Wallpaper Engine
 
 Esto oculta tu cuenta:

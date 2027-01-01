@@ -56,6 +56,8 @@ type Scene struct {
 	// StillOut es dónde guardar un fotograma en vivo (al segundo de empezar), para ponerlo debajo la próxima vez
 	// ("" = no se guarda).
 	StillOut string
+	// FirstFrame se llama cuando está dibujado el primer fotograma en vivo (RunFifo), antes de dárselo a mpv; nil = nada.
+	FirstFrame func()
 	// Player hace sonar los sonidos que trae la escena (en vivo: audio.Player). Sin él no suenan, pero los scripts
 	// los siguen viendo como si sonaran.
 	Player *audio.Player
