@@ -158,3 +158,50 @@ func TestHyprlandLuaBlockAndCleanup(t *testing.T) {
 		t.Fatalf("al quitarlo debe quedar como estaba:\n%s", got)
 	}
 }
+
+// Mango: el bloque va en ~/.config/mango/config.conf (en $HOME, como lo busca Mango); sin archivo, se parte del de
+// ejemplo del sistema. Con solo config.toml no se toca nada (no se puede añadir sin reabrir sus tablas).
+func TestMangoConfBlock(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config")) // Unregister limpia también los de sway, labwc…
+	var mango *rcfile.Manager
+	for i := range managers {
+		if managers[i].Process == "mango" {
+			mango = &managers[i]
+		}
+	}
+	if mango == nil {
+		t.Fatal("falta Mango en la lista")
+	}
+	conf := filepath.Join(home, ".config", "mango", "config.conf")
+	os.MkdirAll(filepath.Dir(conf), 0o755)
+	user := "bind=Alt,Return,spawn,foot\n"
+	os.WriteFile(conf, []byte(user), 0o644)
+	if err := mango.Ensure("/x/wlselector _wlr-restore", "/x/wlselector-gui --hud"); err != nil {
+		t.Fatal(err)
+	}
+	got := sys.ReadText(conf)
+	for _, want := range []string{user, "exec_once=/x/wlselector _wlr-restore", "bind=SUPER+ALT,w,spawn,/x/wlselector-gui --hud"} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("falta %q en:\n%s", want, got)
+		}
+	}
+	if err := Unregister(); err != nil {
+		t.Fatal(err)
+	}
+	if got := sys.ReadText(conf); got != user {
+		t.Fatalf("al quitarlo queda:\n%s", got)
+	}
+
+	// solo config.toml: nada
+	os.Remove(conf)
+	toml := filepath.Join(home, ".config", "mango", "config.toml")
+	os.WriteFile(toml, []byte("[global]\nexec_once = [\"waybar\"]\n"), 0o644)
+	if err := mango.Ensure("/x/wlselector _wlr-restore", "/x/wlselector-gui --hud"); err != nil {
+		t.Fatal(err)
+	}
+	if sys.IsFile(conf) || sys.ReadText(toml) != "[global]\nexec_once = [\"waybar\"]\n" {
+		t.Fatal("con config.toml no debe tocar nada")
+	}
+}

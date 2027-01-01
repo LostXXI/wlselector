@@ -267,7 +267,7 @@ las dos cosas.
   imagen en una y vídeo en la otra, dos vídeos distintos, pausa por pantalla y el selector rápido abriéndose
   en la pantalla activa. Workshop, Descargar con enlace (con vista previa) y la descarga también funcionan.*
 
-### Instalar con Wayfire, sway, labwc, Hyprland o river (wlroots) — también en Arch / Artix
+### Instalar con Wayfire, sway, labwc, Hyprland, Mango o river (wlroots) — también en Arch / Artix
 
 `./install.sh` detecta estos compositores (o usa `--wlroots`). En **Arch/Artix** instala con `pacman`:
 
@@ -284,9 +284,12 @@ Después de compilar, `~/.local/bin/wlselector wlr-shortcut --gui ~/.local/bin/w
 restaurándose al iniciar sesión y el atajo **Meta+Alt+W**: en **Wayfire**, en `wayfire.ini` (`[autostart]` y `[command]`);
 en **sway**, en `~/.config/sway/config`; en **labwc**, en `~/.config/labwc/autostart` y `rc.xml`; en **Hyprland**, en
 `~/.config/hypr/hyprland.lua` (las versiones nuevas, con `hl.on("hyprland.start", …)` y `hl.bind("SUPER + ALT + W", …)`) o
-en `hyprland.conf` (las anteriores, con `exec-once` y `bind`). En sway, labwc e Hyprland es un bloque marcado
-«WLSelector (inicio…)» … «WLSelector (fin)»; si no tenías ese archivo, se parte del del sistema. En river el arranque va por
-el autostart XDG y el atajo se añade a mano.
+en `hyprland.conf` (las anteriores, con `exec-once` y `bind`); en **Mango**, en `~/.config/mango/config.conf`
+(`exec_once=` y `bind=SUPER+ALT,w,spawn,…`). En sway, labwc, Hyprland y Mango es un bloque marcado
+«WLSelector (inicio…)» … «WLSelector (fin)»; si no tenías ese archivo, se parte del del sistema. Si en Mango usas
+`config.toml` (y no `config.conf`), WLSelector no lo toca (TOML no deja añadir un bloque sin reabrir sus tablas) y te
+dice qué añadir a mano. En river el arranque va por el autostart XDG y el atajo se añade a mano. Como estos compositores
+no leen `~/.config/autostart`, es el arranque de WLSelector el que deja preparado el selector rápido.
 
 #### Cómo funciona con wlroots
 

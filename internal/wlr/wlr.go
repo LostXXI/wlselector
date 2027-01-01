@@ -45,20 +45,20 @@ type Backend struct{}
 
 // compositor es el compositor en uso (en minúsculas), o "".
 func compositor() string {
-	known := []string{"wayfire", "sway", "labwc", "hyprland", "river", "wlroots", "dwl", "cagebreak", "cosmic"}
+	known := []string{"wayfire", "sway", "labwc", "hyprland", "river", "wlroots", "dwl", "cagebreak", "cosmic", "mango"}
 	for _, p := range strings.Split(strings.ToLower(os.Getenv("XDG_CURRENT_DESKTOP")), ":") {
 		if slices.Contains(known, p) {
 			return p
 		}
 	}
 	for _, v := range [][2]string{{"WAYFIRE_SOCKET", "wayfire"}, {"SWAYSOCK", "sway"},
-		{"HYPRLAND_INSTANCE_SIGNATURE", "hyprland"}, {"LABWC_PID", "labwc"}} {
+		{"HYPRLAND_INSTANCE_SIGNATURE", "hyprland"}, {"LABWC_PID", "labwc"}, {"MANGO_INSTANCE_SIGNATURE", "mango"}} {
 		if _, ok := os.LookupEnv(v[0]); ok {
 			return v[1]
 		}
 	}
 	// P. ej. abierto desde un escritorio lanzado con XDG_CURRENT_DESKTOP=LXQt: el compositor en marcha.
-	c := strings.ToLower(sys.FirstRunning("wayfire", "sway", "labwc", "Hyprland", "river", "dwl", "cosmic-comp"))
+	c := strings.ToLower(sys.FirstRunning("wayfire", "sway", "labwc", "Hyprland", "river", "dwl", "cosmic-comp", "mango"))
 	return strings.TrimSuffix(c, "-comp")
 }
 
@@ -315,6 +315,23 @@ var managers = []rcfile.Manager{
 		}
 		return out
 	}},
+	// Mango (mangowc, sobre dwl): ~/.config/mango/config.conf (lo busca en $HOME, no en XDG_CONFIG_HOME); si aún no
+	// tiene, se parte del de ejemplo (si no, se quedaría sin sus atajos). Con config.toml no se toca (ver mangoTOML).
+	{Process: "mango", Reload: []string{"mmsg", "dispatch", "reload_config"}, Edits: func(restore, hud string) []rcfile.Edit {
+		if mangoTOML() {
+			return nil
+		}
+		return []rcfile.Edit{{File: mangoConf(), System: "/etc/mango/config.conf", Open: "#",
+			Body: rcfile.Keys("exec_once="+restore, hud, func(hud string) string { return "bind=SUPER+ALT,w,spawn," + hud })}}
+	}},
+}
+
+func mangoConf() string { return rcfile.Home(".config/mango/config.conf") }
+
+// mangoTOML: el usuario de Mango usa config.toml (y no config.conf, que Mango lee primero). En TOML no se puede añadir
+// un bloque al final sin reabrir sus tablas ([global], [bind.default]), que TOML no deja: se dice qué poner a mano.
+func mangoTOML() bool {
+	return !sys.IsFile(mangoConf()) && sys.IsFile(rcfile.Home(".config/mango/config.toml"))
 }
 
 // hyprlandEdits: en las versiones nuevas (0.57 en Arch, 2026) la configuración es Lua (hyprland.lua); antes,
@@ -355,6 +372,10 @@ func RegisterShortcut(cli, gui string) (string, error) {
 	}
 	if err := writeAutostart(cli, gui); err != nil {
 		return "", err
+	}
+	if compositor() == "mango" && mangoTOML() {
+		return fmt.Sprintf("En Mango con config.toml añade a mano, en [global]: exec_once = [\"%s _wlr-restore\"] y, en "+
+			"[bind.default]: \"SUPER+ALT+w\" = \"spawn,%s --hud\"", cli, gui), nil
 	}
 	if m := current(); m != nil {
 		files, err := m.Register(rcfile.Quote(cli)+" _wlr-restore", rcfile.Quote(gui)+" --hud")
