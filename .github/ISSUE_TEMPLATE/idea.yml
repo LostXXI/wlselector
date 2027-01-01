@@ -1,0 +1,22 @@
+name: Una idea · Feature request
+description: Algo que te gustaría que WLSelector hiciera.
+title: "[Idea] "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: Qué te gustaría
+      description: Qué quieres hacer y para qué. *English is fine too.*
+    validations:
+      required: true
+  - type: textarea
+    id: ahora
+    attributes:
+      label: Cómo lo haces ahora
+      description: Si hoy lo resuelves de otra forma (otro programa, a mano…).
+  - type: input
+    id: escritorio
+    attributes:
+      label: Tu escritorio y distro
+      placeholder: "KDE Plasma en CachyOS"

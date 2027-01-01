@@ -217,8 +217,10 @@ prueba, expulsarlo y qué hacer si no abre).
 | La instalación de Wallpaper Engine se cortó | Pulsa **Volver a intentar**: sigue donde lo dejó. Hacen falta unos 800 MB libres mientras se instala |
 | `wlselector: command not found` | Añade `export PATH="$HOME/.local/bin:$PATH"` a tu `~/.bashrc` (el menú y los atajos funcionan igual) |
 
-¿Otra cosa? Abre un [*issue*](https://github.com/LostXXI/wlselector/issues) y pega lo que sale al ejecutar
-`~/.local/bin/wlselector status`.
+¿Otra cosa? Abre un [*issue*](https://github.com/LostXXI/wlselector/issues/new/choose) con la plantilla «Algo no
+funciona». En [cómo informar de un fallo](docs/INFORMAR-FALLOS.md) están las órdenes que sacan el informe de tu
+sistema y los registros de cada parte de WLSelector (la ventana, el selector rápido, las escenas, Steam…), ya sin tu
+carpeta personal ni tu cuenta de Steam.
 
 ## Actualizar o desinstalar
 

@@ -1,0 +1,137 @@
+name: Algo no funciona · Bug report
+description: Un fallo, un fondo que no se pone o algo que no hace lo que debería.
+title: "[Fallo] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Gracias por avisar. Si puedes, pega el **informe básico**: con él casi siempre se reproduce el fallo a la primera.
+        Copia esto en una terminal (vale en bash, zsh y fish):
+
+        ```sh
+        bash -c 'W=$(command -v wlselector || echo ~/.local/bin/wlselector); { echo "## Sistema"; grep -E "^PRETTY_NAME" /etc/os-release; uname -srm; echo "Escritorio: ${XDG_CURRENT_DESKTOP:-?} · Sesión: ${XDG_SESSION_TYPE:-?}"; echo; echo "## WLSelector"; "$W" --version; "$W" status; echo; "$W" monitors; echo; "$W" gpu; } 2>&1 | sed "s|$HOME|~|g"' > ~/wlselector-informe.txt; cat ~/wlselector-informe.txt
+        ```
+
+        Para sacar los registros de la ventana, del selector rápido (Win+Alt+W), de una escena, de Steam o de las
+        actualizaciones, mira [cómo informar de un fallo](https://github.com/LostXXI/wlselector/blob/main/docs/INFORMAR-FALLOS.md).
+
+        *English is fine too.* **Nunca pegues contraseñas ni códigos de Steam Guard.**
+  - type: input
+    id: version
+    attributes:
+      label: Versión de WLSelector
+      description: La de `wlselector --version`, o la de Ajustes → Acerca de.
+      placeholder: "0.3.10"
+    validations:
+      required: true
+  - type: input
+    id: distro
+    attributes:
+      label: Distribución
+      placeholder: "CachyOS, Debian 13, Fedora 42…"
+    validations:
+      required: true
+  - type: dropdown
+    id: escritorio
+    attributes:
+      label: Escritorio
+      options:
+        - KDE Plasma
+        - GNOME
+        - Cinnamon
+        - MATE
+        - Xfce
+        - LXQt
+        - Budgie
+        - COSMIC
+        - Hyprland
+        - sway
+        - niri
+        - Wayfire
+        - Mango
+        - labwc
+        - Otro (dilo abajo)
+    validations:
+      required: true
+  - type: dropdown
+    id: sesion
+    attributes:
+      label: Sesión
+      description: "`echo $XDG_SESSION_TYPE` lo dice."
+      options:
+        - Wayland
+        - X11
+        - No lo sé
+  - type: dropdown
+    id: instalacion
+    attributes:
+      label: Cómo lo instalaste
+      options:
+        - AppImage integrado («Integrar este»)
+        - AppImage sin integrar
+        - Versión portable (pendrive)
+        - Desde el código (install.sh)
+  - type: dropdown
+    id: parte
+    attributes:
+      label: ¿Con qué tiene que ver?
+      multiple: true
+      options:
+        - Imágenes
+        - Vídeos
+        - Escenas de Wallpaper Engine
+        - Selector rápido (Win+Alt+W)
+        - Workshop de Steam / iniciar sesión
+        - Wallhaven / yande.re
+        - Biblioteca y carpetas
+        - Varias pantallas
+        - Iconos del escritorio
+        - Actualizaciones
+        - Instalación
+        - Otra cosa
+  - type: textarea
+    id: que-paso
+    attributes:
+      label: Qué pasó
+      description: Lo que viste, con el mensaje de error exacto si salió alguno.
+    validations:
+      required: true
+  - type: textarea
+    id: esperado
+    attributes:
+      label: Qué esperabas que pasara
+  - type: textarea
+    id: pasos
+    attributes:
+      label: Pasos para que vuelva a pasar
+      placeholder: |
+        1. Abro WLSelector
+        2. Pulso «Aplicar» en una escena
+        3. …
+    validations:
+      required: true
+  - type: textarea
+    id: informe
+    attributes:
+      label: Informe básico
+      description: Lo que sacó la orden de arriba (`~/wlselector-informe.txt`).
+      render: text
+  - type: textarea
+    id: registros
+    attributes:
+      label: Otros registros
+      description: Los de la [guía](https://github.com/LostXXI/wlselector/blob/main/docs/INFORMAR-FALLOS.md) que tengan que ver con el fallo.
+      render: text
+  - type: textarea
+    id: capturas
+    attributes:
+      label: Capturas o vídeo
+      description: Arrástralos aquí. Si salen en tu escritorio real, tapa lo que no quieras enseñar.
+  - type: checkboxes
+    id: datos
+    attributes:
+      label: Antes de enviar
+      options:
+        - label: Revisé lo que pegué y no lleva contraseñas, códigos ni datos que no quiera publicar.
+          required: true
