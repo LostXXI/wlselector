@@ -714,9 +714,18 @@ necesitaría tu sesión web de Steam, y nunca la pide.
   ni iniciar sesión; WLSelector solo la lee (no la copia, no la cambia, y «Borrar Wallpaper Engine» no la toca). Si está
   en otra carpeta, *Ajustes → Steam y Wallpaper Engine → Elegir la carpeta de Wallpaper Engine…* (vale la suya o su
   carpeta `assets`; `wlselector steam engine use CARPETA`, y `use --auto` para volver a buscarlo solo). Orden: la carpeta
-  elegida, el que instaló WLSelector y el del cliente de Steam. Esa misma sección ofrece añadir a la biblioteca los
+  elegida, el que instaló WLSelector y el del cliente de Steam. Si no hay ninguno, una escena que está dentro de una
+  instalación de Wallpaper Engine (`<carpeta>/projects/myprojects/<id>`, como las deja su editor o waywallen) se dibuja
+  con esa instalación, sin elegir nada. Esa misma sección ofrece añadir a la biblioteca los
   proyectos propios de Wallpaper Engine (`projects/myprojects`, los del editor) y los fondos del Workshop a los que estás
   suscrito en el cliente de Steam.
+- **Registro y vigilante de las escenas en vivo** (Wayland y X11, con mpv): lo que dice la escena al arrancar (con qué
+  Wallpaper Engine se dibuja, los archivos que le faltan), sus errores y, si se cae, dónde, va a
+  `~/.cache/wlselector/escena-<pantalla>.log`, que empieza de nuevo cada vez que se pone una escena. Si no dibuja su
+  primer fotograma en 25 s (atascada en la gráfica, el sonido…), apunta en el registro dónde estaba cada hilo y pone
+  su vista previa quieta: antes, mpv se quedaba esperando y el fondo en negro. Con mpv en pausa no cuenta: se mira
+  que esté dibujado, no que mpv lo haya leído. Una textura que hace caer al descompresor es un error de esa textura,
+  no del programa entero.
 - **Proyectos de Wallpaper Engine en una carpeta de la biblioteca:** cada uno es un solo fondo: su escena (también las
   del editor, en archivos sueltos con `scene.json`) o su vídeo. Su `preview.jpg`/`preview.gif`, sus texturas y lo demás
   no entran; los que no son escena ni vídeo (web, programas, presets) se saltan. Las vistas previas que añadió una

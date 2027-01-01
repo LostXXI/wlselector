@@ -41,6 +41,12 @@ func file(monitor, ext string) string {
 // Fifo es la tubería de la escena de esa pantalla.
 func Fifo(monitor string) string { return file(monitor, ".y4m") }
 
+// LogPath es el registro de la escena en vivo de esa pantalla (~/.cache/wlselector/escena-<pantalla>.log): lo que dice
+// al arrancar, sus errores y, si se cae o se atasca, dónde. Se empieza de nuevo cada vez que se pone una escena.
+func LogPath(monitor string) string {
+	return filepath.Join(sys.CacheDir(), "escena-"+notSafe.ReplaceAllString(monitor, "_")+".log")
+}
+
 // Start lanza el dibujo en vivo de la escena para esa pantalla (cerrando el anterior) y da la tubería que se le pasa
 // a mpv en vez del vídeo. mouseLayer: en Wayland, la capa («background», «bottom») donde poner la capa transparente
 // que recibe el ratón (ver internal/wl); "" = sin ratón (o X11, donde se lee directamente).
@@ -66,7 +72,14 @@ func Start(scene string, m backend.Monitor, mouseLayer string) (string, error) {
 	if mouseLayer != "" {
 		args = append(args, "--layer", mouseLayer)
 	}
-	pid, err := sys.Detach(exec.Command(exe, args...))
+	c := exec.Command(exe, args...)
+	if os.MkdirAll(sys.CacheDir(), 0o755) == nil {
+		if lf, err := os.Create(LogPath(m.Name)); err == nil {
+			c.Stdout, c.Stderr = lf, lf
+			defer lf.Close() // el proceso de la escena ya tiene el suyo
+		}
+	}
+	pid, err := sys.Detach(c)
 	if err != nil {
 		os.Remove(fifo)
 		return "", err

@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+
+	"github.com/LostXXI/wlselector/internal/sys"
 )
 
 // fakeEngine crea una instalación de Wallpaper Engine (solo lo que mira WLSelector) en dir.
@@ -94,5 +96,40 @@ func TestSystemEngine(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(we, "assets")); err != nil {
 		t.Fatal("borrar el de WLSelector no toca el de Steam:", err)
+	}
+}
+
+// Una escena dentro de una instalación de Wallpaper Engine (projects/myprojects/<id>) se dibuja con esa instalación
+// aunque WLSelector no tenga otra, también si se llega a ella por un enlace.
+func TestEngineAroundScene(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_DATA_HOME", filepath.Join(home, ".local", "share"))
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+	t.Setenv("WLSELECTOR_PORTABLE", "")
+	old := steamRoots
+	steamRoots = func() []string { return nil } // sin el Steam de verdad del equipo
+	t.Cleanup(func() { steamRoots = old })
+	we := fakeEngine(t, filepath.Join(home, "Wallpaper.Engine.v2.8.42"))
+	scene := filepath.Join(we, "projects", "myprojects", "3362997197")
+	if err := os.MkdirAll(scene, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if EngineAssets() != "" {
+		t.Fatal("no debería haber otro Wallpaper Engine")
+	}
+	want, _ := sys.Canonical(filepath.Join(we, "assets"))
+	if got, _ := sys.Canonical(EngineAssetsFor(scene)); got != want {
+		t.Fatalf("EngineAssetsFor = %q, quería %q", got, want)
+	}
+	link := filepath.Join(home, "workshop")
+	if err := os.Symlink(filepath.Join(we, "projects", "myprojects"), link); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := sys.Canonical(EngineAssetsFor(filepath.Join(link, "3362997197"))); got != want {
+		t.Fatalf("por el enlace: %q, quería %q", got, want)
+	}
+	if got := EngineAssetsFor(t.TempDir()); got != "" {
+		t.Fatalf("una carpeta cualquiera no tiene Wallpaper Engine: %q", got)
 	}
 }
