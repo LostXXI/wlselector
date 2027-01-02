@@ -1,6 +1,6 @@
 # Template file for 'wlselector'
 pkgname=wlselector
-version=0.3.13
+version=0.3.14
 revision=1
 build_style=go
 go_import_path="github.com/LostXXI/wlselector"
@@ -16,7 +16,7 @@ maintainer="Orphaned <orphan@voidlinux.org>"
 license="custom:PolyForm-Noncommercial-1.0.0"
 homepage="https://github.com/LostXXI/wlselector"
 distfiles="https://github.com/LostXXI/wlselector/archive/refs/tags/v${version}.tar.gz"
-checksum=beef275b85d645eabf5dcba4c3d466aa263cecfa33a905a00dc9c1431a0ab4d4
+checksum=3519279a7191ac0e323d83d0b904c1b0df679322036f7dfa8a321da98360b045
 # PolyForm Noncommercial no es software libre: el repositorio oficial de Void no lo acepta; neko-pkgs sí.
 restricted=yes
 # Las pruebas necesitan una gráfica y una sesión gráfica: no se pasan en el chroot.
