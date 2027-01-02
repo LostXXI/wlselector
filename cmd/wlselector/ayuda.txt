@@ -99,6 +99,9 @@ USO:
                  [--genre Anime,…] [--resolution "1920 x 1080"] [--page N] [--json]
                                        Busca en el Workshop de Wallpaper Engine (solo ese)
   wlselector steam subscribed [--json]   Tus suscripciones que SteamCMD ya tiene en el equipo
+  wlselector steam key [set|remove]    Tu clave de la API de Steam (opcional; steamcommunity.com/dev/apikey): con ella se
+                                       busca en la API oficial del Workshop. set la lee de la entrada (no la escribas en
+                                       la orden: se vería en la lista de procesos), la prueba y la guarda
   wlselector steam engine install|trim|remove
                                        Wallpaper Engine para las escenas: install lo instala con tu sesión y se queda solo
                                        con lo que usan (unos 90 MB); trim recorta una instalación entera; remove lo borra

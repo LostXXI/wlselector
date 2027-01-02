@@ -121,6 +121,7 @@ Item {
                        : (SteamWorkshop.searched ? SteamWorkshop.total.toLocaleString(Qt.locale("es_ES"), "f", 0) + Tr.t(" fondos") : Tr.t("Workshop de Wallpaper Engine")))
                       + Tr.t(" · solo Wallpaper Engine · ") + (Bridge.steam.adult ? Tr.t("contenido para adultos permitido") : Tr.t("solo contenido apto"))
                       + Tr.t(" · se guardan en «") + Bridge.folderName + "»"
+                      + (SteamWorkshop.keyError !== "" ? Tr.t(" · tu clave de la API no funcionó, se buscó en la página pública: ") + SteamWorkshop.keyError : "")
             }
             Texto {
                 visible: Bridge.steam.loggedIn === true

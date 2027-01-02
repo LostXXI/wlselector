@@ -15,6 +15,7 @@ Conexion {
     property bool mine: false             // viendo «Mis suscripciones»
     property int total: 0
     property string error: ""
+    property string keyError: ""          // la búsqueda con la clave de la API falló y se buscó en la página: por qué
     property var downloaded: []           // ids que ya están en la biblioteca
 
     property var libraryPaths: []

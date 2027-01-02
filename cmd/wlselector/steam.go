@@ -4,6 +4,7 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"fmt"
@@ -43,7 +44,8 @@ func steamCommand(o options) error {
 		st := map[string]any{"installed": steam.Installed(), "account": steam.Account(), "loggedIn": steam.LoggedIn(),
 			"adult": steam.AdultAllowed(), "has32bit": steam.Has32Bit(), "dir": steam.Dir(),
 			"engine": steam.EngineAssets() != "", "engineFull": steam.FullEngine(), "engineMB": steam.EngineBytes() >> 20,
-			"engineSource": source, "engineDir": engineDir, "engineCustom": steam.CustomEngine(), "engineFolders": found}
+			"engineSource": source, "engineDir": engineDir, "engineCustom": steam.CustomEngine(), "engineFolders": found,
+			"apiKey": steam.MaskedAPIKey()}
 		if o.has("--json") {
 			printJSON(st)
 			return nil
@@ -69,7 +71,12 @@ func steamCommand(o options) error {
 			fmt.Println("Wallpaper Engine: sin instalar (`wlselector steam engine install`, con la sesión iniciada).")
 		}
 		fmt.Printf("Contenido para adultos: %s\n", map[bool]string{true: "permitido", false: "bloqueado"}[steam.AdultAllowed()])
+		if k := steam.MaskedAPIKey(); k != "" {
+			fmt.Printf("Clave de la API de Steam: %s (se busca en la API oficial del Workshop)\n", k)
+		}
 		return nil
+	case "key":
+		return apiKeyCommand(o)
 	case "install":
 		return steam.Install(func(s string) { fmt.Println(s) })
 	case "login":
@@ -121,7 +128,7 @@ func steamCommand(o options) error {
 		}
 		return err
 	}
-	return fmt.Errorf("uso: wlselector steam [status|login [CUENTA]|logout|adult on|off|search [TEXTO]|subscribed|remove|engine install|trim|remove] (no «%s»)", what)
+	return fmt.Errorf("uso: wlselector steam [status|login [CUENTA]|logout|adult on|off|search [TEXTO]|subscribed|key [set|remove]|remove|engine install|trim|remove] (no «%s»)", what)
 }
 
 // engineCommand instala Wallpaper Engine (solo lo que usan las escenas), recorta una instalación entera o lo borra.
@@ -559,4 +566,32 @@ func copyFile(from, to string) error {
 		os.Remove(to)
 	}
 	return err
+}
+
+// apiKeyCommand: `wlselector steam key [set|remove]`. La clave se lee de la entrada, no de la orden: los argumentos de
+// un programa los puede leer cualquiera en /proc.
+func apiKeyCommand(o options) error {
+	a := o.args()
+	switch {
+	case len(a) < 2:
+		if k := steam.MaskedAPIKey(); k != "" {
+			fmt.Printf("Clave de la API de Steam: %s\n", k)
+		} else {
+			fmt.Println("Sin clave de la API de Steam: se busca en la página pública del Workshop.")
+		}
+		return nil
+	case a[1] == "remove":
+		return say("Clave de la API de Steam quitada: se busca en la página pública del Workshop", steam.RemoveAPIKey())
+	case a[1] == "set":
+		if len(a) > 2 {
+			return errors.New("no escribas la clave en la orden: `wlselector steam key set` y pégala cuando la pida")
+		}
+		fmt.Fprint(os.Stderr, "Pega tu clave de la API de Steam y pulsa Intro: ")
+		line, err := bufio.NewReader(os.Stdin).ReadString('\n')
+		if err != nil && line == "" {
+			return errors.New("no llegó ninguna clave")
+		}
+		return say("Clave guardada: se busca en la API oficial del Workshop", steam.SetAPIKey(line))
+	}
+	return errors.New("uso: wlselector steam key [set|remove]")
 }

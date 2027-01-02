@@ -46,6 +46,10 @@ type Results struct {
 	Page  int    `json:"page"`
 	Pages int    `json:"pages"` // Steam no deja pasar de la 1000
 	Total int    `json:"total"`
+	// Source: de dónde salen: «api» (con la clave del usuario) o «page» (la página pública).
+	Source string `json:"source"`
+	// KeyError: por qué falló la búsqueda con la clave (se buscó entonces en la página); "" si no falló.
+	KeyError string `json:"keyError,omitempty"`
 }
 
 // ErrPageChanged: la página del Workshop ya no trae los datos donde se esperaban.
@@ -97,9 +101,26 @@ func (q Query) URL(adult bool) string {
 
 var resolutionTag = regexp.MustCompile(`^\d{3,5} x \d{3,5}$`)
 
-// Browse busca en el Workshop de Wallpaper Engine.
+// Browse busca en el Workshop de Wallpaper Engine: con la clave de la API del usuario si la puso (APIKey) y, si no la
+// hay o falla, en la página pública (el usuario nunca se queda sin buscar; KeyError dice por qué falló).
 func Browse(q Query) (Results, error) {
 	adult := AdultAllowed()
+	keyErr := ""
+	if key := APIKey(); key != "" {
+		r, err := queryFiles(q, key, adult, perPage)
+		if err == nil {
+			r.Source = "api"
+			return r, nil
+		}
+		keyErr = err.Error()
+	}
+	r, err := browseFromPage(q, adult)
+	r.Source, r.KeyError = "page", keyErr
+	return r, err
+}
+
+// browseFromPage busca en la página pública del Workshop.
+func browseFromPage(q Query, adult bool) (Results, error) {
 	body, err := fetch(q.URL(adult), 12<<20)
 	if err != nil {
 		return Results{}, err
@@ -190,28 +211,36 @@ func parseBrowse(page []byte, adult bool) (Results, error) {
 		}
 		r := Results{Page: data.Page, Pages: data.Pages, Total: data.Total, Items: []Item{}}
 		for _, raw := range data.Results {
-			if strconv.Itoa(raw.App) != AppID || raw.Banned { // solo Wallpaper Engine
-				continue
+			if it, ok := makeItem(raw, adult); ok {
+				r.Items = append(r.Items, it)
 			}
-			it := Item{ID: raw.ID, Title: strings.TrimSpace(raw.Title), Preview: raw.Preview, Subscriptions: raw.Subs, Stars: raw.Stars}
-			it.Size, _ = strconv.ParseInt(raw.Size, 10, 64)
-			tags := make([]string, len(raw.Tags))
-			for i, t := range raw.Tags {
-				tags[i] = t.Tag
-			}
-			if it.readTags(tags) {
-				continue // ajuste o recurso: no es un fondo
-			}
-			if it.Adult && !adult {
-				continue
-			}
-			it.check(adult)
-			it.fill()
-			r.Items = append(r.Items, it)
 		}
 		return r, nil
 	}
 	return Results{}, ErrPageChanged
+}
+
+// makeItem es el fondo de un resultado (de la página o de la API). ok = false si no se enseña: de otra aplicación,
+// retirado, un ajuste o recurso, o para adultos sin permitirlo.
+func makeItem(raw rawItem, adult bool) (Item, bool) {
+	if strconv.Itoa(raw.App) != AppID || raw.Banned { // solo Wallpaper Engine
+		return Item{}, false
+	}
+	it := Item{ID: raw.ID, Title: strings.TrimSpace(raw.Title), Preview: raw.Preview, Subscriptions: raw.Subs, Stars: raw.Stars}
+	it.Size, _ = strconv.ParseInt(raw.Size, 10, 64)
+	tags := make([]string, len(raw.Tags))
+	for i, t := range raw.Tags {
+		tags[i] = t.Tag
+	}
+	if it.readTags(tags) {
+		return Item{}, false // ajuste o recurso: no es un fondo
+	}
+	if it.Adult && !adult {
+		return Item{}, false
+	}
+	it.check(adult)
+	it.fill()
+	return it, true
 }
 
 // parseResolution lee una etiqueta de resolución: «1920 x 1080» o «Ultrawide 3440 x 1440».

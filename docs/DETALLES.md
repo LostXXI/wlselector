@@ -461,6 +461,13 @@ lo opcional (no pone iconos en el escritorio ni desactiva otros programas), con 
 primera vez. Al final, **Reiniciar WLSelector** abre la versión nueva. Solo se descarga de `github.com`,
 `api.github.com` y `*.githubusercontent.com` (también tras las redirecciones), y no se envía nada del usuario.
 
+**Novedades.** La primera vez que se abre la ventana con una versión nueva (tras actualizar), sale una ventana con lo
+que trae, en el idioma elegido, y debajo lo de las versiones anteriores. Van dentro del programa
+(`cmd/wlselector-gui/novedades.json`, la más nueva primero, en español, inglés y japonés; una prueba exige que la
+versión de `VERSION` tenga las suyas), así que se ven sin conexión. La última vista se guarda en los ajustes
+(`changelog/seen`). Recién instalado no sale: no hay nada «nuevo». Se vuelven a ver en *Ajustes → Actualizaciones →
+Ver novedades*.
+
 ## Versión portable
 
 Si junto a `wlselector` y `wlselector-gui` hay un archivo llamado `portable` (vacío), WLSelector no escribe nada en tu carpeta
@@ -670,6 +677,17 @@ necesitaría tu sesión web de Steam, y nunca la pide.
 - **Sin clave de Steam:** la búsqueda lee la página pública del Workshop (la misma que ves en el navegador), que trae los
   resultados en un bloque de datos; los detalles de cada fondo salen de la API pública de Steam. Si Valve cambia esa
   página, WLSelector lo dice («hace falta actualizar WLSelector») en vez de enseñar resultados raros.
+- **Con tu clave de la API de Steam (opcional):** en *Ajustes → Steam y Wallpaper Engine*, con un pequeño tutorial y
+  capturas (`app/qml/imagenes`). La clave se crea gratis en [steamcommunity.com/dev/apikey](https://steamcommunity.com/dev/apikey).
+  Con ella la búsqueda usa la API oficial (`IPublishedFileService/QueryFiles`, `internal/steam/apikey.go`), que no
+  depende de cómo dibuje Valve su página; los mismos filtros, órdenes y reglas (solo Wallpaper Engine, sin ajustes ni
+  recursos, contenido para adultos solo si lo permites). Si la clave falla (anulada, demasiadas búsquedas, sin conexión
+  con la API), se busca en la página pública y la línea de estado del Workshop dice por qué. WLSelector no trae ninguna
+  clave (las condiciones de Steam no dejan compartirlas): la de cada uno se prueba con una búsqueda antes de guardarla y
+  se guarda en `~/.config/wlselector/steam-api-key`, que solo lee tu usuario; en la ventana se ve tapada («••••1A2B») y
+  nunca sale en mensajes ni registros (ni en los errores de red, que traen la dirección entera). Desde la terminal,
+  `wlselector steam key set` la lee de la entrada (no de la orden, que vería cualquiera en la lista de procesos) y
+  `wlselector steam key remove` la quita. Descargar sigue necesitando la sesión de Steam.
 - **Miniaturas fijas:** muchas vistas previas son GIF animados que empiezan en negro (un fundido). En la cuadrícula se
   enseña un fotograma del medio que no sea oscuro, guardado como JPG pequeña (5-35 KB) en `~/.cache/wlselector/steam-miniaturas`
   (lo que no se usa en 30 días se borra). Así no ocupan memoria: un GIF animado guarda todos sus fotogramas (~7 MB). El

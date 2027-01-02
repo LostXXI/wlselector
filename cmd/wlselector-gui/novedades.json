@@ -1,0 +1,38 @@
+[
+ {
+  "version": "0.3.13",
+  "es": [
+   "Puedes poner tu propia clave de la API de Steam (Ajustes → Steam y Wallpaper Engine): con ella el Workshop se busca en la API oficial. Sin clave, todo sigue como antes.",
+   "Esta ventana: cada vez que WLSelector se actualiza, te cuenta qué trae la versión nueva. También está en Ajustes → Actualizaciones → «Ver novedades»."
+  ],
+  "en": [
+   "You can add your own Steam Web API key (Settings → Steam and Wallpaper Engine): the Workshop is then searched through Steam's official API. Without a key, everything works as before.",
+   "This window: every time WLSelector updates, it tells you what's new. It's also in Settings → Updates → “What's new”."
+  ],
+  "ja": [
+   "自分の Steam Web API キーを設定できるようになりました（設定 → Steam と Wallpaper Engine）。キーがあると、ワークショップを Steam の公式 API で検索します。キーがなくても今まで通り使えます。",
+   "このウィンドウ：WLSelector が更新されるたびに、新しいバージョンの内容をお知らせします。設定 → アップデート →「新機能」からも見られます。"
+  ]
+ },
+ {
+  "version": "0.3.12",
+  "es": [
+   "Escenas más ligeras en gráficas integradas (en una Intel UHD 620, hasta la mitad de tiempo por fotograma).",
+   "Los presets de tu carpeta de proyectos de Wallpaper Engine (myprojects) funcionan si su escena base está al lado.",
+   "Las escenas 3D que aún no se pueden dibujar ponen su vista previa en vez de un fondo roto.",
+   "Paquete para Void Linux (.xbps) en la página de la versión."
+  ],
+  "en": [
+   "Lighter scenes on integrated GPUs (on an Intel UHD 620, up to half the time per frame).",
+   "Presets in your Wallpaper Engine projects folder (myprojects) work when their base scene is next to them.",
+   "3D scenes that can't be drawn yet show their preview instead of a broken wallpaper.",
+   "Void Linux package (.xbps) on the release page."
+  ],
+  "ja": [
+   "内蔵 GPU でシーンが軽くなりました（Intel UHD 620 では 1 フレームあたりの時間が最大で半分に）。",
+   "Wallpaper Engine のプロジェクトフォルダー（myprojects）にあるプリセットは、元のシーンが隣にあれば使えます。",
+   "まだ描画できない 3D シーンは、壊れた壁紙ではなくプレビューを表示します。",
+   "リリースページに Void Linux 用パッケージ（.xbps）があります。"
+  ]
+ }
+]

@@ -210,7 +210,7 @@ Conexion {
     // cliente de Steam); engineDir: esa carpeta; engineFolders: [{ path, kind: projects | workshop }] carpetas de fondos
     // que ya hay en el equipo (los proyectos de su editor y el Workshop del cliente de Steam)
     property var steam: ({ installed: false, account: "", loggedIn: false, adult: false, has32bit: true,
-                           engine: false, engineFull: false, engineMB: 0, engineSource: "", engineDir: "", engineFolders: [] })
+                           engine: false, engineFull: false, engineMB: 0, engineSource: "", engineDir: "", engineFolders: [], apiKey: "" })
     signal steamLoginStep(string step, string message)   // password | emailCode | appCode | phone | working | done | failed
     // Instalación de Wallpaper Engine: running; phase (preparing | downloading | verifying | trimming | done | failed |
     // cancelled); pct (0–100); doneMB y totalMB (0 si no se sabe); error
@@ -229,6 +229,16 @@ Conexion {
     function steamCancelLogin() { call("steamCancelLogin") }
     function steamLogout() { call("steamLogout") }
     function setSteamAdult(on) { call("setSteamAdult", on) }
+    // Clave de la API de Steam (opcional): steam.apiKey es la guardada, tapada («••••1A2B»), o "".
+    property bool steamKeyBusy: false      // probándola con Steam
+    property string steamKeyError: ""      // por qué no se guardó
+    function setSteamApiKey(key) { call("setSteamApiKey", key) }
+    function removeSteamApiKey() { call("removeSteamApiKey") }
+
+    // ── Novedades ──
+    property var changelog: []             // [{ version, es: [...], en: [...], ja: [...] }], la más nueva primero
+    property bool changelogAtStart: false  // enseñarlas al abrir (se acaba de actualizar)
+    function changelogSeen() { call("changelogSeen") }
 
     // ── Selector rápido ──
     property string mascotUrl: ""
