@@ -26,10 +26,16 @@ Rectangle {
     visible: always || step !== "ready"
     Layout.fillWidth: true
     implicitHeight: body.implicitHeight + 28
-    radius: 2
-    color: Qt.rgba(0.106, 0.157, 0.22, 0.82)          // el azul de Steam, dejando ver el fondo
-    border.width: 1
+    radius: wlAero ? 6 : 2
+    color: wlAero ? "transparent" : Qt.rgba(0.106, 0.157, 0.22, 0.82)  // el azul de Steam, dejando ver el fondo
+    border.width: wlAero ? 0 : 1
     border.color: Qt.rgba(0.4, 0.75, 0.96, 0.35)
+    SkeuoSurface {                                    // Dark Aero: una placa gris, con el acento de la ventana
+        visible: wlAero
+        anchors.fill: parent
+        radius: 6
+        body: palette.alternateBase
+    }
 
     function phaseText() {
         switch (job.phase) {
@@ -71,7 +77,7 @@ Rectangle {
             Layout.fillWidth: true
             spacing: 6
             Texto {
-                color: "white"
+                color: wlAero ? palette.windowText : "white"
                 font.weight: Font.DemiBold
                 size: 1.1
                 text: ({
@@ -117,7 +123,7 @@ Rectangle {
                 to: 100
                 value: card.job.pct
                 indeterminate: card.job.phase === "preparing" || card.job.phase === "trimming"
-                palette.highlight: "#66c0f4"
+                palette.highlight: wlAero ? win.palette.highlight : "#66c0f4"
             }
         }
 
@@ -129,8 +135,8 @@ Rectangle {
                 Layout.minimumWidth: implicitWidth
                 visible: card.step !== "ready" || card.always
                 highlighted: card.step !== "ready"
-                palette.highlight: "#66c0f4"
-                palette.highlightedText: "#0b1a26"
+                palette.highlight: wlAero ? win.palette.highlight : "#66c0f4"
+                palette.highlightedText: wlAero ? win.palette.highlightedText : "#0b1a26"
                 icon.source: card.step === "login" ? win.iconUrl("steam") : card.step === "working" ? "" : win.iconUrl("descargar")
                 text: ({
                     login: Tr.t("Iniciar sesión en Steam"),

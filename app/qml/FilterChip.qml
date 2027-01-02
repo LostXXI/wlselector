@@ -11,11 +11,23 @@ AbstractButton {
     autoExclusive: true
     focusPolicy: Qt.StrongFocus
     implicitHeight: Math.max(32, label.implicitHeight + 12)
-    implicitWidth: label.implicitWidth + 34
+    implicitWidth: label.implicitWidth + (wlAero ? 24 : 34)
 
     Accessible.name: text + (count >= 0 ? ", " + count : "")
 
-    background: Hexagono {
+    // En Dark Aero: plástico hundido al marcarlo; sin marcar, solo el texto.
+    background: wlAero ? aeroBack : classicBack
+    SkeuoSurface {
+        id: aeroBack
+        visible: wlAero && (chip.checked || chip.hovered || chip.visualFocus)
+        body: chip.palette.button
+        glossy: true
+        recessed: chip.checked || chip.down
+        focusColor: chip.visualFocus ? chip.palette.highlight : "transparent"
+    }
+    Hexagono {
+        id: classicBack
+        visible: !wlAero
         readonly property color ink: chip.palette.text
         fill: chip.checked ? chip.palette.highlight
             : Qt.rgba(ink.r, ink.g, ink.b, chip.hovered ? 0.1 : 0.03)
@@ -26,7 +38,8 @@ AbstractButton {
     contentItem: Text {
         id: label
         text: chip.text + (chip.count >= 0 ? "  (" + chip.count + ")" : "")
-        color: chip.checked ? chip.palette.highlightedText : chip.palette.text
+        color: chip.checked ? (wlAero ? chip.palette.link : chip.palette.highlightedText) : chip.palette.text
+        font.weight: wlAero && chip.checked ? Font.DemiBold : Font.Normal
         font.pointSize: (Qt.application.font.pointSize > 0 ? Qt.application.font.pointSize : 10) * 1.05
         elide: Text.ElideRight
         horizontalAlignment: Text.AlignHCenter

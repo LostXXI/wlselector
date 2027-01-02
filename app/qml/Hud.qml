@@ -19,8 +19,9 @@ Window {
     // transparente y el fondo oscuro va dentro del contenido, para que aparezca con él (si fuera el color
     // de la ventana se vería un fotograma negro antes de la animación). En X11 (MATE) la transparencia
     // depende del compositor: ahí el fondo es opaco y el contenido aparece sin fundido.
-    readonly property bool opaqueWindow: !Bridge.glass && !Bridge.wayland
-    color: opaqueWindow ? "#0b0f14" : "transparent"
+    // En Dark Aero la ventana es opaca, con su propio degradado gris (sin el escritorio desenfocado detrás).
+    readonly property bool opaqueWindow: wlAero || (!Bridge.glass && !Bridge.wayland)
+    color: wlAero ? "#101215" : opaqueWindow ? "#0b0f14" : "transparent"
     visible: false
     width: Screen.width
     height: Screen.height
@@ -70,7 +71,7 @@ Window {
     }
 
     readonly property bool reduced: Bridge.reducedMotion
-    readonly property color accent: "#39C5BB"   // turquesa Miku
+    readonly property color accent: wlAero ? "#7ed8c1" : "#39C5BB"   // turquesa Miku (verde agua en Dark Aero)
     readonly property var videos: Bridge.wallpapers.filter(w => w.kind !== "static")   // vídeos y escenas
     readonly property var images: Bridge.wallpapers.filter(w => w.kind === "static")
 
@@ -93,18 +94,31 @@ Window {
     property bool closing: false
 
     SystemPalette { id: sysPal; colorGroup: SystemPalette.Active }
-    component Glass: Rectangle {
-        color: Qt.rgba(0.04, 0.07, 0.10, 0.62)
-        border.width: 1
-        border.color: Qt.rgba(0.22, 0.77, 0.73, 0.35)
-        Rectangle {                          // brillo glossy en la mitad superior
-            anchors { left: parent.left; right: parent.right; top: parent.top; margins: 1 }
-            height: parent.height * 0.5
-            radius: parent.radius
-            gradient: Gradient {
-                GradientStop { position: 0.0; color: Qt.rgba(1, 1, 1, 0.16) }
-                GradientStop { position: 1.0; color: Qt.rgba(1, 1, 1, 0.0) }
+    component Glass: Item {                  // panel de cristal (en Dark Aero, de plástico gris)
+        id: glass
+        property real radius: 0
+        Rectangle {
+            visible: !wlAero
+            anchors.fill: parent
+            radius: glass.radius
+            color: Qt.rgba(0.04, 0.07, 0.10, 0.62)
+            border.width: 1
+            border.color: Qt.rgba(0.22, 0.77, 0.73, 0.35)
+            Rectangle {                      // brillo glossy en la mitad superior
+                anchors { left: parent.left; right: parent.right; top: parent.top; margins: 1 }
+                height: parent.height * 0.5
+                radius: parent.radius
+                gradient: Gradient {
+                    GradientStop { position: 0.0; color: Qt.rgba(1, 1, 1, 0.16) }
+                    GradientStop { position: 1.0; color: Qt.rgba(1, 1, 1, 0.0) }
+                }
             }
+        }
+        SkeuoSurface {
+            visible: wlAero
+            anchors.fill: parent
+            radius: glass.radius
+            body: "#2d3138"
         }
     }
 
@@ -298,6 +312,7 @@ Window {
         // Tono del fondo seleccionado: la miniatura a 48 px ampliada ya se ve desenfocada,
         // sin MultiEffect (KWin desenfoca el escritorio de detrás).
         Image {
+            visible: !wlAero
             anchors.fill: parent
             source: root.selected && root.selected.thumb ? "file://" + root.selected.thumb : ""
             fillMode: Image.PreserveAspectCrop
@@ -316,12 +331,13 @@ Window {
             asynchronous: true
             smooth: true
         }
-        Rectangle {                         // velo oscuro para que el texto tenga contraste
+        Rectangle {                         // velo oscuro para que el texto tenga contraste (en Dark Aero, el fondo gris, detrás de la ilustración)
             anchors.fill: parent
+            z: wlAero ? -1 : 0
             gradient: Gradient {
-                GradientStop { position: 0.0; color: Qt.rgba(0.01, 0.02, 0.04, 0.70) }
-                GradientStop { position: 0.5; color: Qt.rgba(0.01, 0.02, 0.04, 0.45) }
-                GradientStop { position: 1.0; color: Qt.rgba(0.01, 0.02, 0.04, 0.80) }
+                GradientStop { position: 0.0; color: wlAero ? "#2b2e34" : Qt.rgba(0.01, 0.02, 0.04, 0.70) }
+                GradientStop { position: wlAero ? 0.46 : 0.5; color: wlAero ? "#1d2025" : Qt.rgba(0.01, 0.02, 0.04, 0.45) }
+                GradientStop { position: 1.0; color: wlAero ? "#101215" : Qt.rgba(0.01, 0.02, 0.04, 0.80) }
             }
         }
 
@@ -473,7 +489,7 @@ Window {
                     readonly property bool on: root.carousel === pillPlate.modelData.key
                     height: 40 * root.u
                     width: pill.implicitWidth + 32 * root.u
-                    radius: height / 2
+                    radius: wlAero ? 12 : height / 2
                     visible: pillPlate.modelData.count > 0
                     lit: on
                     litColor: root.accent
@@ -502,7 +518,7 @@ Window {
             anchors { right: parent.right; top: parent.top; margins: parent.height * 0.05 }
             height: 40 * root.u
             width: screenText.implicitWidth + 32 * root.u
-            radius: height / 2
+            radius: wlAero ? 12 : height / 2
             lit: true
             litColor: root.accent
             Text {

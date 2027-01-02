@@ -78,15 +78,15 @@ func findPatch(defs []*scriptDef) (*scenePatch, *scriptDef) {
 }
 
 // patched es el código con el que corre el script: el del autor, con los cambios del ajuste si es el suyo.
+// (Y el LOG de las escenas Pixels, con los programas de este equipo: ver linuxLog.)
 func (sc *scripting) patched(d *scriptDef) string {
-	if sc.patch == nil || d != sc.patchedDef {
-		return d.src
-	}
 	src := d.src
-	for _, e := range sc.patch.edits {
-		src = strings.Replace(src, e[0], e[1], 1)
+	if sc.patch != nil && d == sc.patchedDef {
+		for _, e := range sc.patch.edits {
+			src = strings.Replace(src, e[0], e[1], 1)
+		}
 	}
-	return src
+	return linuxLog(src)
 }
 
 // patchProperties añade a las opciones que ven los scripts lo que da el ajuste.

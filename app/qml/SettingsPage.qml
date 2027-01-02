@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
-// Ajustes: solo opciones que funcionan hoy. Lo pendiente se nombra como pendiente.
+// Ajustes: solo opciones que funcionan hoy.
 // Distribución como la de Skwd-wall: a la izquierda las secciones (rombo en la elegida, unidas por una línea fina); a la
 // derecha, en un panel con borde fino, solo la sección elegida. Con poco sitio, las secciones van arriba como filtros.
+// Las secciones de un grupo («Wallpapers»: Escenas y Vídeo) salen debajo de su nombre al abrirlo.
 pragma ComponentBehavior: Bound
 
 import QtQuick
@@ -19,6 +20,39 @@ GridLayout {
     property real chosen: -1                    // el orden de la elegida (-1 = la primera); no el título, que cambia con el idioma
     readonly property var shown: sections.filter(s => s.available)
     readonly property var current: shown.find(s => s.order === chosen) || shown[0] || null
+    property string openGroup: ""               // el grupo abierto en la lista (también lo está el de la elegida)
+    // Lo que sale en la lista: las secciones sueltas y, por cada grupo, su nombre y, si está abierto, sus secciones.
+    readonly property var entries: {
+        const out = []
+        const seen = {}
+        for (const s of shown) {
+            if (s.group === "") {
+                out.push({ section: s, group: "", child: false })
+            } else if (!seen[s.group]) {
+                seen[s.group] = true
+                out.push({ section: s, group: s.group, child: false })
+                const open = openGroup === s.group || (current !== null && current.group === s.group)
+                if (open)
+                    for (const c of shown.filter(x => x.group === s.group))
+                        out.push({ section: c, group: "", child: true })
+            }
+        }
+        return out
+    }
+    // Un clic en la lista: una sección se elige; un grupo se abre con su primera sección (o se cierra).
+    function pick(entry) {
+        if (entry.group === "") {
+            chosen = entry.section.order
+            if (!entry.child)
+                openGroup = ""
+        } else if (current !== null && current.group === entry.group) {
+            openGroup = ""
+            chosen = shown.find(s => s.group === "").order
+        } else {
+            openGroup = entry.group
+            chosen = entry.section.order
+        }
+    }
     onCurrentChanged: scroll.contentItem.contentY = 0
     readonly property bool videoDesktop: Bridge.backend === "plasma" || Bridge.backend === "mate"
                                          || Bridge.backend === "niri" || Bridge.backend === "wlroots" || Bridge.otherX11 || Bridge.gnomeLike
@@ -33,6 +67,7 @@ GridLayout {
         property string corto: ""
         property real order
         property bool available: true
+        property string group: ""               // el grupo en que sale en la lista («Wallpapers»)
         visible: available && page.current === seccion
         Layout.fillWidth: true
         spacing: 8
@@ -40,6 +75,16 @@ GridLayout {
     }
     component Hint: Texto {
         opacity: 0.75
+    }
+    // Un apartado dentro de una sección (en Biblioteca: Miniaturas, Colores, Idioma).
+    component Sub: ColumnLayout {
+        id: sub
+        property string text
+        Layout.fillWidth: true
+        Layout.topMargin: 18
+        spacing: 8
+        Rectangle { Layout.fillWidth: true; height: 1; color: win.hairline }
+        Texto { text: sub.text; size: 1.15; font.weight: Font.Bold }
     }
     component KeyCap: Rectangle {
         property alias text: keyText.text
@@ -73,13 +118,15 @@ GridLayout {
         Layout.fillWidth: true
         spacing: 6
         Repeater {
-            model: page.shown
+            model: page.entries
             FilterChip {
                 id: sectionChip
                 required property var modelData
-                text: sectionChip.modelData.corto || sectionChip.modelData.title
-                checked: page.current === sectionChip.modelData
-                onClicked: page.chosen = sectionChip.modelData.order
+                readonly property var s: modelData.section
+                text: modelData.group !== "" ? modelData.group + (page.current && page.current.group === modelData.group ? " ▾" : " ▸")
+                                             : (modelData.child ? "· " : "") + (s.corto || s.title)
+                checked: modelData.group !== "" ? page.current !== null && page.current.group === modelData.group : page.current === s
+                onClicked: page.pick(modelData)
             }
         }
     }
@@ -91,6 +138,7 @@ GridLayout {
         Layout.topMargin: 6
         implicitHeight: sectionList.implicitHeight
         Rectangle {
+            visible: !wlAero                    // Dark Aero va sin la línea
             x: 5
             width: 1
             anchors { top: parent.top; bottom: parent.bottom; topMargin: 14; bottomMargin: 14 }
@@ -101,14 +149,20 @@ GridLayout {
             anchors { left: parent.left; right: parent.right }
             spacing: 0
             Repeater {
-                model: page.shown
+                model: page.entries
                 ItemDelegate {
                     id: sectionItem
                     required property var modelData
+                    readonly property var s: modelData.section
+                    readonly property bool isGroup: modelData.group !== ""
+                    readonly property bool groupOpen: isGroup && (page.openGroup === modelData.group
+                                                                  || (page.current !== null && page.current.group === modelData.group))
                     Layout.fillWidth: true
-                    text: sectionItem.modelData.corto || sectionItem.modelData.title
-                    highlighted: page.current === sectionItem.modelData
-                    onClicked: page.chosen = sectionItem.modelData.order
+                    leftPadding: modelData.child ? win.em * 2.2 : undefined
+                    text: isGroup ? modelData.group + (groupOpen ? "  ▾" : "  ▸") : (s.corto || s.title)
+                    highlighted: !isGroup && page.current === s
+                    onClicked: page.pick(modelData)
+                    Accessible.name: isGroup ? modelData.group + (groupOpen ? Tr.t(" (abierto)") : Tr.t(" (cerrado)")) : text
                 }
             }
         }
@@ -118,8 +172,8 @@ GridLayout {
         Layout.fillWidth: true
         Layout.fillHeight: true
         radius: 2
-        color: Qt.rgba(0, 0, 0, 0.18)
-        border.width: 1
+        color: wlAero ? "transparent" : Qt.rgba(0, 0, 0, 0.18)   // Dark Aero: sin panel
+        border.width: wlAero ? 0 : 1
         border.color: win.hairline
 
         ScrollView {
@@ -137,7 +191,7 @@ GridLayout {
                 RowLayout {                    // el título de la sección, con su rombo
                     Layout.topMargin: 16
                     spacing: 12
-                    Rectangle { width: 8; height: 8; rotation: 45; color: palette.highlight }
+                    Rectangle { visible: !wlAero; width: 8; height: 8; rotation: 45; color: palette.highlight }
                     Texto { text: page.current ? page.current.title : ""; size: 1.45; font.weight: Font.Bold }
                 }
                 Rectangle {
@@ -322,6 +376,201 @@ GridLayout {
                 }
 
                 Seccion {
+                    title: Tr.t("Biblioteca"); order: 0.3
+                    Hint { text: Tr.t("WLSelector indexa los archivos en su ubicación original: no los copia ni los modifica. Quitar un fondo o una carpeta de la biblioteca no borra los archivos.") }
+                    Sub { text: Tr.t("Colores del sistema") }
+                    Casilla {
+                        id: colorsBox
+                        text: Tr.t("Colores del sistema según el fondo")
+                        checked: Bridge.colors.on === true
+                        enabled: checked || !(Bridge.colors.needed || Bridge.colors.busy)
+                        onToggled: Bridge.setColors(checked, Bridge.colors.folders !== false, Bridge.colors.tone || "auto")
+                        Component.onCompleted: Bridge.loadColors()
+                    }
+                    Hint {
+                        text: Bridge.backend === "plasma"
+                              ? Tr.t("Al cambiar de fondo, WLSelector pone como color de énfasis de Plasma el color principal de la imagen (en un vídeo, de un ")
+                                + Tr.t("fotograma). Al desactivarlo vuelve el que tenías.")
+                              : Tr.t("Al cambiar de fondo, los programas GTK toman los colores de la imagen (en un vídeo, de un fotograma). ")
+                                + Tr.t("Al desactivarlo vuelven tu tema y tus iconos. ")
+                                + (Bridge.backend === "x11" ? Tr.t("Los programas abiertos lo muestran al volver a abrirlos.") : Tr.t("Los de GTK 4 lo muestran al volver a abrirlos."))
+                    }
+                    Hint { visible: !!Bridge.colors.busy; text: Tr.t(Bridge.colors.busy || "") + "." }
+                    Hint {
+                        visible: !!Bridge.colors.needed
+                        text: Tr.t("Para usarlo instala estos paquetes:  ") + (Bridge.colors.needed || "")
+                    }
+                    Casilla {
+                        visible: Bridge.backend !== "plasma"
+                        text: Tr.t("También las carpetas (iconos Papirus)")
+                        checked: Bridge.colors.folders !== false && !Bridge.colors.optional
+                        enabled: colorsBox.checked && !Bridge.colors.optional
+                        onToggled: Bridge.setColors(true, checked, Bridge.colors.tone || "auto")
+                    }
+                    Hint {
+                        visible: Bridge.backend !== "plasma" && !!Bridge.colors.optional
+                        text: Tr.t("Para el color de las carpetas instala:  ") + (Bridge.colors.optional || "")
+                    }
+                    Line {
+                        visible: Bridge.backend !== "plasma"
+                        enabled: colorsBox.checked
+                        InLine { text: Tr.t("Tono:"); beside: toneBox }
+                        ComboBox {
+                            id: toneBox
+                            readonly property var values: ["auto", "dark", "light"]
+                            model: [Tr.t("Como tu tema"), Tr.t("Oscuro"), Tr.t("Claro")]
+                            currentIndex: Math.max(0, values.indexOf(Bridge.colors.tone))
+                            onActivated: (i) => Bridge.setColors(true, Bridge.colors.folders !== false, values[i])
+                            Accessible.name: Tr.t("Tono de los colores")
+                        }
+                    }
+                    // El nombre de cada idioma, en ese idioma: así lo encuentra quien no entiende el que está puesto.
+                    Sub { text: Tr.t("Idioma") + (Tr.lang === "en" ? "" : " · Language") }
+                    Hint { text: Tr.t("El idioma de las ventanas de WLSelector. Cambia al momento, también en el selector rápido.") }
+                    Repeater {
+                        model: [{ id: "es", name: "Español" }, { id: "en", name: "English" }, { id: "ja", name: "日本語" }]
+                        delegate: RadioButton {
+                            required property var modelData
+                            text: modelData.name
+                            checked: Tr.lang === modelData.id
+                            onClicked: Tr.choose(modelData.id)
+                        }
+                    }
+                    Hint {
+                        text: Tr.t("Las opciones de las escenas salen con los textos que trae cada escena en ese idioma; si no trae, con los del autor.")
+                    }
+                    Sub { text: Tr.t("Gestor de archivos") }
+                    Hint { text: Tr.t("Con él se abren las carpetas desde WLSelector: «Abrir», «Mostrar en la carpeta» y las carpetas de los iconos del escritorio.") }
+                    ComboBox {
+                        id: fileManagerBox
+                        Layout.preferredWidth: 360
+                        textRole: "name"
+                        valueRole: "id"
+                        model: [{ id: "", name: Tr.t("Automático (") + (Bridge.autoFileManager || Tr.t("el del sistema")) + ")" }].concat(Bridge.fileManagers)
+                        currentIndex: Math.max(0, indexOfValue(Bridge.fileManager))
+                        onActivated: Bridge.setFileManager(currentValue)
+                        Accessible.name: Tr.t("Gestor de archivos")
+                        Component.onCompleted: Bridge.loadFileManagers()
+                    }
+                    Sub { text: Tr.t("Miniaturas") }
+                    Hint { text: Tr.t("Se guardan en caché para que la biblioteca y el HUD abran rápido. Regenéralas si alguna se ve mal o desactualizada.") }
+                    PathLabel { text: Bridge.thumbsDir }
+                    Button {
+                        text: Tr.t("Regenerar todas las miniaturas")
+                        icon.name: "view-refresh"
+                        enabled: !Bridge.busy
+                        onClicked: Bridge.regenerateThumbs()
+                    }
+                    Sub { text: Tr.t("Carpetas de la biblioteca") }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 12
+                        Hint {
+                            Layout.fillWidth: true
+                            text: Tr.t("WLSelector revisa estas carpetas y añade solo lo que copies en ellas.")
+                            Component.onCompleted: Bridge.loadFolders()
+                        }
+                        Button {
+                            Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
+                            text: Tr.t("Añadir carpeta…")
+                            icon.name: "folder-new"
+                            onClicked: addFolderDialog.open()
+                            FolderDialog {
+                                id: addFolderDialog
+                                title: Tr.t("Añadir una carpeta de fondos")
+                                onAccepted: Bridge.importPaths([selectedFolder])
+                            }
+                        }
+                    }
+                    Repeater {
+                        model: Bridge.libraryFolders
+                        delegate: Rectangle {
+                            id: folderRow
+                            required property var modelData
+                            property bool asking: false        // «¿Quitar?» con sus botones, en la misma fila
+                            Layout.fillWidth: true
+                            implicitHeight: folderLine.implicitHeight + 16
+                            radius: 8
+                            color: wlAero ? "transparent" : Qt.rgba(palette.text.r, palette.text.g, palette.text.b, folderRow.asking ? 0.09 : 0.05)
+                            border.color: wlAero ? "transparent" : Qt.rgba(palette.text.r, palette.text.g, palette.text.b, 0.12)
+                            SkeuoSurface {               // Dark Aero: cada carpeta, una placa de plástico
+                                visible: wlAero
+                                anchors.fill: parent
+                                radius: 6
+                                body: folderRow.asking ? Qt.lighter(palette.alternateBase, 1.12) : palette.alternateBase
+                                glow: 0
+                            }
+                            RowLayout {
+                                id: folderLine
+                                anchors { fill: parent; margins: 8 }
+                                spacing: 10
+                                ToolButton {                    // el icono de la carpeta: también la abre
+                                    icon.name: folderRow.modelData.own ? "folder-pictures" : "folder"
+                                    icon.width: 32
+                                    icon.height: 32
+                                    display: AbstractButton.IconOnly
+                                    enabled: folderRow.modelData.exists
+                                    focusPolicy: Qt.NoFocus
+                                    onClicked: Bridge.openFolder(folderRow.modelData.path)
+                                    Accessible.name: Tr.t("Abrir ") + folderRow.modelData.path
+                                }
+                                ColumnLayout {
+                                    spacing: 2
+                                    Layout.fillWidth: true
+                                    Texto {
+                                        text: folderRow.asking
+                                              ? Tr.t("¿Quitar esta carpeta de la biblioteca? Sus ") + folderRow.modelData.count + Tr.t(" fondos dejan de aparecer; los archivos no se borran.")
+                                              : folderRow.modelData.path
+                                        elide: folderRow.asking ? Text.ElideNone : Text.ElideMiddle
+                                        wrapMode: folderRow.asking ? Text.Wrap : Text.NoWrap
+                                    }
+                                    Hint {
+                                        visible: !folderRow.asking
+                                        text: (folderRow.modelData.count === 1 ? Tr.t("1 fondo") : folderRow.modelData.count + Tr.t(" fondos"))
+                                              + (folderRow.modelData.own ? Tr.t(" · la carpeta de WLSelector: lo que descargas va aquí") : "")
+                                              + (folderRow.modelData.exists ? "" : Tr.t(" · no está (¿disco sin montar?)"))
+                                    }
+                                }
+                                Button {
+                                    visible: !folderRow.asking
+                                    enabled: folderRow.modelData.exists
+                                    text: Tr.t("Abrir")
+                                    icon.name: "document-open-folder"
+                                    onClicked: Bridge.openFolder(folderRow.modelData.path)
+                                    ToolTip.visible: hovered
+                                    ToolTip.text: Tr.t("Abrir en ") + (fileManagerBox.currentIndex > 0 ? fileManagerBox.currentText
+                                                                 : (Bridge.autoFileManager || Tr.t("el gestor de archivos")))
+                                }
+                                Button {
+                                    visible: !folderRow.asking
+                                    text: Tr.t("Quitar…")
+                                    icon.name: "list-remove"
+                                    onClicked: folderRow.asking = true
+                                }
+                                Button {
+                                    visible: folderRow.asking
+                                    text: Tr.t("Quitar")
+                                    icon.name: "list-remove"
+                                    onClicked: { folderRow.asking = false; Bridge.removeFolder(folderRow.modelData.path) }
+                                }
+                                Button {
+                                    visible: folderRow.asking
+                                    text: Tr.t("Cancelar")
+                                    onClicked: folderRow.asking = false
+                                }
+                            }
+                        }
+                    }
+                    Hint {
+                        visible: Bridge.libraryFolders.length === 0
+                        text: Tr.t("Aún no hay carpetas.")
+                    }
+
+                    Texto { text: Tr.t("Archivo de la biblioteca"); opacity: 0.75; Layout.topMargin: 6 }
+                    PathLabel { text: Bridge.dbPath }
+                }
+
+                Seccion {
                     title: Tr.t("Actualizaciones"); corto: Tr.t("Actualizaciones"); order: 0.7
                     Hint {
                         visible: !Bridge.updateSupported
@@ -392,24 +641,6 @@ GridLayout {
                                 terminal: "⚠ " + Bridge.updateError
                             })[Bridge.updateState] || ""
                         }
-                    }
-                }
-
-                Seccion {
-                    // El nombre de cada idioma, en ese idioma: así lo encuentra quien no entiende el que está puesto.
-                    title: Tr.t("Idioma") + (Tr.lang === "en" ? "" : " · Language"); corto: Tr.t("Idioma"); order: 0.5
-                    Hint { text: Tr.t("El idioma de las ventanas de WLSelector. Cambia al momento, también en el selector rápido.") }
-                    Repeater {
-                        model: [{ id: "es", name: "Español" }, { id: "en", name: "English" }, { id: "ja", name: "日本語" }]
-                        delegate: RadioButton {
-                            required property var modelData
-                            text: modelData.name
-                            checked: Tr.lang === modelData.id
-                            onClicked: Tr.choose(modelData.id)
-                        }
-                    }
-                    Hint {
-                        text: Tr.t("Las opciones de las escenas salen con los textos que trae cada escena en ese idioma; si no trae, con los del autor.")
                     }
                 }
 
@@ -624,240 +855,7 @@ GridLayout {
                 }
 
                 Seccion {
-                    title: Tr.t("Vídeo: pausa, ahorro y sonido"); corto: Tr.t("Vídeo"); order: 3; available: page.videoDesktop
-                    Hint {
-                        visible: !page.videoDesktop && Bridge.backend !== "" && Bridge.backend !== "niri"
-                        text: Tr.t("Los fondos de vídeo todavía no están disponibles en este escritorio (") + Bridge.backend + Tr.t("): por ahora WLSelector aplica imágenes.")
-                    }
-                    Hint {
-                        visible: Bridge.backend === "niri"
-                        text: Bridge.videoSupported
-                              ? Tr.t("En niri los vídeos de fondo los reproduce mpvpaper (uno por pantalla) y WLSelector los pausa según estas opciones (cada pantalla por separado). ")
-                                + Tr.t("Debajo queda un fotograma del vídeo, así los colores del sistema (Noctalia) siguen al fondo.")
-                              : Tr.t("Para fondos de vídeo en niri instala mpvpaper") + Bridge.installHint("mpvpaper")
-                    }
-                    Hint {
-                        visible: Bridge.backend === "wlroots"
-                        text: Bridge.videoSupported
-                              ? Tr.t("Los vídeos de fondo los reproduce mpvpaper (uno por pantalla) y WLSelector los pausa según estas opciones. ")
-                                + Tr.t("Si usas los iconos del escritorio de pcmanfm-qt, WLSelector vuelve transparente su fondo y pone el vídeo debajo: se ven sus iconos y el vídeo a la vez.")
-                              : Tr.t("Para fondos de vídeo instala mpvpaper") + Bridge.installHint("mpvpaper") + Tr.t(" (en Arch/Artix está en AUR: yay -S mpvpaper).")
-                    }
-                    Hint {
-                        visible: (Bridge.backend === "mate" || Bridge.otherX11) && !Bridge.videoPluginInstalled
-                        text: Tr.t("Para fondos de vídeo en ") + Bridge.desktopName + Tr.t(" instala mpv y xwinwrap") + Bridge.installHint("mpv xwinwrap")
-                    }
-                    Aviso {
-                        visible: Bridge.backend === "mate" && Bridge.videoPluginInstalled && !Bridge.desktopIcons
-                        text: Tr.t("<b>Con el escritorio de Caja, los iconos y un fondo animado no pueden verse a la vez.</b> ")
-                              + Tr.t("Caja no permite iconos con fondo transparente, así que el vídeo los tapa. ")
-                              + Tr.t("Para verlos juntos, activa más abajo <b>los iconos del escritorio de WLSelector</b>. ")
-                              + Tr.t("Sin ellos, el clic derecho del escritorio y el doble clic sobre un icono siguen respondiendo. ")
-                              + Tr.t("Pulsa <b>Meta+Alt+D</b> para pausar el vídeo y ver los iconos; vuelve a pulsarlo para seguir. ")
-                              + Tr.t("Con un fondo de imagen, los iconos se ven siempre.")
-                    }
-                    Aviso {
-                        visible: (Bridge.backend === "xfce" || Bridge.backend === "lxqt") && Bridge.videoPluginInstalled && !Bridge.desktopIcons
-                        text: Tr.t("<b>El vídeo de fondo tapa los iconos del escritorio de ") + Bridge.desktopName + Tr.t("</b>, que no pueden ser transparentes. ")
-                              + Tr.t("Para verlos juntos, activa más abajo <b>los iconos del escritorio de WLSelector</b>. ")
-                              + Tr.t("Sin ellos, pulsa <b>Meta+Alt+D</b> para pausar el vídeo y ver los iconos; vuelve a pulsarlo para seguir. ")
-                              + Tr.t("Con un fondo de imagen, los iconos se ven siempre.")
-                    }
-                    Hint {
-                        visible: Bridge.gnomeLike && !Bridge.videoSupported
-                        text: Tr.t("Para fondos de vídeo en ") + Bridge.desktopName + Tr.t(" instala mpv y xwinwrap") + Bridge.installHint("mpv xwinwrap")
-                              + (Bridge.sessionType === "wayland" ? Tr.t(". Con Wayland van por Xwayland, así que también hace falta que la sesión lo tenga.") : "")
-                    }
-                    Hint {
-                        visible: Bridge.gnomeLike && Bridge.videoSupported
-                        text: Tr.t("Con un vídeo de fondo, los iconos del escritorio (Nemo, la extensión de iconos de GNOME o los de Budgie) quedan debajo. ")
-                              + Tr.t("Pulsa <b>Meta+Alt+D</b> para pausar el vídeo y verlos; vuelve a pulsarlo para seguir.")
-                              + (Bridge.sessionType === "wayland" ? Tr.t(" Con Wayland, el vídeo no se pausa solo cuando hay ventanas encima.") : "")
-                    }
-                    Hint {
-                        visible: Bridge.backend === "plasma" && !Bridge.videoPluginInstalled
-                        text: Tr.t("El plugin de vídeo de Plasma (Smart Video Wallpaper Reborn) no está instalado: estas opciones no tendrán efecto.")
-                    }
-                    GridLayout {
-                        Layout.fillWidth: true
-                        columns: page.availableWidth < win.em * 32 ? 1 : 2
-                        columnSpacing: 12
-                        rowSpacing: 8
-                        visible: page.videoDesktop
-                        enabled: Bridge.videoPluginInstalled
-                        Texto { text: Tr.t("Pausar el vídeo cuando haya:"); Layout.fillWidth: parent.columns === 1 }
-                        ComboBox {
-                            id: pauseBox
-                            Layout.fillWidth: true
-                            Layout.maximumWidth: win.em * 23
-                            model: [Tr.t("Una ventana maximizada o a pantalla completa"), Tr.t("Una ventana activa"),
-                                    Tr.t("Cualquier ventana visible (máximo ahorro)"), Tr.t("Nunca")]
-                            currentIndex: Bridge.pauseMode
-                            onActivated: (i) => Bridge.setVideoSettings(i, batteryBox.checked, levelBox.value)
-                            Accessible.name: Tr.t("Cuándo pausar el vídeo")
-                        }
-                        CheckBox {
-                            id: batteryBox
-                            text: Tr.t("Pausar con batería por debajo del")
-                            checked: Bridge.batteryPauses
-                            onToggled: Bridge.setVideoSettings(pauseBox.currentIndex, checked, levelBox.value)
-                        }
-                        RowLayout {
-                            SpinBox {
-                                id: levelBox
-                                from: 5; to: 100; stepSize: 5
-                                value: Bridge.batteryLevel
-                                enabled: batteryBox.checked
-                                editable: true
-                                onValueModified: levelTimer.restart()
-                                Accessible.name: Tr.t("Nivel de batería")
-                            }
-                            Label { text: "%" }
-                        }
-                    }
-                    Timer {                                  // no escribir en Plasma a cada clic del SpinBox
-                        id: levelTimer
-                        interval: 600
-                        onTriggered: Bridge.setVideoSettings(pauseBox.currentIndex, batteryBox.checked, levelBox.value)
-                    }
-                    RowLayout {
-                        visible: page.videoDesktop
-                        enabled: Bridge.videoPluginInstalled
-                        spacing: 12
-                        Layout.topMargin: 4
-                        Switch {
-                            id: soundSwitch
-                            text: Tr.t("Reproducir el sonido de los vídeos")
-                            checked: Bridge.videoSound
-                            onToggled: {
-                                // Se muestra ya; si no se pudo guardar, vuelve a lo guardado (loadVideoSettings tras guardar).
-                                Bridge.videoSound = checked
-                                checked = Qt.binding(() => Bridge.videoSound)
-                                Bridge.setVideoSettings(pauseBox.currentIndex, batteryBox.checked, levelBox.value, Bridge.videoSound, Math.round(volumeSlider.value))
-                            }
-                        }
-                        Label {
-                            text: Tr.t("Volumen")
-                            opacity: soundSwitch.checked ? 0.8 : 0.4
-                        }
-                        Slider {
-                            id: volumeSlider
-                            from: 0; to: 100; stepSize: 5
-                            value: Bridge.videoVolume
-                            enabled: soundSwitch.checked
-                            Layout.preferredWidth: win.em * 10
-                            onMoved: volumeTimer.restart()
-                            Accessible.name: Tr.t("Volumen de los vídeos de fondo")
-                        }
-                        Label {
-                            text: Math.round(volumeSlider.value) + " %"
-                            opacity: soundSwitch.checked ? 0.8 : 0.4
-                        }
-                    }
-                    Timer {                                  // el volumen se guarda al dejar de mover el control
-                        id: volumeTimer
-                        interval: 400
-                        onTriggered: {
-                            Bridge.videoVolume = Math.round(volumeSlider.value)
-                            volumeSlider.value = Qt.binding(() => Bridge.videoVolume)
-                            Bridge.setVideoSettings(pauseBox.currentIndex, batteryBox.checked, levelBox.value, soundSwitch.checked, Bridge.videoVolume)
-                        }
-                    }
-                    Hint {
-                        visible: page.videoDesktop
-                        text: Tr.t("Apagado por defecto. El sonido se para junto con el vídeo cuando se pausa. Los vídeos descargados sin audio siguen en silencio.")
-                    }
-                    Hint { visible: Bridge.backend === "plasma"; text: Tr.t("Medido en un portátil: con el vídeo en pausa, Plasma pasa de ~17 % a ~3,5 % de CPU.") }
-
-                    Texto {
-                        text: Tr.t("Al importar vídeos más grandes que tu pantalla (") + Bridge.screenWidth + "×" + Bridge.screenHeight
-                              + Tr.t(") o en un formato que tu gráfica no decodifica:")
-                        Layout.topMargin: 8
-                    }
-                    ComboBox {
-                        Layout.fillWidth: true
-                        Layout.maximumWidth: win.em * 26
-                        readonly property var values: ["ask", "30", "60", "orig", "keep"]
-                        model: [Tr.t("Preguntar cada vez"),
-                                Tr.t("Convertir a ") + Math.min(Bridge.screenHeight, Bridge.screenWidth) + Tr.t("p · 30 fps"),
-                                Tr.t("Convertir a ") + Math.min(Bridge.screenHeight, Bridge.screenWidth) + Tr.t("p · 60 fps (si el original los tiene)"),
-                                Tr.t("Mantener el tamaño; solo cambiar el formato si tu gráfica no lo decodifica"),
-                                Tr.t("Importar tal cual")]
-                        currentIndex: Math.max(0, values.indexOf(Bridge.largeVideoPolicy))
-                        onActivated: (i) => Bridge.largeVideoPolicy = values[i]
-                        Accessible.name: Tr.t("Qué hacer con vídeos grandes al importar")
-                    }
-                    Hint { text: Tr.t("La conversión crea una copia junto al original («nombre (1080p30).mp4») y la biblioteca usa la copia. El original no se toca. También puedes optimizar un vídeo que ya está en la biblioteca: clic derecho → «Optimizar para mi pantalla…».") }
-                }
-
-                Seccion {
-                    title: Tr.t("Tu equipo y los vídeos"); corto: Tr.t("Tu equipo"); order: 4
-                    Hint {
-                        text: Tr.t("WLSelector le pregunta a cada gráfica qué formatos de vídeo decodifica ella misma (sin cargar al procesador). ")
-                              + Tr.t("Al convertir un vídeo solo te ofrece esos formatos, con el más conveniente marcado.")
-                    }
-                    Repeater {
-                        model: Bridge.hardware.cards
-                        ColumnLayout {
-                            id: gpuCard
-                            required property var modelData
-                            Layout.fillWidth: true
-                            Layout.topMargin: 4
-                            spacing: 2
-                            Texto { text: "<b>" + gpuCard.modelData.label + "</b> — " + gpuCard.modelData.role }
-                            Hint { text: Tr.t("Controlador: ") + gpuCard.modelData.driver + (gpuCard.modelData.vaDriver ? Tr.t(" · vídeo: ") + gpuCard.modelData.vaDriver : "") }
-                            Texto { visible: gpuCard.modelData.decodes.length > 0; text: Tr.t("✓ Decodifica: ") + gpuCard.modelData.decodes.join(", ") }
-                            Hint { visible: gpuCard.modelData.missing.length > 0; text: Tr.t("✗ No decodifica: ") + gpuCard.modelData.missing.join(", ") }
-                            Hint { visible: gpuCard.modelData.decodes.length === 0 && gpuCard.modelData.error !== ""; text: Tr.t("No se sabe qué decodifica: ") + gpuCard.modelData.error }
-                        }
-                    }
-                    Hint { visible: Bridge.hardware.cards.length === 0; text: Tr.t("Analizando las gráficas…") }
-                    Hint {
-                        visible: Bridge.hardware.old
-                        text: Tr.t("Modo de gráfica antigua: los vídeos los decodifica el procesador, así que se ofrecen los formatos más ligeros para él.")
-                    }
-                    Aviso {
-                        visible: Bridge.hardware.advice !== ""
-                        text: Bridge.hardware.advice
-                    }
-                    TextEdit { id: copier; visible: false }
-                    RowLayout {
-                        spacing: 8
-                        Button {
-                            visible: Bridge.hardware.advice.indexOf(":  ") >= 0
-                            text: Tr.t("Copiar la orden")
-                            onClicked: {
-                                copier.text = Bridge.hardware.advice.split(":  ").pop()
-                                copier.selectAll(); copier.copy()
-                                win.notify(Tr.t("Orden copiada: pégala en una terminal"), false)
-                            }
-                        }
-                        Button { text: Tr.t("Volver a analizar"); onClicked: Bridge.refreshHardware() }
-                    }
-                    Texto { text: Tr.t("Formato de las conversiones:"); Layout.topMargin: 8 }
-                    ComboBox {
-                        id: codecBox
-                        Layout.fillWidth: true
-                        Layout.maximumWidth: win.em * 26
-                        readonly property var formats: Bridge.hardware.formats || []
-                        readonly property var recommended: formats.find(f => f.recommended)
-                        readonly property var values: ["auto"].concat(formats.filter(f => !f.recommended).map(f => f.id))
-                        model: [Tr.t("Automático") + (recommended ? ": " + recommended.name : "") + Tr.t(" (recomendado)")]
-                               .concat(formats.filter(f => !f.recommended).map(f => f.name))
-                        currentIndex: Math.max(0, values.indexOf(Bridge.codecPolicy))
-                        onActivated: (i) => Bridge.setCodecPolicy(values[i])
-                        Accessible.name: Tr.t("Formato de las conversiones")
-                    }
-                    Hint {
-                        readonly property var f: (codecBox.formats || []).find(x => x.id === codecBox.values[codecBox.currentIndex])
-                                                 || codecBox.recommended
-                        visible: f !== undefined
-                        text: f ? f.name + ": " + Tr.t(f.detail) + (f.hw ? Tr.t("; tu gráfica lo decodifica.") : ".") : ""
-                    }
-                }
-
-                Seccion {
-                    title: Tr.t("Escenas de Wallpaper Engine"); corto: Tr.t("Escenas"); order: 5
+                    title: Tr.t("Escenas de Wallpaper Engine"); corto: Tr.t("Escenas"); order: 3; group: Tr.t("Wallpapers")
                     Hint {
                         text: Bridge.sceneSettings.desktopLive
                               ? Tr.t("En vivo, la escena se dibuja en cada momento: el reloj da la hora real y lo que reacciona al ratón o a la ")
@@ -1070,7 +1068,251 @@ GridLayout {
                 }
 
                 Seccion {
-                    title: Tr.t("Iconos del escritorio"); corto: Tr.t("Iconos"); order: 6; available: page.ownIcons
+                    title: Tr.t("Vídeo: pausa, ahorro y sonido"); corto: Tr.t("Vídeo"); order: 3.5; group: Tr.t("Wallpapers"); available: page.videoDesktop
+                    Hint {
+                        visible: !page.videoDesktop && Bridge.backend !== "" && Bridge.backend !== "niri"
+                        text: Tr.t("Los fondos de vídeo todavía no están disponibles en este escritorio (") + Bridge.backend + Tr.t("): por ahora WLSelector aplica imágenes.")
+                    }
+                    Hint {
+                        visible: Bridge.backend === "niri"
+                        text: Bridge.videoSupported
+                              ? Tr.t("En niri los vídeos de fondo los reproduce mpvpaper (uno por pantalla) y WLSelector los pausa según estas opciones (cada pantalla por separado). ")
+                                + Tr.t("Debajo queda un fotograma del vídeo, así los colores del sistema (Noctalia) siguen al fondo.")
+                              : Tr.t("Para fondos de vídeo en niri instala mpvpaper") + Bridge.installHint("mpvpaper")
+                    }
+                    Hint {
+                        visible: Bridge.backend === "wlroots"
+                        text: Bridge.videoSupported
+                              ? Tr.t("Los vídeos de fondo los reproduce mpvpaper (uno por pantalla) y WLSelector los pausa según estas opciones. ")
+                                + Tr.t("Si usas los iconos del escritorio de pcmanfm-qt, WLSelector vuelve transparente su fondo y pone el vídeo debajo: se ven sus iconos y el vídeo a la vez.")
+                              : Tr.t("Para fondos de vídeo instala mpvpaper") + Bridge.installHint("mpvpaper") + Tr.t(" (en Arch/Artix está en AUR: yay -S mpvpaper).")
+                    }
+                    Hint {
+                        visible: (Bridge.backend === "mate" || Bridge.otherX11) && !Bridge.videoPluginInstalled
+                        text: Tr.t("Para fondos de vídeo en ") + Bridge.desktopName + Tr.t(" instala mpv y xwinwrap") + Bridge.installHint("mpv xwinwrap")
+                    }
+                    Aviso {
+                        visible: Bridge.backend === "mate" && Bridge.videoPluginInstalled && !Bridge.desktopIcons
+                        text: Tr.t("<b>Con el escritorio de Caja, los iconos y un fondo animado no pueden verse a la vez.</b> ")
+                              + Tr.t("Caja no permite iconos con fondo transparente, así que el vídeo los tapa. ")
+                              + Tr.t("Para verlos juntos, activa más abajo <b>los iconos del escritorio de WLSelector</b>. ")
+                              + Tr.t("Sin ellos, el clic derecho del escritorio y el doble clic sobre un icono siguen respondiendo. ")
+                              + Tr.t("Pulsa <b>Meta+Alt+D</b> para pausar el vídeo y ver los iconos; vuelve a pulsarlo para seguir. ")
+                              + Tr.t("Con un fondo de imagen, los iconos se ven siempre.")
+                    }
+                    Aviso {
+                        visible: (Bridge.backend === "xfce" || Bridge.backend === "lxqt") && Bridge.videoPluginInstalled && !Bridge.desktopIcons
+                        text: Tr.t("<b>El vídeo de fondo tapa los iconos del escritorio de ") + Bridge.desktopName + Tr.t("</b>, que no pueden ser transparentes. ")
+                              + Tr.t("Para verlos juntos, activa más abajo <b>los iconos del escritorio de WLSelector</b>. ")
+                              + Tr.t("Sin ellos, pulsa <b>Meta+Alt+D</b> para pausar el vídeo y ver los iconos; vuelve a pulsarlo para seguir. ")
+                              + Tr.t("Con un fondo de imagen, los iconos se ven siempre.")
+                    }
+                    Hint {
+                        visible: Bridge.gnomeLike && !Bridge.videoSupported
+                        text: Tr.t("Para fondos de vídeo en ") + Bridge.desktopName + Tr.t(" instala mpv y xwinwrap") + Bridge.installHint("mpv xwinwrap")
+                              + (Bridge.sessionType === "wayland" ? Tr.t(". Con Wayland van por Xwayland, así que también hace falta que la sesión lo tenga.") : "")
+                    }
+                    Hint {
+                        visible: Bridge.gnomeLike && Bridge.videoSupported
+                        text: Tr.t("Con un vídeo de fondo, los iconos del escritorio (Nemo, la extensión de iconos de GNOME o los de Budgie) quedan debajo. ")
+                              + Tr.t("Pulsa <b>Meta+Alt+D</b> para pausar el vídeo y verlos; vuelve a pulsarlo para seguir.")
+                              + (Bridge.sessionType === "wayland" ? Tr.t(" Con Wayland, el vídeo no se pausa solo cuando hay ventanas encima.") : "")
+                    }
+                    Hint {
+                        visible: Bridge.backend === "plasma" && !Bridge.videoPluginInstalled
+                        text: Tr.t("El plugin de vídeo de Plasma (Smart Video Wallpaper Reborn) no está instalado: estas opciones no tendrán efecto.")
+                    }
+                    GridLayout {
+                        Layout.fillWidth: true
+                        columns: page.availableWidth < win.em * 32 ? 1 : 2
+                        columnSpacing: 12
+                        rowSpacing: 8
+                        visible: page.videoDesktop
+                        enabled: Bridge.videoPluginInstalled
+                        Texto { text: Tr.t("Pausar el vídeo cuando haya:"); Layout.fillWidth: parent.columns === 1 }
+                        ComboBox {
+                            id: pauseBox
+                            Layout.fillWidth: true
+                            Layout.maximumWidth: win.em * 23
+                            model: [Tr.t("Una ventana maximizada o a pantalla completa"), Tr.t("Una ventana activa"),
+                                    Tr.t("Cualquier ventana visible (máximo ahorro)"), Tr.t("Nunca")]
+                            currentIndex: Bridge.pauseMode
+                            onActivated: (i) => Bridge.setVideoSettings(i, batteryBox.checked, levelBox.value)
+                            Accessible.name: Tr.t("Cuándo pausar el vídeo")
+                        }
+                        CheckBox {
+                            id: batteryBox
+                            text: Tr.t("Pausar con batería por debajo del")
+                            checked: Bridge.batteryPauses
+                            onToggled: Bridge.setVideoSettings(pauseBox.currentIndex, checked, levelBox.value)
+                        }
+                        RowLayout {
+                            SpinBox {
+                                id: levelBox
+                                from: 5; to: 100; stepSize: 5
+                                value: Bridge.batteryLevel
+                                enabled: batteryBox.checked
+                                editable: true
+                                onValueModified: levelTimer.restart()
+                                Accessible.name: Tr.t("Nivel de batería")
+                            }
+                            Label { text: "%" }
+                        }
+                    }
+                    Timer {                                  // no escribir en Plasma a cada clic del SpinBox
+                        id: levelTimer
+                        interval: 600
+                        onTriggered: Bridge.setVideoSettings(pauseBox.currentIndex, batteryBox.checked, levelBox.value)
+                    }
+                    RowLayout {
+                        visible: page.videoDesktop
+                        enabled: Bridge.videoPluginInstalled
+                        spacing: 12
+                        Layout.topMargin: 4
+                        Switch {
+                            id: soundSwitch
+                            text: Tr.t("Reproducir el sonido de los vídeos")
+                            checked: Bridge.videoSound
+                            onToggled: {
+                                // Se muestra ya; si no se pudo guardar, vuelve a lo guardado (loadVideoSettings tras guardar).
+                                Bridge.videoSound = checked
+                                checked = Qt.binding(() => Bridge.videoSound)
+                                Bridge.setVideoSettings(pauseBox.currentIndex, batteryBox.checked, levelBox.value, Bridge.videoSound, Math.round(volumeSlider.value))
+                            }
+                        }
+                        Label {
+                            text: Tr.t("Volumen")
+                            opacity: soundSwitch.checked ? 0.8 : 0.4
+                        }
+                        Slider {
+                            id: volumeSlider
+                            from: 0; to: 100; stepSize: 5
+                            value: Bridge.videoVolume
+                            enabled: soundSwitch.checked
+                            Layout.preferredWidth: win.em * 10
+                            onMoved: volumeTimer.restart()
+                            Accessible.name: Tr.t("Volumen de los vídeos de fondo")
+                        }
+                        Label {
+                            text: Math.round(volumeSlider.value) + " %"
+                            opacity: soundSwitch.checked ? 0.8 : 0.4
+                        }
+                    }
+                    Timer {                                  // el volumen se guarda al dejar de mover el control
+                        id: volumeTimer
+                        interval: 400
+                        onTriggered: {
+                            Bridge.videoVolume = Math.round(volumeSlider.value)
+                            volumeSlider.value = Qt.binding(() => Bridge.videoVolume)
+                            Bridge.setVideoSettings(pauseBox.currentIndex, batteryBox.checked, levelBox.value, soundSwitch.checked, Bridge.videoVolume)
+                        }
+                    }
+                    Hint {
+                        visible: page.videoDesktop
+                        text: Tr.t("Apagado por defecto. El sonido se para junto con el vídeo cuando se pausa. Los vídeos descargados sin audio siguen en silencio.")
+                    }
+                    Hint { visible: Bridge.backend === "plasma"; text: Tr.t("Medido en un portátil: con el vídeo en pausa, Plasma pasa de ~17 % a ~3,5 % de CPU.") }
+
+                    Texto {
+                        text: Tr.t("Al importar vídeos más grandes que tu pantalla (") + Bridge.screenWidth + "×" + Bridge.screenHeight
+                              + Tr.t(") o en un formato que tu gráfica no decodifica:")
+                        Layout.topMargin: 8
+                    }
+                    ComboBox {
+                        Layout.fillWidth: true
+                        Layout.maximumWidth: win.em * 26
+                        readonly property var values: ["ask", "30", "60", "orig", "keep"]
+                        model: [Tr.t("Preguntar cada vez"),
+                                Tr.t("Convertir a ") + Math.min(Bridge.screenHeight, Bridge.screenWidth) + Tr.t("p · 30 fps"),
+                                Tr.t("Convertir a ") + Math.min(Bridge.screenHeight, Bridge.screenWidth) + Tr.t("p · 60 fps (si el original los tiene)"),
+                                Tr.t("Mantener el tamaño; solo cambiar el formato si tu gráfica no lo decodifica"),
+                                Tr.t("Importar tal cual")]
+                        currentIndex: Math.max(0, values.indexOf(Bridge.largeVideoPolicy))
+                        onActivated: (i) => Bridge.largeVideoPolicy = values[i]
+                        Accessible.name: Tr.t("Qué hacer con vídeos grandes al importar")
+                    }
+                    Hint { text: Tr.t("La conversión crea una copia junto al original («nombre (1080p30).mp4») y la biblioteca usa la copia. El original no se toca. También puedes optimizar un vídeo que ya está en la biblioteca: clic derecho → «Optimizar para mi pantalla…».") }
+                    Sub { text: Tr.t("Tu equipo y los vídeos") }
+                    Hint {
+                        text: Tr.t("WLSelector le pregunta a cada gráfica qué formatos de vídeo decodifica ella misma (sin cargar al procesador). ")
+                              + Tr.t("Al convertir un vídeo solo te ofrece esos formatos, con el más conveniente marcado.")
+                    }
+                    Repeater {
+                        model: Bridge.hardware.cards
+                        ColumnLayout {
+                            id: gpuCard
+                            required property var modelData
+                            Layout.fillWidth: true
+                            Layout.topMargin: 4
+                            spacing: 2
+                            Texto { text: "<b>" + gpuCard.modelData.label + "</b> — " + gpuCard.modelData.role }
+                            Hint { text: Tr.t("Controlador: ") + gpuCard.modelData.driver + (gpuCard.modelData.vaDriver ? Tr.t(" · vídeo: ") + gpuCard.modelData.vaDriver : "") }
+                            Texto { visible: gpuCard.modelData.decodes.length > 0; text: Tr.t("✓ Decodifica: ") + gpuCard.modelData.decodes.join(", ") }
+                            Hint { visible: gpuCard.modelData.missing.length > 0; text: Tr.t("✗ No decodifica: ") + gpuCard.modelData.missing.join(", ") }
+                            Hint { visible: gpuCard.modelData.decodes.length === 0 && gpuCard.modelData.error !== ""; text: Tr.t("No se sabe qué decodifica: ") + gpuCard.modelData.error }
+                        }
+                    }
+                    Hint { visible: Bridge.hardware.cards.length === 0; text: Tr.t("Analizando las gráficas…") }
+                    Hint {
+                        visible: Bridge.hardware.old
+                        text: Tr.t("Modo de gráfica antigua: los vídeos los decodifica el procesador, así que se ofrecen los formatos más ligeros para él.")
+                    }
+                    Aviso {
+                        visible: Bridge.hardware.advice !== ""
+                        text: Bridge.hardware.advice
+                    }
+                    TextEdit { id: copier; visible: false }
+                    RowLayout {
+                        spacing: 8
+                        Button {
+                            visible: Bridge.hardware.advice.indexOf(":  ") >= 0
+                            text: Tr.t("Copiar la orden")
+                            onClicked: {
+                                copier.text = Bridge.hardware.advice.split(":  ").pop()
+                                copier.selectAll(); copier.copy()
+                                win.notify(Tr.t("Orden copiada: pégala en una terminal"), false)
+                            }
+                        }
+                        Button { text: Tr.t("Volver a analizar"); onClicked: Bridge.refreshHardware() }
+                    }
+                    Texto { text: Tr.t("Formato de las conversiones:"); Layout.topMargin: 8 }
+                    ComboBox {
+                        id: codecBox
+                        Layout.fillWidth: true
+                        Layout.maximumWidth: win.em * 26
+                        readonly property var formats: Bridge.hardware.formats || []
+                        readonly property var recommended: formats.find(f => f.recommended)
+                        readonly property var values: ["auto"].concat(formats.filter(f => !f.recommended).map(f => f.id))
+                        model: [Tr.t("Automático") + (recommended ? ": " + recommended.name : "") + Tr.t(" (recomendado)")]
+                               .concat(formats.filter(f => !f.recommended).map(f => f.name))
+                        currentIndex: Math.max(0, values.indexOf(Bridge.codecPolicy))
+                        onActivated: (i) => Bridge.setCodecPolicy(values[i])
+                        Accessible.name: Tr.t("Formato de las conversiones")
+                    }
+                    Hint {
+                        readonly property var f: (codecBox.formats || []).find(x => x.id === codecBox.values[codecBox.currentIndex])
+                                                 || codecBox.recommended
+                        visible: f !== undefined
+                        text: f ? f.name + ": " + Tr.t(f.detail) + (f.hw ? Tr.t("; tu gráfica lo decodifica.") : ".") : ""
+                    }
+                }
+
+                Seccion {
+                    title: Tr.t("UI"); order: 6
+                    Hint { text: Tr.t("El diseño de las ventanas de WLSelector y del selector rápido.") }
+                    Repeater {
+                        model: [{ id: "", name: Tr.t("WLSelector (el de siempre): hexágonos y tu fondo de pantalla detrás de la ventana") },
+                                { id: "aero", name: Tr.t("Dark Aero: plástico oscuro con brillo y sombras azules") }]
+                        delegate: RadioButton {
+                            required property var modelData
+                            text: modelData.name
+                            checked: Bridge.theme === modelData.id
+                            onClicked: if (Bridge.theme !== modelData.id) Bridge.setTheme(modelData.id)
+                        }
+                    }
+                    Hint { text: Tr.t("Al cambiarlo, WLSelector se cierra y se vuelve a abrir con el diseño nuevo.") }
+
+                    Sub { visible: page.ownIcons; text: Tr.t("Iconos del escritorio") }
                     Casilla {
                         visible: page.ownIcons
                         text: Tr.t("Usar los iconos del escritorio de WLSelector (se ven encima del fondo animado)")
@@ -1103,219 +1345,6 @@ GridLayout {
                                 + Tr.t("del vídeo. Necesita un compositor, por ejemplo picom.")
                               : Tr.t("WLSelector dibuja la carpeta Escritorio encima del fondo. Necesita un compositor (por ejemplo picom) y no funciona en ")
                                 + Tr.t("gestores de ventanas de mosaico, como i3 o bspwm.")
-                    }
-                }
-
-                Seccion {
-                    title: Tr.t("Colores del sistema"); corto: Tr.t("Colores"); order: 7
-                    Casilla {
-                        id: colorsBox
-                        text: Tr.t("Colores del sistema según el fondo")
-                        checked: Bridge.colors.on === true
-                        enabled: checked || !(Bridge.colors.needed || Bridge.colors.busy)
-                        onToggled: Bridge.setColors(checked, Bridge.colors.folders !== false, Bridge.colors.tone || "auto")
-                        Component.onCompleted: Bridge.loadColors()
-                    }
-                    Hint {
-                        text: Bridge.backend === "plasma"
-                              ? Tr.t("Al cambiar de fondo, WLSelector pone como color de énfasis de Plasma el color principal de la imagen (en un vídeo, de un ")
-                                + Tr.t("fotograma). Al desactivarlo vuelve el que tenías.")
-                              : Tr.t("Al cambiar de fondo, los programas GTK toman los colores de la imagen (en un vídeo, de un fotograma). ")
-                                + Tr.t("Al desactivarlo vuelven tu tema y tus iconos. ")
-                                + (Bridge.backend === "x11" ? Tr.t("Los programas abiertos lo muestran al volver a abrirlos.") : Tr.t("Los de GTK 4 lo muestran al volver a abrirlos."))
-                    }
-                    Hint { visible: !!Bridge.colors.busy; text: Tr.t(Bridge.colors.busy || "") + "." }
-                    Hint {
-                        visible: !!Bridge.colors.needed
-                        text: Tr.t("Para usarlo instala estos paquetes:  ") + (Bridge.colors.needed || "")
-                    }
-                    Casilla {
-                        visible: Bridge.backend !== "plasma"
-                        text: Tr.t("También las carpetas (iconos Papirus)")
-                        checked: Bridge.colors.folders !== false && !Bridge.colors.optional
-                        enabled: colorsBox.checked && !Bridge.colors.optional
-                        onToggled: Bridge.setColors(true, checked, Bridge.colors.tone || "auto")
-                    }
-                    Hint {
-                        visible: Bridge.backend !== "plasma" && !!Bridge.colors.optional
-                        text: Tr.t("Para el color de las carpetas instala:  ") + (Bridge.colors.optional || "")
-                    }
-                    Line {
-                        visible: Bridge.backend !== "plasma"
-                        enabled: colorsBox.checked
-                        InLine { text: Tr.t("Tono:"); beside: toneBox }
-                        ComboBox {
-                            id: toneBox
-                            readonly property var values: ["auto", "dark", "light"]
-                            model: [Tr.t("Como tu tema"), Tr.t("Oscuro"), Tr.t("Claro")]
-                            currentIndex: Math.max(0, values.indexOf(Bridge.colors.tone))
-                            onActivated: (i) => Bridge.setColors(true, Bridge.colors.folders !== false, values[i])
-                            Accessible.name: Tr.t("Tono de los colores")
-                        }
-                    }
-                }
-
-                Seccion {
-                    title: Tr.t("Animaciones"); order: 8
-                    Hint {
-                        text: (Bridge.backend === "plasma"
-                               ? Tr.t("WLSelector sigue la preferencia de KDE «Velocidad de animación» (Ajustes del sistema → Accesibilidad / Comportamiento general). ")
-                               : Tr.t("Para quitar las animaciones del selector, inicia WLSelector con WLSELECTOR_REDUCED_MOTION=1. "))
-                              + Tr.t("Estado actual: ") + (Bridge.reducedMotion
-                                    ? Tr.t("animaciones reducidas: el HUD se muestra sin inclinación ni transiciones.")
-                                    : Tr.t("animaciones activadas."))
-                    }
-                }
-
-                Seccion {
-                    title: Tr.t("Escritorio"); order: 9
-                    Hint {
-                        text: Tr.t("Backend: ") + (Bridge.backend || Tr.t("detectando…"))
-                              + (Bridge.backend === "plasma" ? Tr.t(" (KDE Plasma)") : Bridge.backend === "mate" ? Tr.t(" (MATE, X11)")
-                                 : Bridge.backend === "xfce" ? Tr.t(" (XFCE, X11)") : Bridge.backend === "lxqt" ? Tr.t(" (LXQt, X11)") : Bridge.backend === "x11" ? Tr.t(" (gestor de ventanas de X11)")
-                                 : Bridge.backend === "niri" ? Tr.t(" (niri, Wayland · imágenes con Noctalia o awww)")
-                                 : Bridge.backend === "wlroots" ? Tr.t(" (Wayfire, sway u otro compositor wlroots)") : "")
-                              + Tr.t(" · Fondos de vídeo: ") + (Bridge.videoSupported
-                                    ? (Bridge.backend === "mate" || Bridge.otherX11 ? Tr.t("disponibles (mpv + xwinwrap)")
-                                       : (Bridge.backend === "niri" || Bridge.backend === "wlroots") ? Tr.t("disponibles (mpvpaper)")
-                                                                 : Tr.t("disponibles (plugin Smart Video Wallpaper Reborn)"))
-                                    : Bridge.backend === "plasma" ? Tr.t("no disponibles; instala un plugin de vídeo para Plasma 6")
-                                                                  : (Bridge.backend === "mate" || Bridge.otherX11) ? Tr.t("no disponibles; instala mpv y xwinwrap")
-                                                                  : Tr.t("no disponibles; instala mpvpaper"))
-                    }
-                }
-
-                Seccion {
-                    title: Tr.t("Miniaturas"); order: 10
-                    Hint { text: Tr.t("Se guardan en caché para que la biblioteca y el HUD abran rápido. Regenéralas si alguna se ve mal o desactualizada.") }
-                    PathLabel { text: Bridge.thumbsDir }
-                    Button {
-                        text: Tr.t("Regenerar todas las miniaturas")
-                        icon.name: "view-refresh"
-                        enabled: !Bridge.busy
-                        onClicked: Bridge.regenerateThumbs()
-                    }
-                }
-
-                Seccion {
-                    title: Tr.t("Biblioteca"); order: 11
-                    Hint { text: Tr.t("WLSelector indexa los archivos en su ubicación original: no los copia ni los modifica. Quitar un fondo o una carpeta de la biblioteca no borra los archivos.") }
-
-                    Texto { text: Tr.t("Carpetas de la biblioteca"); font.weight: Font.DemiBold; Layout.topMargin: 6 }
-                    Hint {
-                        text: Tr.t("WLSelector revisa estas carpetas y añade solo lo que copies en ellas.")
-                        Component.onCompleted: Bridge.loadFolders()
-                    }
-                    Repeater {
-                        model: Bridge.libraryFolders
-                        delegate: Rectangle {
-                            id: folderRow
-                            required property var modelData
-                            property bool asking: false        // «¿Quitar?» con sus botones, en la misma fila
-                            Layout.fillWidth: true
-                            implicitHeight: folderLine.implicitHeight + 16
-                            radius: 8
-                            color: Qt.rgba(palette.text.r, palette.text.g, palette.text.b, folderRow.asking ? 0.09 : 0.05)
-                            border.color: Qt.rgba(palette.text.r, palette.text.g, palette.text.b, 0.12)
-                            RowLayout {
-                                id: folderLine
-                                anchors { fill: parent; margins: 8 }
-                                spacing: 10
-                                ToolButton {                    // el icono de la carpeta: también la abre
-                                    icon.name: folderRow.modelData.own ? "folder-pictures" : "folder"
-                                    icon.width: 32
-                                    icon.height: 32
-                                    display: AbstractButton.IconOnly
-                                    enabled: folderRow.modelData.exists
-                                    focusPolicy: Qt.NoFocus
-                                    onClicked: Bridge.openFolder(folderRow.modelData.path)
-                                    Accessible.name: Tr.t("Abrir ") + folderRow.modelData.path
-                                }
-                                ColumnLayout {
-                                    spacing: 2
-                                    Layout.fillWidth: true
-                                    Texto {
-                                        text: folderRow.asking
-                                              ? Tr.t("¿Quitar esta carpeta de la biblioteca? Sus ") + folderRow.modelData.count + Tr.t(" fondos dejan de aparecer; los archivos no se borran.")
-                                              : folderRow.modelData.path
-                                        elide: folderRow.asking ? Text.ElideNone : Text.ElideMiddle
-                                        wrapMode: folderRow.asking ? Text.Wrap : Text.NoWrap
-                                    }
-                                    Hint {
-                                        visible: !folderRow.asking
-                                        text: (folderRow.modelData.count === 1 ? Tr.t("1 fondo") : folderRow.modelData.count + Tr.t(" fondos"))
-                                              + (folderRow.modelData.own ? Tr.t(" · la carpeta de WLSelector: lo que descargas va aquí") : "")
-                                              + (folderRow.modelData.exists ? "" : Tr.t(" · no está (¿disco sin montar?)"))
-                                    }
-                                }
-                                Button {
-                                    visible: !folderRow.asking
-                                    enabled: folderRow.modelData.exists
-                                    text: Tr.t("Abrir")
-                                    icon.name: "document-open-folder"
-                                    onClicked: Bridge.openFolder(folderRow.modelData.path)
-                                    ToolTip.visible: hovered
-                                    ToolTip.text: Tr.t("Abrir en ") + (fileManagerBox.currentIndex > 0 ? fileManagerBox.currentText
-                                                                 : (Bridge.autoFileManager || Tr.t("el gestor de archivos")))
-                                }
-                                Button {
-                                    visible: !folderRow.asking
-                                    text: Tr.t("Quitar…")
-                                    icon.name: "list-remove"
-                                    onClicked: folderRow.asking = true
-                                }
-                                Button {
-                                    visible: folderRow.asking
-                                    text: Tr.t("Quitar")
-                                    icon.name: "list-remove"
-                                    onClicked: { folderRow.asking = false; Bridge.removeFolder(folderRow.modelData.path) }
-                                }
-                                Button {
-                                    visible: folderRow.asking
-                                    text: Tr.t("Cancelar")
-                                    onClicked: folderRow.asking = false
-                                }
-                            }
-                        }
-                    }
-                    Hint {
-                        visible: Bridge.libraryFolders.length === 0
-                        text: Tr.t("Aún no hay carpetas.")
-                    }
-                    Button {
-                        text: Tr.t("Añadir carpeta…")
-                        icon.name: "folder-new"
-                        onClicked: addFolderDialog.open()
-                        FolderDialog {
-                            id: addFolderDialog
-                            title: Tr.t("Añadir una carpeta de fondos")
-                            onAccepted: Bridge.importPaths([selectedFolder])
-                        }
-                    }
-
-                    Texto { text: Tr.t("Gestor de archivos"); font.weight: Font.DemiBold; Layout.topMargin: 10 }
-                    Hint { text: Tr.t("Con él se abren las carpetas desde WLSelector: «Abrir», «Mostrar en la carpeta» y las carpetas de los iconos del escritorio.") }
-                    ComboBox {
-                        id: fileManagerBox
-                        Layout.preferredWidth: 360
-                        textRole: "name"
-                        valueRole: "id"
-                        model: [{ id: "", name: Tr.t("Automático (") + (Bridge.autoFileManager || Tr.t("el del sistema")) + ")" }].concat(Bridge.fileManagers)
-                        currentIndex: Math.max(0, indexOfValue(Bridge.fileManager))
-                        onActivated: Bridge.setFileManager(currentValue)
-                        Accessible.name: Tr.t("Gestor de archivos")
-                        Component.onCompleted: Bridge.loadFileManagers()
-                    }
-
-                    Texto { text: Tr.t("Archivo de la biblioteca"); opacity: 0.75; Layout.topMargin: 6 }
-                    PathLabel { text: Bridge.dbPath }
-                }
-
-                Seccion {
-                    title: Tr.t("Pendiente (aún no implementado)"); corto: Tr.t("Pendiente"); order: 12
-                    Hint {
-                        text: Tr.t("• Rotación automática de fondos\n")
-                              + Tr.t("• Quedarse en la bandeja del sistema para abrir el HUD más rápido")
                     }
                 }
                 Item { Layout.preferredHeight: 20 }

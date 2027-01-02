@@ -109,7 +109,7 @@ Programas del sistema que usa WLSelector para dibujar el fondo, con su licencia:
 
 - 2026-12-26: plan escrito. Licencias revisadas (tabla de arriba).
 - 2026-12-26: fase 1 en marcha. Probado a mano en un contenedor de Ubuntu 22.04: Qt 6.8.3 oficial, layer-shell-qt
-  6.3.6, WLSelector, ffmpeg 7.1.1 (solo con x264, dav1d y VA-API), libplacebo 7.351, mpv 0.40, mpvpaper 1.8, lswt,
+  6.3.6, WLSelector, ffmpeg 7.1.1 (solo con x264, dav1d y VA-API), libva 2.24.1, libdisplay-info 0.2, libplacebo 7.351, mpv 0.40 (con Wayland y DRM, para VA-API en mpvpaper), mpvpaper 1.8, lswt,
   wlr-randr 0.5, swaybg 1.2.2, xwinwrap y awww 0.12.1. Los programas del fondo con sus bibliotecas: 49 MB (17 MB
   comprimidos; con el ffmpeg de Ubuntu eran 218 MB). Todo pide glibc 2.34 como mucho.
 - 2026-12-26: fase 2 hecha: `internal/wl` sabe si el compositor tiene capas de fondo; un escritorio desconocido usa lo
@@ -152,7 +152,7 @@ Programas del sistema que usa WLSelector para dibujar el fondo, con su licencia:
   paquetes y ofrece el complemento de vídeo de Plasma.
 - 2026-12-31 (pedido por Lost): las escenas se dibujan en la gráfica **dedicada** si el equipo tiene dos
   (`internal/gpu/dedicada.go`: NVIDIA y Arc siempre; AMD si hay una Intel integrada o, entre dos AMD, la de más memoria
-  propia; nouveau no). EGL la abre por su nodo con `EGL_EXT_platform_device`; si falla, la de Mesa. Ajustes → Escenas
+  propia; nouveau no). EGL la abre por su nodo con `EGL_EXT_platform_device`; si falla, la de Mesa. Ajustes → Wallpapers → Escenas
   dice con cuál se dibujan y, con dos, deja elegir la integrada (batería). Probado en este PC (una Intel: se abre por
   su nodo y dibuja); con dos gráficas y con el controlador de NVIDIA, solo con pruebas simuladas: falta un equipo real.
 - 2026-12-31 (pedido por Lost): el selector rápido se queda **preparado** (oculto) al cerrarse; la siguiente pulsación
@@ -163,7 +163,8 @@ Programas del sistema que usa WLSelector para dibujar el fondo, con su licencia:
 - 2027-01-01: el AppImage se construye sobre **Ubuntu 20.04** (glibc 2.31; necesita 2.30): Wayland 1.23,
   xcb-util-cursor, dav1d y el cliente de PulseAudio 17 (sin tcpwrap, que en RHEL 9 y Leap 15 pedía libnsl) se compilan
   desde su código. `AppRun` avisa en una ventana si la glibc es más antigua. **29 de 29 distribuciones bien**, con la
-  escena dibujada en cada una (fotogramas revisados): Ubuntu 20.04–26.04, Mint 20–22, Debian 11–13, Kali, Slackware
+  escena dibujada en cada una (fotogramas revisados): Ubuntu 20.04–26.04, Mint 20–22, Debian 11–13 (desde la 0.3.15,
+  Debian solo desde la 13: Lost, 2027-01-02, «nadie usa Debian por debajo del 13»; son 27), Kali, Slackware
   15.0 y -current, Fedora, AlmaLinux y Rocky 9 y 10, CentOS Stream 10, openEuler, openSUSE Leap 15.6, Leap 16 y
   Tumbleweed, Mageia, OpenMandriva, Arch, CachyOS, Manjaro y Void. (Mageia y CachyOS, repetidas: la primera vez falló
   la red del contenedor.) En Slackware hace falta la serie `llvm` para las escenas (la trae una instalación completa).

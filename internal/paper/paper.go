@@ -135,8 +135,15 @@ func SavedOn(st sys.State, mons []backend.Monitor) []Saved {
 
 // Watch pausa y reanuda cada vídeo según want. Termina cuando ya no queda ningún mpvpaper de WLSelector.
 // want recibe las pantallas con vídeo y los ajustes, y devuelve si hay que pausar cada una.
-func Watch(stateFile string, want func(monitors []string, s pause.Settings) map[string]bool) {
+func Watch(stateFile string, want func(monitors []string, s pause.Settings) map[string]pause.Reason) {
 	paused := map[string]bool{}
+	// por qué se pausa cada pantalla, para la ventana (se borran al salir y al quitar el vídeo de una pantalla)
+	told := map[string]pause.Reason{}
+	defer func() {
+		for m := range told {
+			pause.SetReason(pause.ScreenKey(m), pause.Reason{})
+		}
+	}()
 	sound := map[string]pause.Settings{} // el sonido que tiene cada mpvpaper (empezó con el de los ajustes)
 	for tick := 0; ; tick++ {
 		videos := runningVideos(sys.ReadState(stateFile))
@@ -151,7 +158,19 @@ func Watch(stateFile string, want func(monitors []string, s pause.Settings) map[
 				sound[m] = s
 			}
 		}
-		for m, w := range want(videos, s) {
+		reasons := want(videos, s)
+		for m := range told {
+			if _, ok := reasons[m]; !ok {
+				pause.SetReason(pause.ScreenKey(m), pause.Reason{})
+				delete(told, m)
+			}
+		}
+		for m, r := range reasons {
+			if told[m] != r {
+				pause.SetReason(pause.ScreenKey(m), r)
+				told[m] = r
+			}
+			w := r.Kind != ""
 			was, known := paused[m]
 			// Cada ~5 s se reenvía aunque no haya cambiado: si el vídeo quedó en pausa (o en marcha) por otra
 			// causa, se corrige solo.

@@ -21,40 +21,59 @@ ApplicationWindow {
     visible: true
     title: "WLSelector"
     // Modo oscuro fuera de KDE cuando el sistema no da una paleta oscura (p. ej. niri): ver main.cpp.
-    palette.window: wlDark ? "#17171a" : undefined
-    palette.windowText: wlDark ? "#ece8e3" : undefined
-    palette.base: wlDark ? "#111113" : undefined
-    palette.alternateBase: wlDark ? "#1c1c20" : undefined
-    palette.text: wlDark ? "#ece8e3" : undefined
-    palette.placeholderText: wlDark ? "#8f8b86" : undefined
-    palette.button: wlDark ? "#26262b" : undefined
-    palette.buttonText: wlDark ? "#ece8e3" : undefined
-    palette.toolTipBase: wlDark ? "#26262b" : undefined
-    palette.toolTipText: wlDark ? "#ece8e3" : undefined
+    // En el diseño Dark Aero (wlAero), los de aeroColors (main.go): grises más claros.
+    palette.window: wlDark ? (wlAero ? "#1b1d21" : "#17171a") : undefined
+    palette.windowText: wlDark ? (wlAero ? "#f0f2f4" : "#ece8e3") : undefined
+    palette.base: wlDark ? (wlAero ? "#121316" : "#111113") : undefined
+    palette.alternateBase: wlDark ? (wlAero ? "#26292f" : "#1c1c20") : undefined
+    palette.text: wlDark ? (wlAero ? "#f0f2f4" : "#ece8e3") : undefined
+    palette.placeholderText: wlDark ? (wlAero ? "#a5adb6" : "#8f8b86") : undefined
+    palette.button: wlDark ? (wlAero ? "#3b4048" : "#26262b") : undefined
+    palette.buttonText: wlDark ? (wlAero ? "#f0f2f4" : "#ece8e3") : undefined
+    palette.toolTipBase: wlDark ? (wlAero ? "#3b4048" : "#26262b") : undefined
+    palette.toolTipText: wlDark ? (wlAero ? "#f0f2f4" : "#ece8e3") : undefined
     palette.highlight: wlDark ? win.accent : undefined
-    palette.highlightedText: wlDark ? "#141210" : undefined
+    palette.highlightedText: wlDark ? (wlAero ? "#0b211d" : "#141210") : undefined
     palette.link: wlDark ? win.accent : undefined
     palette.light: wlDark ? "#343a44" : undefined
     palette.midlight: wlDark ? "#2c323b" : undefined
     palette.mid: wlDark ? "#22272e" : undefined
     palette.dark: wlDark ? "#101216" : undefined
     palette.shadow: wlDark ? "#000000" : undefined
-    palette.disabled.windowText: wlDark ? "#6b727c" : undefined
-    palette.disabled.text: wlDark ? "#6b727c" : undefined
-    palette.disabled.buttonText: wlDark ? "#6b727c" : undefined
-    // El fondo de pantalla actual va detrás de la ventana (desenfocado y oscurecido) y de él sale el color de acento.
+    palette.disabled.windowText: wlDark ? (wlAero ? "#89929c" : "#6b727c") : undefined
+    palette.disabled.text: wlDark ? (wlAero ? "#89929c" : "#6b727c") : undefined
+    palette.disabled.buttonText: wlDark ? (wlAero ? "#89929c" : "#6b727c") : undefined
+    // El fondo de pantalla actual va detrás de la ventana (desenfocado y oscurecido) y de él sale el color de acento. En
+    // Dark Aero, un degradado gris y el acento fijo, verde agua.
     readonly property string currentThumb: {
         for (const w of Bridge.wallpapers)
             if (w.id === Bridge.currentId) return w.thumb || ""
         return ""
     }
     readonly property color accent: {
+        if (wlAero)
+            return "#7ed8c1"
         const c = wlDark && currentThumb !== "" ? Bridge.accentOf(currentThumb) : ""
         return c !== "" ? c : "#39c5bb"
     }
-    readonly property color hairline: Qt.rgba(palette.windowText.r, palette.windowText.g, palette.windowText.b, 0.14)
-    background: FondoVentana {
-        source: win.currentThumb !== "" ? "file://" + win.currentThumb + "?v=" + Bridge.thumbVersion : ""
+    readonly property color hairline: Qt.rgba(palette.windowText.r, palette.windowText.g, palette.windowText.b, wlAero ? 0.13 : 0.14)
+    background: wlAero ? aeroBackground : wallpaperBackground
+    FondoVentana {
+        id: wallpaperBackground
+        visible: !wlAero
+        source: !wlAero && win.currentThumb !== "" ? "file://" + win.currentThumb + "?v=" + Bridge.thumbVersion : ""
+    }
+    Rectangle {
+        id: aeroBackground
+        visible: wlAero
+        color: win.palette.window
+        gradient: wlDark ? aeroShading : null
+        Gradient {
+            id: aeroShading
+            GradientStop { position: 0; color: "#30333a" }
+            GradientStop { position: 0.24; color: "#23262c" }
+            GradientStop { position: 1; color: "#17191d" }
+        }
     }
 
     // La pantalla de la ventana es el destino por defecto de «Aplicar» («donde está el ratón»).
@@ -475,8 +494,16 @@ ApplicationWindow {
             padding: 12
             topPadding: 18
             background: Rectangle {
-                color: Qt.rgba(0, 0, 0, 0.22)
+                color: wlAero ? "transparent" : Qt.rgba(0, 0, 0, 0.22)
+                SkeuoSurface {                           // Dark Aero: la barra, de plástico hundido
+                    visible: wlAero
+                    anchors.fill: parent
+                    radius: 0
+                    body: wlDark ? "#24262b" : win.palette.alternateBase
+                    recessed: true
+                }
                 Rectangle {                              // borde derecho
+                    visible: !wlAero
                     anchors { top: parent.top; bottom: parent.bottom; right: parent.right }
                     width: 1
                     color: win.hairline
@@ -947,9 +974,17 @@ ApplicationWindow {
     // Barra de estado: fondo actual, backend y mensajes (visibilidad del estado)
     footer: ToolBar {
         background: Rectangle {
-            implicitHeight: 40
-            color: Qt.rgba(0, 0, 0, 0.22)
-            Rectangle { anchors { left: parent.left; right: parent.right; top: parent.top } height: 1; color: win.hairline }
+            implicitHeight: wlAero ? 48 : 40
+            color: wlAero ? "transparent" : Qt.rgba(0, 0, 0, 0.22)
+            SkeuoSurface {                               // Dark Aero: de plástico con brillo
+                visible: wlAero
+                anchors.fill: parent
+                radius: 0
+                body: wlDark ? "#25282d" : win.palette.alternateBase
+                glossy: true
+                glow: 0
+            }
+            Rectangle { visible: !wlAero; anchors { left: parent.left; right: parent.right; top: parent.top } height: 1; color: win.hairline }
         }
         RowLayout {
             anchors.fill: parent
@@ -973,10 +1008,22 @@ ApplicationWindow {
                     HoverHandler { id: currentHover }
                 }
                 Texto {
-                    text: Bridge.desktopName
-                          + (Bridge.backend && Bridge.backend !== "ninguno" ? (Bridge.videoSupported ? Tr.t(" · imágenes y vídeo") : Tr.t(" · solo imágenes")) : "")
-                    opacity: 0.7
+                    // Si el fondo está parado, por qué (una ventana que lo tapa, la batería, el modo juego): si no
+                    // lo dijera, parecería roto. Si no, el escritorio.
+                    readonly property var pauses: Bridge.pauseNote ? Bridge.pauseNote.split("\n") : []
+                    text: pauses.length > 0
+                          ? "⏸ " + pauses[0] + (pauses.length > 1 ? "  (+" + (pauses.length - 1) + ")" : "")
+                          : Bridge.desktopName
+                            + (Bridge.backend && Bridge.backend !== "ninguno" ? (Bridge.videoSupported ? Tr.t(" · imágenes y vídeo") : Tr.t(" · solo imágenes")) : "")
+                    color: pauses.length > 0 ? (wlDark ? "#f2c46d" : "#8a5a00") : palette.windowText
+                    opacity: pauses.length > 0 ? 1 : 0.7
                     size: 0.9
+                    wrapMode: Text.NoWrap
+                    elide: Text.ElideRight
+                    ToolTip.visible: pauseHover.hovered && pauses.length > 0
+                    ToolTip.text: Bridge.pauseNote + "\n\n"
+                                  + Tr.t("Vuelve solo cuando deja de pasar. Cuándo se pausa se elige en Ajustes → Wallpapers → Vídeo; el modo juego, en Ajustes → Wallpapers → Escenas (ahí puedes decir qué programas no cuentan como juego).")
+                    HoverHandler { id: pauseHover }
                 }
             }
             ColumnLayout {

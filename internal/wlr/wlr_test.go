@@ -116,8 +116,11 @@ func TestPausesPerOutput(t *testing.T) {
 		}
 	}
 	w := parseToplevels(`{"toplevels":[{"title":"t","app-id":"foot","maximized":true,"activated":false,"minimized":false,"fullscreen":false}]}`)
-	if len(w) != 1 || !w[0].big {
+	if len(w) != 1 || !w[0].big || w[0].name != "foot" {
 		t.Fatalf("%+v", w)
+	}
+	if r, ok := pausing(pause.WhenBig, w, "A"); !ok || pause.WindowReason(pause.WhenBig, r.name) != (pause.Reason{Kind: pause.ByBig, Who: "foot"}) {
+		t.Fatalf("motivo: %+v %v", r, ok)
 	}
 }
 

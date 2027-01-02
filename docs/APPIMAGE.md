@@ -8,7 +8,8 @@ tiene alguno, WLSelector usa el tuyo.
 ## Requisitos
 
 - **Linux de 64 bits (x86_64) con glibc 2.30 o más nueva** (de 2020 en adelante): Ubuntu 20.04 o posterior, Linux
-  Mint 20 o posterior, Debian 11 o posterior, Slackware 15.0 y -current, Kali, Fedora, RHEL/AlmaLinux/Rocky 9 y 10,
+  Mint 20 o posterior, Debian 13 o posterior (las anteriores no se prueban: el vídeo con la gráfica pide una
+  libdrm 2.4.105 o más nueva, y Debian 11 no la tiene), Slackware 15.0 y -current, Kali, Fedora, RHEL/AlmaLinux/Rocky 9 y 10,
   CentOS Stream 10, openEuler 24.03, openSUSE Leap 15.6, Leap 16 y Tumbleweed, Mageia, OpenMandriva, Arch, CachyOS,
   Manjaro, Artix, Void, Pop!_OS, elementary OS…
   No funciona en sistemas sin glibc (Alpine, Void-musl) ni con una glibc más antigua: al abrirlo con doble clic, una
@@ -134,10 +135,18 @@ Después de integrarlo, `wlselector` funciona como siempre (`wlselector status`,
 - Lleva el Qt 6.8.3 oficial (de qt.io) y layer-shell-qt, compilados para Ubuntu 20.04. De tu sistema usa glibc, los
   drivers gráficos (OpenGL, Vulkan, VA-API), Wayland, X11, las fuentes, glib y D-Bus.
 - Los programas del fondo van aparte, en `usr/herramientas`, con sus propias bibliotecas (ffmpeg 7.1 con x264, dav1d y
-  VA-API; mpv 0.40 con el cliente de PulseAudio 17; mpvpaper 1.8; swaybg 1.2; awww 0.12; lswt 2.0; wlr-randr 0.5;
-  xwinwrap; Wayland 1.23 para los que lo piden más nuevo que el de Ubuntu 20.04 o Debian 11). Son programas aparte de
-  WLSelector, sin modificar, cada uno con su licencia. Se usan los del sistema si los hay (en Wayfire o sway, por
-  ejemplo, se sigue usando tu swaybg aunque el AppImage traiga awww).
+  VA-API; mpv 0.40 con el cliente de PulseAudio 17, Wayland, X11 y DRM; libva 2.24; libdisplay-info 0.2; mpvpaper
+  1.8; swaybg 1.2; awww 0.12; lswt 2.0; wlr-randr 0.5; xwinwrap; Wayland 1.23 para los que lo piden más nuevo que el
+  de Ubuntu 20.04 o Debian 11). Son programas aparte de WLSelector, sin modificar, cada uno con su licencia. Se usan
+  los del sistema si los hay (en Wayfire o sway, por ejemplo, se sigue usando tu swaybg aunque el AppImage traiga awww).
+- **Vídeos con la gráfica (VA-API)**: mpv va con Wayland y DRM porque sin ellos mpvpaper no puede usar la gráfica (en
+  Wayland, la pantalla de Wayland para VA-API y el paso del vídeo de la gráfica a OpenGL sin copiarlo,
+  `dmabuf-interop-gl`, que mpv solo compila con DRM). Antes de la 0.3.15 todos los vídeos del AppImage se decodificaban
+  con el procesador en Wayland (en una Intel UHD 620, un vídeo 1080p: 49 % de un núcleo; con la gráfica, 6 %). La libva
+  de Ubuntu 20.04 (la 2.7) no abre la gráfica en Wayland ni en Xwayland y no reconoce los controladores de ahora: va la
+  2.24, y si el sistema tiene una igual o más nueva (se ve en el nombre del archivo: `libva.so.2.2400.0`) con sus
+  cuatro partes, los lanzadores de mpv, mpvpaper, ffmpeg y ffprobe cargan la del sistema, que es la que casa con sus
+  controladores de vídeo.
 - El fondo de escenas de KDE (un módulo para el Qt de Plasma) está compilado con Qt 6.8: sirve con ese Qt o uno más nuevo.
 - Las escenas y los vídeos usan la gráfica igual que la versión instalada.
 
@@ -155,8 +164,8 @@ oficial (~1 GB) y el código de mpv, ffmpeg y los demás (con su versión y su c
 `packaging/appimage/herramientas.sh`), y los compila (unos 15 minutos); también descarga el
 [runtime oficial de AppImage](https://github.com/AppImage/type2-runtime), comprobando su suma.
 
-Para probarlo en varias distribuciones sin tocar la tuya (29, en contenedores: Ubuntu 20.04, 22.04, 24.04 y 26.04, Mint
-20, 21 y 22, Debian 11, 12 y 13, Kali, Slackware 15.0 y -current, Fedora, AlmaLinux y Rocky 9 y 10, CentOS Stream 10,
+Para probarlo en varias distribuciones sin tocar la tuya (27, en contenedores: Ubuntu 20.04, 22.04, 24.04 y 26.04, Mint
+20, 21 y 22, Debian 13, Kali, Slackware 15.0 y -current, Fedora, AlmaLinux y Rocky 9 y 10, CentOS Stream 10,
 openEuler, openSUSE Leap 15.6, Leap 16 y Tumbleweed, Mageia, OpenMandriva, Arch, CachyOS, Manjaro y Void; también
 dibuja una escena con la gráfica por software de cada una):
 

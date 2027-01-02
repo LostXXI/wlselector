@@ -63,8 +63,7 @@ func hudResident() bool {
 
 func hudResidentFile() string { return filepath.Join(sys.ConfigDir(), "selector-preparado") }
 
-// setHudResident guarda si el selector se queda preparado. Al apagarlo se cierra el que está oculto esperando (solo si
-// de verdad es el selector: el apunte puede ser de un proceso que ya terminó).
+// setHudResident guarda si el selector se queda preparado. Al apagarlo se cierra el que está oculto esperando.
 func setHudResident(on bool) {
 	if on {
 		os.Remove(hudResidentFile())
@@ -72,6 +71,12 @@ func setHudResident(on bool) {
 	}
 	os.MkdirAll(filepath.Dir(hudResidentFile()), 0o755)
 	os.WriteFile(hudResidentFile(), []byte("off\n"), 0o644)
+	closeHiddenHud()
+}
+
+// closeHiddenHud cierra el selector que está preparado esperando (solo si de verdad es el selector: el apunte puede ser
+// de un proceso que ya terminó).
+func closeHiddenHud() {
 	if pid, err := strconv.Atoi(strings.TrimSpace(sys.ReadText(hudPidFile()))); err == nil && pid != os.Getpid() {
 		if cmd, _ := os.ReadFile(fmt.Sprintf("/proc/%d/cmdline", pid)); strings.Contains(strings.ReplaceAll(string(cmd), "\x00", " "), "wlselector-gui --hud") {
 			syscall.Kill(pid, syscall.SIGTERM)

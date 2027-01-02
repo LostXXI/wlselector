@@ -33,6 +33,7 @@ import (
 	"github.com/LostXXI/wlselector/internal/pause"
 	"github.com/LostXXI/wlselector/internal/rcfile"
 	"github.com/LostXXI/wlselector/internal/sys"
+	"github.com/LostXXI/wlselector/internal/wayfire"
 )
 
 // Watcher es el subcomando interno del vigilante.
@@ -400,6 +401,7 @@ func SaveSettings(s pause.Settings) error { return pause.SaveFile(statePath(), s
 type toplevel struct {
 	big, active, minimized bool
 	outputs                []string
+	name                   string // su programa (app-id) o, si no lo dice, su título
 }
 
 // parseToplevels lee `lswt -j`. Acepta una lista o un objeto con `toplevels`.
@@ -412,6 +414,9 @@ func parseToplevels(text string) []toplevel {
 	for _, t := range v.List() {
 		is := func(k string) bool { return t.Get(k).BoolOr(false) }
 		w := toplevel{big: is("maximized") || is("fullscreen"), active: is("activated"), minimized: is("minimized")}
+		if w.name = t.Get("app-id").StrOr(""); w.name == "" {
+			w.name = t.Get("title").StrOr("")
+		}
 		for _, o := range t.Get("outputs").List() {
 			if s, ok := o.Str(); ok {
 				w.outputs = append(w.outputs, s)
@@ -424,35 +429,72 @@ func parseToplevels(text string) []toplevel {
 
 // shouldPause decide si pausar el vídeo de la pantalla m. Las ventanas sin pantalla conocida cuentan en todas.
 func shouldPause(mode int, wins []toplevel, m string) bool {
+	_, ok := pausing(mode, wins, m)
+	return ok
+}
+
+// pausing es la ventana por la que se pausa el vídeo de la pantalla m, si hay una.
+func pausing(mode int, wins []toplevel, m string) (toplevel, bool) {
 	if mode == pause.Never {
-		return false
+		return toplevel{}, false
 	}
 	for _, w := range wins {
 		if w.minimized || len(w.outputs) > 0 && !slices.Contains(w.outputs, m) {
 			continue
 		}
 		if mode == pause.WhenVisible || mode == pause.WhenActive && w.active || mode == pause.WhenBig && w.big {
-			return true
+			return w, true
 		}
 	}
-	return false
+	return toplevel{}, false
+}
+
+// wayfireToplevels son las ventanas según Wayfire, que sí dice cuáles están en el escritorio virtual a la vista: las
+// demás cuentan como minimizadas (no pausan nada). false si no se puede preguntar (sin los complementos «ipc» e
+// «ipc-rules»), y entonces vale lswt.
+func wayfireToplevels() ([]toplevel, bool) {
+	if wayfire.Socket() == "" {
+		return nil, false
+	}
+	wins, err := wayfire.Windows()
+	if err != nil {
+		return nil, false
+	}
+	out := make([]toplevel, 0, len(wins))
+	for _, w := range wins {
+		t := toplevel{big: w.Big, active: w.Active, minimized: !w.Shown, name: w.Name}
+		if w.Output != "" {
+			t.outputs = []string{w.Output}
+		}
+		out = append(out, t)
+	}
+	return out, true
 }
 
 func spawnWatcher() {
-	if sys.Has("lswt") {
+	if sys.Has("lswt") || wayfire.Socket() != "" {
 		paper.SpawnWatcher(Watcher)
 	}
 }
 
 // RunWatcher es `wlselector _wlr-video`: pausa y reanuda cada vídeo según las ventanas.
 func RunWatcher() {
-	paper.Watch(statePath(), func(monitors []string, s pause.Settings) map[string]bool {
+	paper.Watch(statePath(), func(monitors []string, s pause.Settings) map[string]pause.Reason {
 		low := s.LowBattery()
-		out, _ := sys.Run("lswt", "-j")
-		wins := parseToplevels(out)
-		want := map[string]bool{}
+		wins, ok := wayfireToplevels()
+		if !ok {
+			out, _ := sys.Run("lswt", "-j")
+			wins = parseToplevels(out)
+		}
+		want := map[string]pause.Reason{}
 		for _, m := range monitors {
-			want[m] = low || shouldPause(s.Mode, wins, m)
+			if low {
+				want[m] = pause.Reason{Kind: pause.ByBattery}
+			} else if w, ok := pausing(s.Mode, wins, m); ok {
+				want[m] = pause.WindowReason(s.Mode, w.name)
+			} else {
+				want[m] = pause.Reason{}
+			}
 		}
 		return want
 	})

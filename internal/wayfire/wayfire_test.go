@@ -6,12 +6,15 @@ package wayfire
 import (
 	"encoding/binary"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net"
 	"path/filepath"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/LostXXI/wlselector/internal/jsonv"
 )
 
 // fakeWayfire contesta como el canal de control de Wayfire 0.11 (respuestas copiadas de uno de verdad) con el ratón
@@ -186,5 +189,37 @@ func TestPointerEvery(t *testing.T) {
 	p.moved = now
 	if d := p.every(now.Add(100 * time.Millisecond)); d != pointerFast {
 		t.Fatalf("moviéndose: %v", d)
+	}
+}
+
+// TestWindows: lo que Wayfire da en list-views (sacado de una sesión real, con la cuadrícula de escritorios virtuales
+// de 3×3 y el segundo a la vista). Solo se ven las ventanas del escritorio a la vista y no minimizadas.
+func TestWindows(t *testing.T) {
+	outputs, _ := jsonv.Parse([]byte(`[{"name":"WL-1","geometry":{"x":0,"y":0,"width":1920,"height":1080},
+		"wset-index":1,"workspace":{"x":1,"y":0,"grid_width":3,"grid_height":3}}]`))
+	view := func(title string, x, y float64, extra string) string {
+		return `{"title":"` + title + `","type":"toplevel","mapped":true,"output-name":"WL-1","wset-index":1,
+			"geometry":{"x":` + fmt.Sprint(x) + `,"y":` + fmt.Sprint(y) + `,"width":1920,"height":1080}` + extra + `}`
+	}
+	views, _ := jsonv.Parse([]byte(`[
+		{"app-id":"mpvpaper","type":"background","mapped":true,"output-name":"WL-1","geometry":{"x":0,"y":0,"width":1920,"height":1080}},
+		` + view("a la izquierda, a pantalla completa", -1920, 0, `,"fullscreen":true`) + `,
+		` + view("abajo, maximizada", 0, 1080, `,"tiled-edges":15`) + `,
+		` + view("a la vista, maximizada", 0, 0, `,"tiled-edges":15,"activated":true`) + `,
+		` + view("a la vista, minimizada", 0, 0, `,"fullscreen":true,"minimized":true`) + `,
+		` + view("de otro grupo de escritorios", 0, 0, `,"wset-index":2`) + `,
+		` + view("asomando por la derecha", 1900, 0, `,"tiled-edges":5`) + `,
+		` + view("sin abrir aún", 0, 0, `,"mapped":false`) + `]`))
+	got := windows(outputs, views)
+	want := []Window{
+		{Name: "a la izquierda, a pantalla completa", Output: "WL-1", Big: true},
+		{Name: "abajo, maximizada", Output: "WL-1", Big: true},
+		{Name: "a la vista, maximizada", Output: "WL-1", Big: true, Active: true, Shown: true},
+		{Name: "a la vista, minimizada", Output: "WL-1", Big: true},
+		{Name: "de otro grupo de escritorios", Output: "WL-1"},
+		{Name: "asomando por la derecha", Output: "WL-1", Shown: true},
+	}
+	if fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Fatalf("ventanas:\n got  %v\n want %v", got, want)
 	}
 }

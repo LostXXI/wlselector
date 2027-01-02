@@ -1,0 +1,21 @@
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// Copyright © 2026 Lost (LostXXI) — WLSelector — https://github.com/LostXXI/wlselector
+// Ventana emergente de WLEstilo: tarjeta redondeada; detrás de las modales, la ventana se oscurece.
+import QtQuick
+import QtQuick.Templates as T
+import ".." as App
+
+T.Popup {
+    id: control
+    implicitWidth: Math.max(implicitBackgroundWidth + leftInset + rightInset, contentWidth + leftPadding + rightPadding)
+    implicitHeight: Math.max(implicitBackgroundHeight + topInset + bottomInset, contentHeight + topPadding + bottomPadding)
+    padding: 12
+
+    background: App.SkeuoSurface {
+        radius: 7
+        body: control.palette.alternateBase
+    }
+
+    T.Overlay.modal: Rectangle { color: Qt.rgba(0, 0, 0, 0.5) }
+    T.Overlay.modeless: Rectangle { color: Qt.rgba(0, 0, 0, 0.18) }
+}

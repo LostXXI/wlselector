@@ -180,7 +180,18 @@ Item {
                 readonly property bool have: page.shop.downloaded.indexOf(wp.id) >= 0
                 readonly property var pct: page.shop.progress[wp.id]
 
+                SkeuoSurface {                   // Dark Aero: de plástico, como en la Biblioteca
+                    visible: wlAero
+                    anchors.fill: parent
+                    anchors.margins: 5
+                    radius: 6
+                    body: tileHover.hovered ? Qt.lighter(palette.alternateBase, 1.18) : palette.alternateBase
+                    glow: tileHover.hovered ? 0.42 : 0.2
+                    glowBlur: tileHover.hovered ? 16 : 12
+                    glowSpread: 0
+                }
                 Rectangle {                      // recta y con borde fino, como en la Biblioteca
+                    visible: !wlAero
                     anchors.fill: parent
                     anchors.margins: 5
                     radius: 2

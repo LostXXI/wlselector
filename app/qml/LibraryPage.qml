@@ -141,7 +141,7 @@ Item {
             visible: page.selecting
             implicitHeight: selBar.implicitHeight + 16
             radius: 8
-            color: Qt.rgba(palette.highlight.r, palette.highlight.g, palette.highlight.b, 0.16)
+            color: wlAero ? palette.alternateBase : Qt.rgba(palette.highlight.r, palette.highlight.g, palette.highlight.b, 0.16)
             border.width: 1
             border.color: palette.highlight
             GridLayout {

@@ -293,3 +293,73 @@ func (p *Pointer) Close() {
 		p.ask.Unlock()
 	}
 }
+
+// Window es una ventana normal (no un panel ni un fondo) según Wayfire.
+type Window struct {
+	Name   string // su programa (app-id) o, si no lo dice, su título
+	Output string
+	Big    bool // maximizada o a pantalla completa
+	Active bool // la que tiene el foco
+	Shown  bool // a la vista: en el escritorio virtual que enseña su pantalla, y no minimizada
+}
+
+// Windows son las ventanas de la sesión y si se ven. lswt (la lista de ventanas de wlroots) no dice en qué
+// escritorio virtual está cada una: una ventana maximizada en otro pausaría el fondo aunque no se vea.
+func Windows() ([]Window, error) {
+	c, err := Dial()
+	if err != nil {
+		return nil, err
+	}
+	defer c.Close()
+	outputs, err := c.Call("window-rules/list-outputs", nil)
+	if err != nil {
+		return nil, err
+	}
+	views, err := c.Call("window-rules/list-views", nil)
+	if err != nil {
+		return nil, err
+	}
+	return windows(outputs, views), nil
+}
+
+// tiledAll es «tiled-edges» con los cuatro bordes pegados: maximizada.
+const tiledAll = 15
+
+// windows lee las ventanas de list-views con las pantallas de list-outputs. La geometría de una ventana va en
+// coordenadas de su pantalla, contando desde el escritorio virtual a la vista: las de los otros quedan fuera.
+func windows(outputs, views jsonv.V) []Window {
+	type screen struct {
+		size rect
+		wset float64
+	}
+	screens := map[string]screen{}
+	for _, o := range outputs.List() {
+		if name, ok := o.Get("name").Str(); ok {
+			g := rectOf(o.Get("geometry"))
+			screens[name] = screen{rect{0, 0, g.w, g.h}, o.Get("wset-index").NumOr(-1)}
+		}
+	}
+	var out []Window
+	for _, v := range views.List() {
+		if t, _ := v.Get("type").Str(); t != "toplevel" || !v.Get("mapped").BoolOr(false) {
+			continue
+		}
+		name, _ := v.Get("output-name").Str()
+		w := Window{
+			Name:   v.Get("app-id").StrOr(""),
+			Output: name,
+			Big:    v.Get("fullscreen").BoolOr(false) || int(v.Get("tiled-edges").NumOr(0))&tiledAll == tiledAll,
+			Active: v.Get("activated").BoolOr(false),
+		}
+		if s, ok := screens[name]; ok && !v.Get("minimized").BoolOr(false) {
+			g := rectOf(v.Get("geometry"))
+			sameSet := s.wset < 0 || v.Get("wset-index").NumOr(s.wset) == s.wset
+			w.Shown = sameSet && g.w > 0 && g.h > 0 && g.x < s.size.w && g.y < s.size.h && g.x+g.w > 0 && g.y+g.h > 0
+		}
+		if w.Name == "" {
+			w.Name = v.Get("title").StrOr("")
+		}
+		out = append(out, w)
+	}
+	return out
+}

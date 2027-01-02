@@ -44,6 +44,11 @@ RUN echo "deb http://archive.ubuntu.com/ubuntu jammy-updates main" > /etc/apt/so
     && dpkg -x linux-libc-dev_*.deb /opt/kh && rm -f linux-libc-dev_*.deb /etc/apt/sources.list.d/jammy.list \
     && rm -rf /var/lib/apt/lists/* && test -f /opt/kh/usr/include/linux/landlock.h
 
+# Para compilar libva con X11 (DRI3: la de Ubuntu 20.04 solo sabe DRI2, que Xwayland no tiene) y libdisplay-info
+# (su lista de fabricantes de pantallas, pnp.ids, viene en hwdata).
+RUN apt-get update -qq && apt-get install -y --no-install-recommends libx11-xcb-dev libxcb-dri3-dev hwdata \
+    && rm -rf /var/lib/apt/lists/*
+
 COPY herramientas.sh /opt/herramientas.sh
 RUN sh /opt/herramientas.sh
 

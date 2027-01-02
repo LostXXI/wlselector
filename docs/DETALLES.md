@@ -90,11 +90,11 @@ uso desde la terminal y notas de desarrollo. Para instalar, mira el [README](../
   gráfica. Como con las imágenes, se parte siempre del original y la copia anterior se borra. En equipos con gráfica
   antigua sale a 720p y 30 fps como mucho.
 - **Ahorro**: pausa del vídeo con ventanas maximizadas / activas / visibles y con batería baja.
-- **Sonido de los vídeos** (*Ajustes → Vídeo*, o `wlselector video-settings --sound on --volume 40`): apagado por
+- **Sonido de los vídeos** (*Ajustes → Wallpapers → Vídeo*, o `wlselector video-settings --sound on --volume 40`): apagado por
   defecto. Encendido, el vídeo de fondo suena con ese volumen y se calla cuando el vídeo se pausa. En KDE lo aplica el
   plugin de vídeo (sus opciones `MuteMode` y `Volume`); en X11, MATE, niri y wlroots, mpv, y los cambios llegan al
   momento por su socket (sin reiniciar el vídeo).
-- **Colores del sistema según el fondo** (opcional; *Ajustes → Colores del sistema* o `wlselector colors on`): mira
+- **Colores del sistema según el fondo** (opcional; *Ajustes → Biblioteca → Colores del sistema* o `wlselector colors on`): mira
   [cómo funciona](#colores-del-sistema-según-el-fondo).
 - **CLI** (`wlselector`) para usar todo desde la terminal o desde scripts.
 - Cerrado no ocupa memoria: no deja procesos en segundo plano.
@@ -179,13 +179,13 @@ Abre WLSelector → **Ajustes → Registrar atajo**: funciona al momento, sin ce
 
 - Caja no puede dibujar sus iconos con fondo transparente, así que con un **vídeo** de fondo el vídeo **tapa
   los iconos de Caja** (siguen ahí: el clic derecho y el doble clic llegan a Caja a través del vídeo).
-- **Iconos y vídeo a la vez:** `./install.sh` lo ofrece la primera vez; después, *Ajustes → Iconos del escritorio → Usar los iconos del escritorio de WLSelector*
+- **Iconos y vídeo a la vez:** `./install.sh` lo ofrece la primera vez; después, *Ajustes → UI → Iconos del escritorio → Usar los iconos del escritorio de WLSelector*
   (o `wlselector mate-desktop-icons on --gui ~/.local/bin/wlselector-gui`). WLSelector dibuja el escritorio por su
   cuenta, **encima** del vídeo, imitando a Caja (ver «Iconos del escritorio en MATE» más abajo). Al
   desactivarlo vuelve el escritorio de Caja tal como estaba.
 - Sin esa opción, **Meta+Alt+D** (`wlselector peek`) pausa y oculta el vídeo para ver los iconos de Caja encima
   de un fotograma del mismo vídeo; vuelve a pulsarlo para seguir.
-- El vídeo se pausa solo según tus ventanas y la batería (*Ajustes → Vídeo: pausa y ahorro*) y vuelve a
+- El vídeo se pausa solo según tus ventanas y la batería (*Ajustes → Wallpapers → Vídeo: pausa y ahorro*) y vuelve a
   arrancar al iniciar sesión.
 - Sin compositor con desenfoque, el selector usa un fondo oscuro en lugar de cristal.
 
@@ -352,8 +352,14 @@ no leen `~/.config/autostart`, es el arranque de WLSelector el que deja preparad
     (`wlselector-gui --desktop`), una sola instancia. No hace: arrastrar iconos hacia otros programas.
 - **Sin pcmanfm-qt**: imágenes con **awww** (si está) o **swaybg** (uno por pantalla).
 - **Vídeos**: **mpvpaper** por pantalla, con el sonido según Ajustes y sin la configuración personal de mpv; debajo, un fotograma.
-- **Pausa**: `wlselector _wlr-video` mira las ventanas con **lswt** (maximizadas, activas, visibles) y pausa
-  según Ajustes.
+- **Pausa**: `wlselector _wlr-video` mira las ventanas (maximizadas, activas, visibles) y pausa según Ajustes. En
+  Wayfire pregunta a Wayfire (`window-rules/list-views`, complementos «ipc» e «ipc-rules»), que sí dice en qué
+  escritorio virtual está cada ventana: lswt no lo sabe, y una ventana maximizada en otro escritorio dejaba la
+  escena o el vídeo congelados aunque no se viera. Sin esos complementos, y en los demás, con **lswt**.
+- **Por qué está parado**: los vigilantes de pausa (y el modo juego de las escenas) dejan el motivo en
+  `$XDG_RUNTIME_DIR/wlselector/motivo-<clave>` (su pid, el motivo y el programa; ver `internal/pause/motivo.go`) y
+  la barra de abajo de la ventana lo enseña («⏸ En pausa en WL-1: hay una ventana maximizada… (vivaldi)»). El de un
+  programa que ya terminó no cuenta.
 - **No uses otro gestor de fondos a la vez** (Waywallen, swaybg en el autostart del compositor…): pelearían
   por el fondo.
 - **Vídeo con los iconos de pcmanfm-qt**: al poner un vídeo, WLSelector le pone a pcmanfm-qt un SVG
@@ -577,7 +583,7 @@ cuándo se pausa el vídeo, qué hacer con vídeos grandes y la ilustración del
 
 ## Idioma
 
-Las ventanas están en **español, inglés o japonés** (Ajustes → Idioma · Language). Cambia al momento en la ventana
+Las ventanas están en **español, inglés o japonés** (Ajustes → Biblioteca → Idioma · Language). Cambia al momento en la ventana
 principal, y el selector rápido y los iconos del escritorio lo toman en cuanto se abren o en unos segundos. El
 japonés necesita una letra con caracteres japoneses instalada (p. ej. Noto Sans CJK); casi todos los escritorios la
 traen. Los mensajes de error que vienen de la CLI (`wlselector`) y la propia CLI siguen en español.
@@ -616,7 +622,7 @@ Variables: `WLSELECTOR_DB` (ruta de la biblioteca), `WLSELECTOR_CLI` (ruta de `w
 
 ## Colores del sistema según el fondo
 
-Desactivado por defecto. Se activa en *Ajustes → Colores del sistema* o con `wlselector colors on`. Necesita `matugen` y, fuera de
+Desactivado por defecto. Se activa en *Ajustes → Biblioteca → Colores del sistema* o con `wlselector colors on`. Necesita `matugen` y, fuera de
 KDE, `adw-gtk3` (en Arch, `adw-gtk-theme`); para las carpetas, `papirus-icon-theme`. `./install.sh` pregunta si los instala.
 Debian no tiene `matugen`: `./install.sh` ofrece descargar el binario oficial (versión y suma SHA-256 fijas en el script) en
 `~/.local/bin`, y `--uninstall` lo quita. WLSelector busca también en `~/.local/bin` aunque no esté en el PATH de la sesión.
@@ -664,7 +670,7 @@ Medido en una Intel UHD 620 con `intel-media-driver` 26.4: decodifica H.264, HEV
 **no** AV1 ni VC-1/WMV9. Con 20 s de un vídeo a 720p y 30 fps, decodificando con un núcleo del procesador: H.264 normal
 7,6 % de un núcleo, H.264 fácil 3,7 %, MPEG-2 2,4 % (pero 15 MB frente a 5,8).
 
-En **Ajustes → Tu equipo y los vídeos** se ven las gráficas, lo que decodifica cada una y el formato que usan las
+En **Ajustes → Wallpapers → Vídeo → Tu equipo y los vídeos** se ven las gráficas, lo que decodifica cada una y el formato que usan las
 conversiones («Automático» sigue a la gráfica). `wlselector hw` lo dice en la terminal.
 
 ## Fondos de Wallpaper Engine (Workshop de Steam)
@@ -794,14 +800,14 @@ necesitaría tu sesión web de Steam, y nunca la pide.
     En un equipo con dos gráficas (un portátil con la integrada y una NVIDIA, Radeon o Arc aparte), se dibuja en la
     **dedicada** (`internal/gpu/dedicada.go` la reconoce en `/sys/class/drm`; EGL la abre con `EGL_EXT_platform_device`,
     con Mesa y con el controlador de NVIDIA): más fluido y casi sin gastar procesador. Con nouveau no (va más lenta que la
-    integrada). Para gastar menos batería: *Ajustes → Escenas → Dibujar las escenas con la gráfica dedicada* o
+    integrada). Para gastar menos batería: *Ajustes → Wallpapers → Escenas → Dibujar las escenas con la gráfica dedicada* o
     `wlselector scene settings --gpu integrada` (`--gpu auto` vuelve a la dedicada); `WLSELECTOR_SCENE_GPU` (auto,
     integrada o un nodo como `/dev/dri/renderD129`) manda sobre lo guardado. Si no la puede abrir, usa la de Mesa.
   - **Que no moleste a los juegos** (`internal/games`, `sceneGames` en `cmd/wlselector/escena.go`):
     - **Prioridad baja en la gráfica**: el contexto de OpenGL se pide con `EGL_IMG_context_priority` baja si la
       gráfica lo permite (Mesa en Intel y AMD; no hacen falta permisos para pedir menos). Los juegos y el escritorio
       dibujan antes; la escena, con lo que sobre. El registro de la escena lo dice («prioridad baja»).
-    - **Modo juego** (*Ajustes → Escenas*, encendido de serie; `wlselector scene settings --game-pause on|off`): con
+    - **Modo juego** (*Ajustes → Wallpapers → Escenas*, encendido de serie; `wlselector scene settings --game-pause on|off`): con
       un juego o un emulador abierto, **esté o no a pantalla completa**, la escena se para del todo (no dibuja: 0 %
       de gráfica, ~1 % de procesador; se queda el último fotograma y sus sonidos se callan) y vuelve sola al cerrarlo
       (tras un vistazo más, por si solo se pasaba del lanzador al juego). Cada 2 s se miran los programas del usuario
@@ -825,7 +831,7 @@ necesitaría tu sesión web de Steam, y nunca la pide.
         gráfica), los programas de chat y llamadas (compartir pantalla en Discord) y los de grabar o emitir (OBS…), ni
         los de la lista «no cuentan» del usuario (`--not-games`). Las listas del usuario mandan: quien juega en el
         navegador puede añadirlo a la suya. El registro de la escena dice qué programa la paró.
-    - **Límite de gráfica** (*Ajustes → Escenas*; `wlselector scene settings --gpu-limit auto|off|N`): una escena
+    - **Límite de gráfica** (*Ajustes → Wallpapers → Escenas*; `wlselector scene settings --gpu-limit auto|off|N`): una escena
       pesada en una gráfica integrada se lo comía todo («miku cybercore», unos 15 ms de gráfica por fotograma a 1080p
       en una UHD 620). Cada 2 s la escena mira lo que gasta ella sola (`/proc/self/fdinfo`, ver `gpu.DRMTime`) y, si
       pasa del límite, se dibuja a los fotogramas por segundo que caben (de golpe; nunca menos de 10) y vuelve a
@@ -902,6 +908,10 @@ necesitaría tu sesión web de Steam, y nunca la pide.
     del navegador (paquete `plasma-browser-integration`), YouTube sale además como otro reproductor que sí sabe, y
     anterior y siguiente van al que esté sonando y pueda (`controlTarget`). El primero es el de «初音.午雨»: vuelven su uso de CPU, GPU y RAM, los botones de música,
     los separadores y el icono del tiempo, en el sitio del diseño.
+  - **El «LOG» de las escenas Pixels** (y sus copias) apunta tareas de Windows sacadas de dos listas fijas de su
+    script. WLSelector las cambia, al cargar la escena, por hasta 20 programas que corren en el equipo (los de
+    `/proc`, sin los hilos del núcleo, repartidos entre todos) y sus números de proceso (`internal/scene/registro.go`,
+    issue #30). Se aplica a cualquier script que traiga esa lista; si el autor la cambia, queda como estaba.
   - **En vivo** (si el escritorio sabe; si no, el bucle grabado): la escena se dibuja en cada momento con el ratón
     (paralaje, efectos y partículas que lo siguen, scripts) y el **sonido**. El **paralaje** (el efecto 3D: las capas
     se desplazan con el ratón según su profundidad) mueve cada capa, con el ratón en un borde de la pantalla,
@@ -913,7 +923,7 @@ necesitaría tu sesión web de Steam, y nunca la pide.
     avisos por segundo, y solo cuando el ratón se mueve). En los demás compositores Wayland (sway, Wayfire,
     Hyprland, niri…), solo sobre el escritorio: encima de una ventana se queda donde estaba. Los clics y los
     eventos de las capas, en todos, solo sobre el escritorio. **La cámara sigue al ratón** (opción de WLSelector:
-    Wallpaper Engine no la tiene; Ajustes → Escenas, apagada de serie, y en las opciones de cada escena «como en
+    Wallpaper Engine no la tiene; Ajustes → Wallpapers → Escenas, apagada de serie, y en las opciones de cada escena «como en
     Ajustes», «sí» con su propia fuerza o «no»): la escena se ve ampliada (fuerza 105–130 %, 110 % de serie) y la
     vista se desliza suave hacia donde va el ratón (alcanza la mitad del camino en unos 0,25 s). Con el ratón en
     un borde, ese borde de la vista coincide con el de la escena sin cámara: nunca asoman bordes vacíos. Va en la
@@ -927,7 +937,7 @@ necesitaría tu sesión web de Steam, y nunca la pide.
     en 16, 32 y 64 bandas, de graves a agudos, escaladas a lo fuerte que sonó hace poco). Se puede apagar en *Ajustes →
     Escenas → Reaccionar al sonido* o con `wlselector scene settings --sound off`.
     La **música y los sonidos que traen** algunas escenas (lluvia, truenos, reproductores hechos con scripts) suenan
-    con mpv si está encendido *Ajustes → Escenas → Reproducir la música y los sonidos de las escenas* (con su volumen;
+    con mpv si está encendido *Ajustes → Wallpapers → Escenas → Reproducir la música y los sonidos de las escenas* (con su volumen;
     `wlselector scene settings --play on --play-volume 40`), en todos los escritorios y sin depender de lo que pone
     los vídeos de fondo. Mientras no se elige, sigue al sonido de los vídeos (apagado de serie). Se puede cambiar con
     la escena puesta (llega en 2 s); se pausan cuando la escena deja de verse. Los archivos se sacan del paquete a
@@ -1161,6 +1171,26 @@ interruptores que se llenan del color de acento, menús y diálogos como tarjeta
 paleta del sistema (claro u oscuro). La barra lateral lleva iconos propios (`app/qml/iconos`, SVG de un color que los
 controles pintan del color del texto), así que se ven también fuera de KDE. Ajustes tiene arriba un índice de sus
 secciones. `WLSELECTOR_STYLE=nativo` vuelve al estilo de antes (Breeze en KDE, Fusion en el resto).
+
+### Los Ajustes
+
+El índice de Ajustes lleva, por orden: **Steam**, **Biblioteca** (colores del sistema, idioma, gestor de archivos,
+miniaturas y, al final, las carpetas de la biblioteca con «Añadir carpeta…» a la derecha de su descripción),
+**Actualizaciones**, **Versión portable** (solo en la portable), **Selector rápido**, **Wallpapers** (un grupo que se
+abre y se cierra: **Escenas** y **Vídeo**, y dentro de Vídeo «Tu equipo y los vídeos») y **UI** (el diseño de las
+ventanas y los iconos del escritorio). En `SettingsPage.qml` cada `Seccion` tiene su `order` y, si va en un grupo, su
+`group`; `page.entries` arma el índice (el grupo y, si está abierto, sus hijos) y `page.pick()` decide qué se enseña al
+pulsar. `Sub` es un subtítulo con su línea, para los bloques dentro de una sección.
+
+### Diseño Dark Aero de la ventana (Ajustes → UI)
+
+Un segundo diseño, elegible, que hizo un amigo del proyecto: plástico oscuro con brillo, sombras azules y el acento
+verde agua (#7ed8c1) fijo, con un degradado gris detrás en vez del fondo de pantalla. Se guarda en `ui/theme` («aero» o
+vacío) y, como el estilo de Qt Quick Controls se elige al arrancar, al cambiarlo WLSelector se cierra y se vuelve a
+abrir (`restartApp`; el selector rápido que espera oculto se cierra también, para que tome el diseño nuevo).
+`WLSELECTOR_THEME=aero|clasico` lo fuerza para una vez. El estilo es `app/qml/WLAero` (sus controles, con
+`SkeuoSurface.qml` como superficie de plástico); el resto de la ventana lo cambia con `wlAero` (una propiedad de
+contexto) solo en lo visual: los textos y lo que hace cada botón son los mismos en los dos diseños.
 
 ### Estilo del selector (Dark Aero)
 Ventana transparente con desenfoque de KWin (`KWindowEffects::enableBlurBehind`, opcional vía
