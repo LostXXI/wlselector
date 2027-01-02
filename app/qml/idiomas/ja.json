@@ -984,5 +984,13 @@
  "El diseño de las ventanas de WLSelector y del selector rápido.": "WLSelector のウィンドウとクイックセレクターのデザイン。",
  "WLSelector (el de siempre): hexágonos y tu fondo de pantalla detrás de la ventana": "WLSelector（標準）：六角形と、ウィンドウの背後に壁紙",
  "Dark Aero: plástico oscuro con brillo y sombras azules": "Dark Aero：光沢のあるダークなプラスチックと青い影",
- "Al cambiarlo, WLSelector se cierra y se vuelve a abrir con el diseño nuevo.": "変更すると、WLSelector が閉じて新しいデザインで開き直します。"
+ "Al cambiarlo, WLSelector se cierra y se vuelve a abrir con el diseño nuevo.": "変更すると、WLSelector が閉じて新しいデザインで開き直します。",
+ "un juego": "ゲーム",
+ "Escena parada por el modo juego: %s está abierto": "ゲームモードでシーンを停止中：%s が開いています",
+ "la batería está baja": "バッテリー残量が少ない",
+ "hay una ventana maximizada o a pantalla completa": "最大化または全画面のウィンドウがある",
+ "una ventana tiene el foco": "ウィンドウにフォーカスがある",
+ "hay una ventana a la vista": "ウィンドウが表示されている",
+ "En pausa en %s: %s": "%s で一時停止中：%s",
+ "Vuelve solo cuando deja de pasar. Cuándo se pausa se elige en Ajustes → Wallpapers → Vídeo; el modo juego, en Ajustes → Wallpapers → Escenas (ahí puedes decir qué programas no cuentan como juego).": "その状態が終わると自動で再開します。一時停止する条件は 設定 → Wallpapers → 動画 で、ゲームモードは 設定 → Wallpapers → シーン で選べます（ゲームとして数えないプログラムもそこで指定できます）。"
 }

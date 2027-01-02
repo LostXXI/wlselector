@@ -38,9 +38,9 @@ func TestParsesNiriOutputs(t *testing.T) {
 }
 
 func TestPausesLikeKdeAndMate(t *testing.T) {
-	big := win{1408, 821, false} // maximizada en 1440×900 (márgenes + barra)
-	half := win{700, 821, true}  // media pantalla, enfocada
-	tiny := win{300, 300, false}
+	big := win{1408, 821, false, "firefox"} // maximizada en 1440×900 (márgenes + barra)
+	half := win{700, 821, true, "foot"}     // media pantalla, enfocada
+	tiny := win{300, 300, false, ""}
 	for _, c := range []struct {
 		mode int
 		wins []win

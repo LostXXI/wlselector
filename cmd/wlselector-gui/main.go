@@ -174,6 +174,7 @@ func openMain(b *bridge) bool {
 	b.connectAppImage()
 	b.connectUpdates()
 	b.connectTheme()
+	b.connectPauses()
 	b.connectChangelog()
 	b.Expose("Bridge")
 	qml.On("frame", timing)

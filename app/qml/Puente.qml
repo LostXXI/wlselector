@@ -72,6 +72,8 @@ Conexion {
     function restartApp() { call("restartApp") }
     // ── Diseño de las ventanas (Ajustes → UI) ──
     property string theme: ""             // "" (el de siempre) o "aero" (Dark Aero)
+    // ── Por qué está parado el fondo (barra de abajo), una línea por motivo; "" si no lo está ──
+    property string pauseNote: ""
     function setTheme(t) { call("setTheme", t) }
     // ── Versión portable: modo prueba (los fondos son solo para esta sesión) ──
     property bool portable: false

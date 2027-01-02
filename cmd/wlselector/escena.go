@@ -34,6 +34,7 @@ import (
 	"github.com/LostXXI/wlselector/internal/gpu"
 	"github.com/LostXXI/wlselector/internal/livefeed"
 	"github.com/LostXXI/wlselector/internal/media"
+	"github.com/LostXXI/wlselector/internal/pause"
 	"github.com/LostXXI/wlselector/internal/plasma"
 	"github.com/LostXXI/wlselector/internal/scene"
 	"github.com/LostXXI/wlselector/internal/steam"
@@ -665,14 +666,20 @@ func sceneGames(sc *scene.Scene) func() {
 					logf("modo juego: la escena se para mientras esté abierto %s", name)
 					held.Store(true)
 				}
+				// (en cada vistazo: con dos pantallas, la otra escena puede haberlo borrado al soltar)
+				pause.SetReason(gameReason, pause.Reason{Kind: pause.ByGame, Who: name})
 			case held.Load():
 				if free++; free >= 2 || !s.gameMode() {
 					logf("modo juego: vuelve la escena")
 					held.Store(false)
+					pause.SetReason(gameReason, pause.Reason{})
 				}
 			}
 			select {
 			case <-done:
+				if held.Load() {
+					pause.SetReason(gameReason, pause.Reason{})
+				}
 				return
 			case <-t.C:
 			}
@@ -680,6 +687,9 @@ func sceneGames(sc *scene.Scene) func() {
 	}()
 	return func() { close(done) }
 }
+
+// gameReason es la clave del motivo del modo juego (ver pause.SetReason): la ventana dice qué programa para la escena.
+const gameReason = "juego"
 
 // gamesEvery es cada cuánto mira el modo juego qué programas hay abiertos.
 const gamesEvery = 2 * time.Second

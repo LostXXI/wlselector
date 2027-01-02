@@ -352,8 +352,14 @@ no leen `~/.config/autostart`, es el arranque de WLSelector el que deja preparad
     (`wlselector-gui --desktop`), una sola instancia. No hace: arrastrar iconos hacia otros programas.
 - **Sin pcmanfm-qt**: imágenes con **awww** (si está) o **swaybg** (uno por pantalla).
 - **Vídeos**: **mpvpaper** por pantalla, con el sonido según Ajustes y sin la configuración personal de mpv; debajo, un fotograma.
-- **Pausa**: `wlselector _wlr-video` mira las ventanas con **lswt** (maximizadas, activas, visibles) y pausa
-  según Ajustes.
+- **Pausa**: `wlselector _wlr-video` mira las ventanas (maximizadas, activas, visibles) y pausa según Ajustes. En
+  Wayfire pregunta a Wayfire (`window-rules/list-views`, complementos «ipc» e «ipc-rules»), que sí dice en qué
+  escritorio virtual está cada ventana: lswt no lo sabe, y una ventana maximizada en otro escritorio dejaba la
+  escena o el vídeo congelados aunque no se viera. Sin esos complementos, y en los demás, con **lswt**.
+- **Por qué está parado**: los vigilantes de pausa (y el modo juego de las escenas) dejan el motivo en
+  `$XDG_RUNTIME_DIR/wlselector/motivo-<clave>` (su pid, el motivo y el programa; ver `internal/pause/motivo.go`) y
+  la barra de abajo de la ventana lo enseña («⏸ En pausa en WL-1: hay una ventana maximizada… (vivaldi)»). El de un
+  programa que ya terminó no cuenta.
 - **No uses otro gestor de fondos a la vez** (Waywallen, swaybg en el autostart del compositor…): pelearían
   por el fondo.
 - **Vídeo con los iconos de pcmanfm-qt**: al poner un vídeo, WLSelector le pone a pcmanfm-qt un SVG
@@ -902,6 +908,10 @@ necesitaría tu sesión web de Steam, y nunca la pide.
     del navegador (paquete `plasma-browser-integration`), YouTube sale además como otro reproductor que sí sabe, y
     anterior y siguiente van al que esté sonando y pueda (`controlTarget`). El primero es el de «初音.午雨»: vuelven su uso de CPU, GPU y RAM, los botones de música,
     los separadores y el icono del tiempo, en el sitio del diseño.
+  - **El «LOG» de las escenas Pixels** (y sus copias) apunta tareas de Windows sacadas de dos listas fijas de su
+    script. WLSelector las cambia, al cargar la escena, por hasta 20 programas que corren en el equipo (los de
+    `/proc`, sin los hilos del núcleo, repartidos entre todos) y sus números de proceso (`internal/scene/registro.go`,
+    issue #30). Se aplica a cualquier script que traiga esa lista; si el autor la cambia, queda como estaba.
   - **En vivo** (si el escritorio sabe; si no, el bucle grabado): la escena se dibuja en cada momento con el ratón
     (paralaje, efectos y partículas que lo siguen, scripts) y el **sonido**. El **paralaje** (el efecto 3D: las capas
     se desplazan con el ratón según su profundidad) mueve cada capa, con el ratón en un borde de la pantalla,

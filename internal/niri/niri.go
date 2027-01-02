@@ -378,21 +378,28 @@ func SaveSettings(s pause.Settings) error { return pause.SaveFile(statePath(), s
 type win struct {
 	w, h    float64
 	focused bool
+	name    string // su programa (app_id) o su título
 }
 
 // shouldPause decide si pausar el vídeo de una pantalla de ow×oh (lógicos) con estas ventanas en su escritorio activo.
 func shouldPause(mode int, wins []win, ow, oh float64) bool {
+	_, ok := pausing(mode, wins, ow, oh)
+	return ok
+}
+
+// pausing es la ventana por la que se pausa el vídeo, si hay una.
+func pausing(mode int, wins []win, ow, oh float64) (win, bool) {
 	if mode == pause.Never {
-		return false
+		return win{}, false
 	}
 	for _, w := range wins {
 		// Maximizada o a pantalla completa: ocupa casi toda la pantalla (niri deja márgenes y la barra).
 		big := w.w >= ow*0.85 && w.h >= oh*0.75
 		if mode == pause.WhenVisible || mode == pause.WhenActive && w.focused || mode == pause.WhenBig && big {
-			return true
+			return w, true
 		}
 	}
-	return false
+	return win{}, false
 }
 
 // RunWatcher es `wlselector _niri-video`: pausa y reanuda cada vídeo según lo que lo tapa.
@@ -402,10 +409,10 @@ func RunWatcher() {
 		v, _ := jsonv.Parse([]byte(out))
 		return v
 	}
-	paper.Watch(statePath(), func(monitors []string, s pause.Settings) map[string]bool {
+	paper.Watch(statePath(), func(monitors []string, s pause.Settings) map[string]pause.Reason {
 		low := s.LowBattery()
 		outputs, workspaces, windows := query("outputs"), query("workspaces"), query("windows")
-		want := map[string]bool{}
+		want := map[string]pause.Reason{}
 		for _, m := range monitors {
 			l := outputs.Get(m, "logical")
 			var active any
@@ -419,10 +426,20 @@ func RunWatcher() {
 			for _, w := range windows.List() {
 				if active != nil && w.Get("workspace_id").Any == active {
 					size := w.Get("layout", "tile_size")
-					wins = append(wins, win{size.At(0).NumOr(0), size.At(1).NumOr(0), w.Get("is_focused").BoolOr(false)})
+					name := w.Get("app_id").StrOr("")
+					if name == "" {
+						name = w.Get("title").StrOr("")
+					}
+					wins = append(wins, win{size.At(0).NumOr(0), size.At(1).NumOr(0), w.Get("is_focused").BoolOr(false), name})
 				}
 			}
-			want[m] = low || shouldPause(s.Mode, wins, l.Get("width").NumOr(1), l.Get("height").NumOr(1))
+			if low {
+				want[m] = pause.Reason{Kind: pause.ByBattery}
+			} else if w, ok := pausing(s.Mode, wins, l.Get("width").NumOr(1), l.Get("height").NumOr(1)); ok {
+				want[m] = pause.WindowReason(s.Mode, w.name)
+			} else {
+				want[m] = pause.Reason{}
+			}
 		}
 		return want
 	})

@@ -1008,10 +1008,22 @@ ApplicationWindow {
                     HoverHandler { id: currentHover }
                 }
                 Texto {
-                    text: Bridge.desktopName
-                          + (Bridge.backend && Bridge.backend !== "ninguno" ? (Bridge.videoSupported ? Tr.t(" · imágenes y vídeo") : Tr.t(" · solo imágenes")) : "")
-                    opacity: 0.7
+                    // Si el fondo está parado, por qué (una ventana que lo tapa, la batería, el modo juego): si no
+                    // lo dijera, parecería roto. Si no, el escritorio.
+                    readonly property var pauses: Bridge.pauseNote ? Bridge.pauseNote.split("\n") : []
+                    text: pauses.length > 0
+                          ? "⏸ " + pauses[0] + (pauses.length > 1 ? "  (+" + (pauses.length - 1) + ")" : "")
+                          : Bridge.desktopName
+                            + (Bridge.backend && Bridge.backend !== "ninguno" ? (Bridge.videoSupported ? Tr.t(" · imágenes y vídeo") : Tr.t(" · solo imágenes")) : "")
+                    color: pauses.length > 0 ? (wlDark ? "#f2c46d" : "#8a5a00") : palette.windowText
+                    opacity: pauses.length > 0 ? 1 : 0.7
                     size: 0.9
+                    wrapMode: Text.NoWrap
+                    elide: Text.ElideRight
+                    ToolTip.visible: pauseHover.hovered && pauses.length > 0
+                    ToolTip.text: Bridge.pauseNote + "\n\n"
+                                  + Tr.t("Vuelve solo cuando deja de pasar. Cuándo se pausa se elige en Ajustes → Wallpapers → Vídeo; el modo juego, en Ajustes → Wallpapers → Escenas (ahí puedes decir qué programas no cuentan como juego).")
+                    HoverHandler { id: pauseHover }
                 }
             }
             ColumnLayout {
