@@ -943,20 +943,31 @@ escenas…) conservan sus propias licencias.
 
 ## Paquete para Void / neko-void
 
-`packaging/void/wlselector/` es una plantilla de `xbps-src`. Con ella se instala WLSelector sin compilar nada en cada equipo.
+`packaging/void/wlselector/` es una plantilla de `xbps-src`. Con ella WLSelector se instala con `xbps-install`, con el
+Qt de Void, y se actualiza con el sistema (`xbps-install -Su`; la ventana no ofrece actualizar: eso es solo para el
+AppImage). Instala `wlselector` y `wlselector-gui` en `/usr/bin`, el menú, el icono, el atajo de KDE y el fondo de
+escenas en vivo de Plasma (`/usr/share/plasma/wallpapers/org.wlselector.escena`).
 
 Para publicar una versión:
 
-1. Crea y sube la etiqueta: `git tag v0.1.0 && git push origin v0.1.0`.
-2. Copia la carpeta `wlselector` en `srcpkgs/` de [void-packages](https://github.com/void-linux/void-packages), pon en `version` el
-   número de la etiqueta y calcula la suma del archivo: `xgensum -i wlselector` (del paquete `xtools`).
-3. Pruébala: `./xbps-src pkg wlselector` y `sudo xbps-install --repository=hostdir/binpkgs wlselector`.
-4. Para neko-void, mándala a [neko-pkgs](https://github.com/Neko-Void-Linux/neko-pkgs) con un *pull request* (lee antes su
+1. Crea y sube la etiqueta (`git tag -a v0.3.12 …`, `git push --follow-tags`).
+2. Copia la carpeta `wlselector` en `srcpkgs/` de [void-packages](https://github.com/void-linux/void-packages), pon en
+   `version` el número de la etiqueta y calcula la suma del archivo: `xgensum -i wlselector` (del paquete `xtools`), o
+   `sha256sum` del `.tar.gz` de la etiqueta.
+3. La licencia (PolyForm Noncommercial) no es libre: la plantilla lleva `restricted=yes`, así que hay que permitirlo
+   con `echo XBPS_ALLOW_RESTRICTED=yes >> etc/conf`. El repositorio oficial de Void no acepta paquetes así.
+4. Pruébala: `./xbps-src binary-bootstrap` (una vez), `./xbps-src pkg wlselector` y
+   `sudo xbps-install --repository=hostdir/binpkgs wlselector`.
+5. Para neko-void, mándala a [neko-pkgs](https://github.com/Neko-Void-Linux/neko-pkgs) con un *pull request* (lee antes su
    `CONTRIBUTING.md` y su política sobre IA: piden que la descripción la escribas tú y que los commits vayan firmados con `git commit -s`).
 
-El paquete no instala los programas de vídeo, porque dependen del escritorio: los indica al instalarse. Tampoco toca la
-configuración de cada usuario. Antes de quitarlo, cada uno puede devolver su escritorio a como estaba con `wlselector colors off`,
-`wlselector x11-shortcut --remove` y, si usa los iconos de WLSelector, desactivándolos en Ajustes.
+El paquete trae las bibliotecas que se abren al usarlas (EGL y OpenGL para las escenas, texto, vídeo y sonido) y no
+instala los programas de vídeo de cada escritorio: los indica al instalarse (`INSTALL.msg`). Tampoco toca la
+configuración de cada usuario: el atajo Meta+Alt+W se registra en la ventana. Las pruebas no se pasan al construirlo
+(necesitan una gráfica y una sesión). La 0.3.12 se probó en un contenedor de Void limpio: se instala con sus
+dependencias, no le falta ninguna biblioteca, importa y dibuja escenas y la ventana arranca. Antes de quitarlo, cada
+uno puede devolver su escritorio a como estaba con `wlselector colors off`, `wlselector x11-shortcut --remove` y, si usa
+los iconos de WLSelector, desactivándolos en Ajustes.
 
 ## Notas de desarrollo
 
