@@ -6,9 +6,11 @@ package scene
 import (
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strings"
 	"sync"
 	"unsafe"
 
@@ -168,6 +170,7 @@ var egl struct {
 	DestroyContext    func(d, ctx uintptr) uint32
 	MakeCurrent       func(d, draw, read, ctx uintptr) uint32
 	GetError          func() int32
+	QueryString       func(d uintptr, name int32) string
 }
 
 var loadOnce = sync.OnceValue(func() error {
@@ -194,6 +197,7 @@ var loadOnce = sync.OnceValue(func() error {
 		"eglGetProcAddress": &egl.GetProcAddress, "eglInitialize": &egl.Initialize, "eglTerminate": &egl.Terminate,
 		"eglBindAPI": &egl.BindAPI, "eglChooseConfig": &egl.ChooseConfig, "eglCreateContext": &egl.CreateContext,
 		"eglDestroyContext": &egl.DestroyContext, "eglMakeCurrent": &egl.MakeCurrent, "eglGetError": &egl.GetError,
+		"eglQueryString": &egl.QueryString,
 	} {
 		if err := reg(libEGL, fn, name); err != nil {
 			return err
@@ -240,6 +244,9 @@ var loadOnce = sync.OnceValue(func() error {
 		if err := reg(libGL, fn, name); err != nil {
 			return err
 		}
+	}
+	if os.Getenv("WLSELECTOR_GL_REFLEXION") == "" { // para comparar o por si alguna gráfica se lleva mal con las directas
+		fastGL(libGL)
 	}
 	if reg(libGL, &gl.MapBufferRange, "glMapBufferRange") != nil || reg(libGL, &gl.UnmapBuffer, "glUnmapBuffer") != nil ||
 		reg(libGL, &gl.ReadPixelsAt, "glReadPixels") != nil {
@@ -351,6 +358,9 @@ func newContext() (c *glContext, err error) {
 		contextMinor        = 0x30FB
 		contextProfile      = 0x30FD
 		compatibilityBit    = 0x2
+		extensions          = 0x3055
+		priorityLevel       = 0x3100 // EGL_CONTEXT_PRIORITY_LEVEL_IMG
+		priorityLow         = 0x3103 // EGL_CONTEXT_PRIORITY_LOW_IMG
 	)
 	var maj, min int32
 	var d uintptr
@@ -383,8 +393,22 @@ func newContext() (c *glContext, err error) {
 		egl.Terminate(d)
 		return nil, fmt.Errorf("EGL no tiene una configuración para OpenGL (%#x)", egl.GetError())
 	}
-	ctxAttrs := []int32{contextMajor, 3, contextMinor, 0, contextProfile, compatibilityBit, none}
-	ctx := egl.CreateContext(d, cfg, 0, &ctxAttrs[0])
+	// Con prioridad baja si la gráfica lo permite (EGL_IMG_context_priority): los juegos y todo lo demás dibujan
+	// antes que el fondo, y la escena usa lo que sobra. Pedir menos prioridad no necesita permisos.
+	ctxAttrs := []int32{contextMajor, 3, contextMinor, 0, contextProfile, compatibilityBit}
+	low := slices.Contains(strings.Fields(egl.QueryString(d, extensions)), "EGL_IMG_context_priority")
+	if low {
+		ctxAttrs = append(ctxAttrs, priorityLevel, priorityLow)
+	}
+	ctx := egl.CreateContext(d, cfg, 0, &append(ctxAttrs, none)[0])
+	note := ""
+	if low && ctx != 0 {
+		note = " · prioridad baja"
+	}
+	if ctx == 0 && low { // por si el driver dice que sí y luego no
+		ctxAttrs = ctxAttrs[:len(ctxAttrs)-2]
+		ctx = egl.CreateContext(d, cfg, 0, &append(ctxAttrs, none)[0])
+	}
 	if ctx == 0 {
 		egl.Terminate(d)
 		return nil, fmt.Errorf("no se pudo crear el contexto de OpenGL 3.0 (%#x): la gráfica es demasiado antigua", egl.GetError())
@@ -396,7 +420,7 @@ func newContext() (c *glContext, err error) {
 	}
 	gl.PixelStorei(glUnpackAlignment, 1)
 	gl.PixelStorei(glPackAlignment, 1)
-	return &glContext{display: d, ctx: ctx, Renderer: gl.GetString(glRenderer) + " · OpenGL " + gl.GetString(glVersion)}, nil
+	return &glContext{display: d, ctx: ctx, Renderer: gl.GetString(glRenderer) + " · OpenGL " + gl.GetString(glVersion) + note}, nil
 }
 
 func (c *glContext) close() {

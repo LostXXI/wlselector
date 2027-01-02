@@ -51,6 +51,23 @@ func (b *bridge) connectScenes() {
 		}
 		b.sceneSettings("--play", play, "--play-volume", strconv.Itoa(min(max(a.Int(1), 0), 100)))
 	})
+	b.Do("setSceneGames", func(a qml.Args) { // el modo juego y las listas de programas que cuentan como juego o no
+		on := "off"
+		if a.Bool(0) {
+			on = "on"
+		}
+		b.sceneSettings("--game-pause", on, "--games", a.Str(1), "--not-games", a.Str(2))
+	})
+	b.Do("setSceneGPULimit", func(a qml.Args) { // la parte de la gráfica que puede usar una escena (0 automático, -1 sin límite)
+		limit := "auto"
+		switch n := a.Int(0); {
+		case n < 0:
+			limit = "off"
+		case n > 0:
+			limit = strconv.Itoa(n)
+		}
+		b.sceneSettings("--gpu-limit", limit)
+	})
 	b.Do("setSceneSettings", func(a qml.Args) {
 		live := "off"
 		if a.Bool(0) {
@@ -72,7 +89,11 @@ func (b *bridge) connectScenes() {
 		if zoom < 105 || zoom > 130 {
 			zoom = 110
 		}
-		b.sceneSettings("--live", live, "--fps", strconv.Itoa(max(5, a.Int(1))), "--quality", strconv.FormatFloat(a.Num(2), 'f', 2, 64),
+		fps := "auto" // 0: 60 con la gráfica dedicada, 30 con la integrada
+		if n := a.Int(1); n > 0 {
+			fps = strconv.Itoa(max(5, n))
+		}
+		b.sceneSettings("--live", live, "--fps", fps, "--quality", strconv.FormatFloat(a.Num(2), 'f', 2, 64),
 			"--sound", sound, "--media", music, "--camera", camera, "--camera-zoom", strconv.Itoa(zoom))
 	})
 	b.sceneSettings()

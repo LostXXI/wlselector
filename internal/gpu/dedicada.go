@@ -146,6 +146,21 @@ func ForScenes(prefer string) string {
 	return d.Render
 }
 
+// ScenesOnDedicated dice si las escenas se dibujan con una gráfica dedicada (según la preferencia, como ForScenes):
+// la que se elige entre dos o, si solo hay una, que sea una tarjeta aparte. Una AMD sola puede ser la que va dentro
+// del procesador (un APU): cuenta como dedicada solo con memoria propia de verdad (3 GiB o más).
+func ScenesOnDedicated(prefer string) bool { return onDedicated(Devices(), ForScenes(prefer)) }
+
+func onDedicated(ds []Device, node string) bool {
+	if node != "" {
+		return true
+	}
+	if len(ds) != 1 || !ds[0].Dedicated {
+		return false
+	}
+	return ds[0].Vendor != 0x1002 || ds[0].VRAM >= 3<<30
+}
+
 // best es la dedicada con la que dibujar, si hay más de una gráfica. nouveau no: sin poder subir su velocidad, en
 // las NVIDIA modernas va más lenta que la integrada.
 func best(ds []Device) (Device, bool) {

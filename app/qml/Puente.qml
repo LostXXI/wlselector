@@ -182,9 +182,12 @@ Conexion {
     function openScene(id, path, name) { call("openScene", id, path, name) }
     function scenePreview(path, values, w, h) { call("scenePreview", path, values, w, h) }
     function saveScene(id, path, changed, applyNow) { call("saveScene", id, path, changed, applyNow) }
-    property var sceneSettings: ({ live: true, fps: 30, quality: 1, sound: true, media: true, desktopLive: false, oldGpu: false,
-                                   camera: false, cameraZoom: 110, gpu: "auto", gpuUsed: "", hasDedicated: false,
-                                   play: false, playVolume: 50 })
+    property var sceneSettings: ({ live: true, fps: 0, fpsUsed: 30, quality: 1, sound: true, media: true, desktopLive: false,
+                                   oldGpu: false, camera: false, cameraZoom: 110, gpu: "auto", gpuUsed: "", hasDedicated: false,
+                                   play: false, playVolume: 50, gamePause: true, games: [], notGames: [],
+                                   gpuLimit: 0, gpuLimitUsed: 35, gpuLimitAuto: 35 })
+    function setSceneGames(on, games, notGames) { call("setSceneGames", on, games, notGames) }   // modo juego
+    function setSceneGPULimit(percent) { call("setSceneGPULimit", percent) }   // 0: automático; -1: sin límite
     function setScenePlay(on, volume) { call("setScenePlay", on, volume) }   // música y sonidos de las escenas
     function loadSceneSettings() { call("loadSceneSettings") }
     function setSceneGPU(prefer) { call("setSceneGPU", prefer) }   // "auto" (la dedicada) o "integrada"

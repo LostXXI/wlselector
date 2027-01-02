@@ -328,6 +328,12 @@ fondos en dos carruseles: vídeos en horizontal e imágenes en vertical.
   cada una. Al importar o descargar un vídeo que tu gráfica no decodifica (p. ej. AV1), te ofrece convertirlo a uno que
   sí, con el más conveniente marcado. Lo ves en *Ajustes → Tu equipo y los vídeos*.
 - **Ahorra batería**: pausa el vídeo de fondo cuando una ventana lo tapa o la batería está baja.
+- **No molesta a tus juegos**: con el **modo juego** (*Ajustes → Escenas*, encendido), la escena se para del todo
+  mientras tengas un juego o un emulador abierto, aunque vaya en ventana, y vuelve sola al cerrarlo. Reconoce los
+  emuladores conocidos, los poco conocidos (los hechos con SDL o libretro), los juegos de Steam, Wine y Proton, GameMode
+  y cualquier programa que use mucho la gráfica; puedes añadir o quitar programas. Además, las escenas le piden a la
+  gráfica ir detrás de los demás programas, nunca usan más de un tercio de una gráfica integrada (si hace falta, van a
+  menos fotogramas por segundo) y con una gráfica dedicada van a 60.
 - **Cerrado no gasta memoria**: no deja nada funcionando en segundo plano.
 - Detecta solo tu escritorio: en **KDE** usa las herramientas de Plasma, en **MATE, XFCE, LXQt y los
   gestores de X11** reproduce el vídeo con `mpv` detrás de tus ventanas y en **niri** pone las imágenes con Noctalia (o awww) y los vídeos con

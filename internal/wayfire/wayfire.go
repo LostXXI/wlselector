@@ -109,29 +109,82 @@ func rectOf(g jsonv.V) rect {
 	return rect{g.Get("x").NumOr(0), g.Get("y").NumOr(0), g.Get("width").NumOr(0), g.Get("height").NumOr(0)}
 }
 
-// Pointer sigue el ratón sobre una pantalla preguntándole a Wayfire.
+// Pointer sigue el ratón sobre una pantalla preguntándole a Wayfire. Se pregunta aparte, pointerEvery, y At da lo
+// último que se supo: así quien dibuja no espera a Wayfire en cada fotograma, y el ratón se lee más a menudo que
+// los fotogramas (se mueve fluido).
 type Pointer struct {
-	mu      sync.Mutex
+	mu      sync.Mutex // lo que se supo (x…free, err)
+	x, y    float64
+	in      bool
+	free    bool
+	err     error
+	ask     sync.Mutex // preguntar (una pregunta cada vez por la conexión)
 	c       *Client
 	output  string
 	screen  rect   // la pantalla en el escritorio
 	windows []rect // lo que tapa el escritorio en esa pantalla (en sus coordenadas)
 	asked   time.Time
-	err     error
+	done    chan struct{}
+	once    sync.Once
+	wanted  time.Time // la última vez que alguien preguntó (At)
+	moved   time.Time // la última vez que se movió
 }
 
-// windowsEvery es cada cuánto se vuelve a mirar qué ventanas hay: el ratón se pregunta en cada fotograma, la lista
-// (más larga) no hace falta.
-const windowsEvery = 250 * time.Millisecond
+// windowsEvery es cada cuánto se vuelve a mirar qué ventanas hay. El ratón se pregunta cada pointerFast mientras se
+// mueve (125 veces por segundo: más que los fotogramas) y cada pointerSlow quieto; si nadie lo pide (la escena está
+// en pausa), cada pointerIdle.
+const (
+	windowsEvery = 250 * time.Millisecond
+	pointerFast  = 8 * time.Millisecond
+	pointerSlow  = 33 * time.Millisecond
+	pointerIdle  = 250 * time.Millisecond
+	movingFor    = time.Second
+)
 
 // WatchPointer empieza a seguir el ratón sobre la pantalla con ese nombre (la de wlr-randr). Error si Wayfire no da
 // la posición del ratón (sin el complemento «ipc-rules») o no tiene esa pantalla.
 func WatchPointer(output string) (*Pointer, error) {
+	p, err := watchPointer(output)
+	if err != nil {
+		return nil, err
+	}
+	go p.follow()
+	return p, nil
+}
+
+// follow pregunta por el ratón (más a menudo mientras se mueve) hasta que se cierre o falle.
+func (p *Pointer) follow() {
+	for {
+		select {
+		case <-p.done:
+			return
+		case <-time.After(p.every(time.Now())):
+			if p.read() != nil {
+				return
+			}
+		}
+	}
+}
+
+// every es cuánto esperar para volver a preguntar.
+func (p *Pointer) every(now time.Time) time.Duration {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	switch {
+	case now.Sub(p.wanted) > pointerIdle:
+		return pointerIdle
+	case now.Sub(p.moved) < movingFor:
+		return pointerFast
+	}
+	return pointerSlow
+}
+
+func watchPointer(output string) (*Pointer, error) {
 	c, err := Dial()
 	if err != nil {
 		return nil, err
 	}
-	p := &Pointer{c: c, output: output}
+	p := &Pointer{c: c, output: output, done: make(chan struct{})}
 	outs, err := c.Call("window-rules/list-outputs", nil)
 	if err == nil {
 		err = fmt.Errorf("Wayfire no tiene la pantalla %s", output)
@@ -148,25 +201,46 @@ func WatchPointer(output string) (*Pointer, error) {
 		c.Close()
 		return nil, err
 	}
+	p.read()
 	return p, nil
 }
 
 // At es la posición del ratón en la pantalla (0–1, 0 arriba a la izquierda), si está en ella y si está sobre el
-// escritorio (no encima de una ventana ni de un panel).
+// escritorio (no encima de una ventana ni de un panel): lo último que se supo.
 func (p *Pointer) At() (x, y float64, in, free bool) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if p.err != nil {
-		return 0, 0, false, false
+	p.wanted = time.Now()
+	return p.x, p.y, p.in, p.free
+}
+
+// read le pregunta a Wayfire y lo apunta para At.
+func (p *Pointer) read() error {
+	x, y, in, free, err := p.locate()
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if err != nil {
+		p.err, p.x, p.y, p.in, p.free = err, 0, 0, false, false
+		return err
 	}
+	if x != p.x || y != p.y || in != p.in {
+		p.moved = time.Now()
+	}
+	p.x, p.y, p.in, p.free = x, y, in, free
+	return nil
+}
+
+// locate pregunta dónde está el ratón.
+func (p *Pointer) locate() (x, y float64, in, free bool, err error) {
+	p.ask.Lock()
+	defer p.ask.Unlock()
 	v, err := p.c.Call("window-rules/get_cursor_position", nil)
 	if err != nil {
-		p.err = err
-		return 0, 0, false, false
+		return 0, 0, false, false, err
 	}
 	cx, cy := v.Get("pos", "x").NumOr(-1)-p.screen.x, v.Get("pos", "y").NumOr(-1)-p.screen.y
 	if p.screen.w <= 0 || p.screen.h <= 0 || !(rect{0, 0, p.screen.w, p.screen.h}).has(cx, cy) {
-		return 0, 0, false, false
+		return 0, 0, false, false, nil
 	}
 	if time.Since(p.asked) >= windowsEvery {
 		p.asked = time.Now()
@@ -181,7 +255,7 @@ func (p *Pointer) At() (x, y float64, in, free bool) {
 			break
 		}
 	}
-	return cx / p.screen.w, cy / p.screen.h, true, free
+	return cx / p.screen.w, cy / p.screen.h, true, free, nil
 }
 
 // covering son las ventanas y paneles a la vista en esa pantalla (no los fondos: el de WLSelector, el escritorio de
@@ -213,6 +287,9 @@ func (p *Pointer) Err() error {
 
 func (p *Pointer) Close() {
 	if p != nil {
+		p.once.Do(func() { close(p.done) })
+		p.ask.Lock() // que no se cierre a media pregunta
 		p.c.Close()
+		p.ask.Unlock()
 	}
 }

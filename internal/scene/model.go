@@ -31,6 +31,7 @@ type meshDef struct {
 	material *material
 	verts    []float32 // posición, normal y uv (8 por vértice)
 	index    []uint32
+	gen      int // sube cada vez que un script cambia la malla (applyData): hay que volver a subirla
 }
 
 type modelDef struct{ meshes []*meshDef }
@@ -204,6 +205,7 @@ func jsonAny(raw json.RawMessage) any {
 type gpuMesh struct {
 	vbo, ibo uint32
 	count    int32
+	gen      int
 }
 
 const modelVert = `#version 130
@@ -272,21 +274,28 @@ void main() {
 }
 `
 
-// mesh sube una malla a la gráfica (una vez).
+// mesh sube una malla a la gráfica (una vez, y otra si un script la cambió).
 func (r *renderer) mesh(m *meshDef) *gpuMesh {
-	if g, ok := r.meshes[m]; ok {
+	g, ok := r.meshes[m]
+	if ok && g.gen == m.gen {
 		return g
 	}
-	g := &gpuMesh{count: int32(len(m.index))}
-	gl.GenBuffers(1, &g.vbo)
-	gl.BindBuffer(glArrayBuffer, g.vbo)
-	gl.BufferData(glArrayBuffer, len(m.verts)*4, unsafe.Pointer(&m.verts[0]), glStaticDraw)
-	gl.GenBuffers(1, &g.ibo)
-	gl.BindBuffer(glElementArrayBuffer, g.ibo)
-	gl.BufferData(glElementArrayBuffer, len(m.index)*4, unsafe.Pointer(&m.index[0]), glStaticDraw)
-	gl.BindBuffer(glArrayBuffer, 0)
-	gl.BindBuffer(glElementArrayBuffer, 0)
-	r.meshes[m] = g
+	if !ok {
+		g = &gpuMesh{}
+		gl.GenBuffers(1, &g.vbo)
+		gl.GenBuffers(1, &g.ibo)
+		r.meshes[m] = g
+	}
+	g.gen, g.count = m.gen, 0
+	if len(m.verts) > 0 && len(m.index) > 0 {
+		g.count = int32(len(m.index))
+		gl.BindBuffer(glArrayBuffer, g.vbo)
+		gl.BufferData(glArrayBuffer, len(m.verts)*4, unsafe.Pointer(&m.verts[0]), glStaticDraw)
+		gl.BindBuffer(glElementArrayBuffer, g.ibo)
+		gl.BufferData(glElementArrayBuffer, len(m.index)*4, unsafe.Pointer(&m.index[0]), glStaticDraw)
+		gl.BindBuffer(glArrayBuffer, 0)
+		gl.BindBuffer(glElementArrayBuffer, 0)
+	}
 	return g
 }
 
@@ -350,6 +359,11 @@ func (r *renderer) drawModel(o *object) error {
 	p := r.modelProg
 	gl.UseProgram(p.id)
 	model := r.modelMatrix(o)
+	if o.flat { // los de los scripts van con sus padres, como las capas
+		if parent, ok := r.s.byID[o.parent]; ok && o.parent != 0 && parent != o {
+			model = mul4(mat4(r.world(parent, 0)), model)
+		}
+	}
 	gl.UniformMatrix4fv(p.location("u_Model"), 1, 0, &model[0])
 	// Proyección plana, como las capas; la profundidad solo ordena las partes del modelo.
 	pr := r.projection()
@@ -411,6 +425,9 @@ func (r *renderer) drawModel(o *object) error {
 			return def
 		}
 		lit := combo("LIGHTING", 1)
+		if o.flat {
+			lit = 0 // materiales de imagen (genericimage): sin luces
+		}
 		toon := combo("SHADINGGRADIENT", 0)
 		gl.Uniform1i(p.location("u_Lit"), int32(lit))
 		gl.Uniform1i(p.location("u_Toon"), int32(toon))

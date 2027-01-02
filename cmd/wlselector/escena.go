@@ -11,7 +11,9 @@ import (
 	"hash/fnv"
 	"image"
 	"image/png"
+	"math"
 	"os"
+	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"runtime"
@@ -19,12 +21,15 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"time"
 
+	"github.com/LostXXI/wlselector"
 	"github.com/LostXXI/wlselector/internal/audio"
 	"github.com/LostXXI/wlselector/internal/backend"
 	"github.com/LostXXI/wlselector/internal/core"
+	"github.com/LostXXI/wlselector/internal/games"
 	"github.com/LostXXI/wlselector/internal/gnome"
 	"github.com/LostXXI/wlselector/internal/gpu"
 	"github.com/LostXXI/wlselector/internal/livefeed"
@@ -513,6 +518,14 @@ func (a *app) sceneVideo(path string) (string, error) {
 // lector desaparezca. Con `--fifo tubería [--at X,Y]` la escribe en vídeo y4m para mpv (X11 y Wayland, ver
 // internal/livefeed); --at es dónde está la pantalla, para el ratón en X11.
 func liveScene(o options) error {
+	err := runScene(o)
+	if errors.Is(err, scene.ErrRestart) {
+		return restartScene()
+	}
+	return err
+}
+
+func runScene(o options) (err error) {
 	args := o.args()
 	if len(args) < 1 {
 		return errors.New("uso: wlselector _scene <escena> (--shm archivo | --fifo tubería) --size ANCHOxALTO [--fps N]")
@@ -522,7 +535,7 @@ func liveScene(o options) error {
 	if filepath.Base(path) == backend.SceneFile {
 		dir = filepath.Dir(path)
 	}
-	dir, err := drawnFolder(dir)
+	dir, err = drawnFolder(dir)
 	if err != nil {
 		return err
 	}
@@ -538,7 +551,7 @@ func liveScene(o options) error {
 			return fmt.Errorf("--size espera ANCHOxALTO, no «%s»", s)
 		}
 	}
-	fps, err := o.integer("--fps", settings.FPS)
+	fps, err := o.integer("--fps", settings.fps())
 	if err != nil {
 		return err
 	}
@@ -559,7 +572,13 @@ func liveScene(o options) error {
 	if err != nil {
 		return err
 	}
-	defer shm.Close()
+	defer func() {
+		if errors.Is(err, scene.ErrRestart) { // la sigue usando este proceso, con el programa nuevo
+			shm.Detach()
+		} else {
+			shm.Close()
+		}
+	}()
 	fail := func(err error) error { shm.SetStatus(2, fps, err.Error()); time.Sleep(30 * time.Second); return err }
 	we := steam.EngineAssetsFor(dir)
 	if we == "" {
@@ -580,6 +599,9 @@ func liveScene(o options) error {
 	defer sceneSounds(sc)()
 	defer sceneMedia(sc, settings.Media)()
 	defer sceneCamera(sc, sceneKey(dir))()
+	defer sceneGames(sc)()
+	defer sceneUpdates(sc)()
+	sc.GPULimit = settings.gpuLimit()
 	stop := make(chan struct{})
 	sig := make(chan os.Signal, 1)
 	signal.Notify(sig, syscall.SIGTERM, syscall.SIGINT, syscall.SIGHUP)
@@ -616,6 +638,51 @@ func sceneSounds(sc *scene.Scene) func() {
 	}()
 	return func() { close(done); p.Close() }
 }
+
+// sceneGames es el modo juego: para la escena del todo mientras haya un juego o un emulador abierto (ver
+// internal/games), esté o no a pantalla completa, y la vuelve a poner al cerrarlo. Mira cada gamesEvery; al cerrar
+// el juego espera un vistazo más (por si solo cambiaba de programa: un lanzador que abre el juego). Si se apaga en
+// Ajustes, se nota en el siguiente vistazo. Devuelve con qué dejar de mirar.
+func sceneGames(sc *scene.Scene) func() {
+	var held atomic.Bool
+	sc.Hold = held.Load
+	w := games.New()
+	w.GameMode = games.GameMode()
+	done := make(chan struct{})
+	go func() {
+		t := time.NewTicker(gamesEvery)
+		defer t.Stop()
+		free := 0
+		for {
+			s := loadSceneSettings()
+			name := ""
+			if s.gameMode() {
+				name = w.Check(s.Games, s.NotGames)
+			}
+			switch {
+			case name != "":
+				if free = 0; !held.Load() {
+					logf("modo juego: la escena se para mientras esté abierto %s", name)
+					held.Store(true)
+				}
+			case held.Load():
+				if free++; free >= 2 || !s.gameMode() {
+					logf("modo juego: vuelve la escena")
+					held.Store(false)
+				}
+			}
+			select {
+			case <-done:
+				return
+			case <-t.C:
+			}
+		}
+	}()
+	return func() { close(done) }
+}
+
+// gamesEvery es cada cuánto mira el modo juego qué programas hay abiertos.
+const gamesEvery = 2 * time.Second
 
 // sceneMedia sigue lo que suena en los reproductores del escritorio (MPRIS) si la escena lo usa y no se apagó en
 // Ajustes; las portadas, solo si las muestra o usa sus colores. Devuelve con qué dejar de seguirlo.
@@ -656,8 +723,8 @@ func fifoScene(path, dir, fifo string, w, h, fps, screenW, screenH int, o option
 			logf("primer fotograma dibujado")
 		})
 	}()
-	if err == nil {
-		return nil
+	if err == nil || errors.Is(err, scene.ErrRestart) {
+		return err
 	}
 	if _, gone := os.Stat(fifo); gone != nil { // la cerraron (se puso otro fondo): nada que hacer
 		return err
@@ -750,6 +817,10 @@ func fifoSceneLive(path, dir, fifo string, w, h, fps, screenW, screenH int, o op
 	defer sceneSounds(sc)()
 	defer sceneMedia(sc, settings.Media)()
 	defer sceneCamera(sc, sceneKey(dir))()
+	defer sceneGames(sc)()
+	defer sceneUpdates(sc)()
+	sc.Handed = handedFifo(fifo)
+	sc.GPULimit = settings.gpuLimit()
 	var mouse func() scene.Pointer
 	var reader func()
 	if layer, ok := o.value("--layer"); ok && os.Getenv("WAYLAND_DISPLAY") != "" {
@@ -841,7 +912,184 @@ func fifoSceneLive(path, dir, fifo string, w, h, fps, screenW, screenH int, o op
 		}
 	}
 	// Si nadie la lee en medio minuto (mpv se cerró sin avisar), se acaba.
-	return sc.RunFifo(fifo, w, h, fps, 30*time.Second, mouse, reader, nil)
+	err = sc.RunFifo(fifo, w, h, fps, 30*time.Second, mouse, reader, nil)
+	if errors.Is(err, scene.ErrRestart) {
+		keptFifo = sc.Kept
+	}
+	return err
+}
+
+// ── Al actualizar ───────────────────────────────────────────────────────────
+//
+// Una escena puesta dura toda la sesión, y su proceso sigue con el programa con el que arrancó: tras actualizar
+// WLSelector, seguía dibujando con el código viejo hasta que se cambiaba de fondo (volver a poner la misma escena no
+// la relanza). Ahora se da cuenta sola y vuelve a arrancar con la versión nueva, en el mismo proceso y con las mismas
+// órdenes, así que el fondo no cambia: se queda quieto lo que tarde en cargar la escena (unos segundos).
+
+// sceneUpdateEvery es cada cuánto se mira si el programa cambió. Tiene que verse igual dos veces seguidas: así no se
+// vuelve a arrancar a medio copiar.
+var sceneUpdateEvery = 5 * time.Second
+
+// handoffEnv lleva al proceso nuevo el número del descriptor de la tubería que lee mpv, que pasa abierta: si se
+// cerrara, mpv vería el final del vídeo.
+const handoffEnv = "WLSELECTOR_SCENE_FIFO_FD"
+
+// keptFifo es la tubería que pasa abierta al proceso nuevo (ver restartScene).
+var keptFifo *os.File
+
+// programStamp identifica el archivo del programa: cambia al actualizarlo (el nuevo se pone en su sitio con otro
+// nombre y se renombra: es otro archivo).
+type programStamp struct {
+	dev, ino    uint64
+	size, mtime int64
+}
+
+func stampOf(path string) (programStamp, bool) {
+	var st syscall.Stat_t
+	if path == "" || syscall.Stat(path, &st) != nil || st.Mode&0o111 == 0 {
+		return programStamp{}, false
+	}
+	return programStamp{uint64(st.Dev), st.Ino, st.Size, st.Mtim.Nano()}, true
+}
+
+// programFile es el archivo que se reemplaza al actualizar: el AppImage o, instalado con un paquete o con install.sh,
+// el ejecutable.
+func programFile() string {
+	if img := sys.AppImage(); img != "" {
+		return img
+	}
+	exe, _ := os.Executable()
+	return exe
+}
+
+// sceneUpdates vigila el programa mientras se dibuja la escena: si se actualiza, la escena deja de dibujar
+// (scene.ErrRestart) y liveScene la vuelve a arrancar con el nuevo (restartScene).
+func sceneUpdates(sc *scene.Scene) func() { return watchProgram(sc, programFile()) }
+
+func watchProgram(sc *scene.Scene, file string) func() {
+	first, ok := stampOf(file)
+	if !ok {
+		return func() {}
+	}
+	var changed atomic.Bool
+	sc.Restart = changed.Load
+	done := make(chan struct{})
+	go func() {
+		var seen programStamp
+		for {
+			select {
+			case <-done:
+				return
+			case <-time.After(sceneUpdateEvery):
+			}
+			now, ok := stampOf(file)
+			switch {
+			case !ok || now == first:
+				seen = programStamp{}
+			case now == seen:
+				changed.Store(true)
+				return
+			default:
+				seen = now
+			}
+		}
+	}()
+	return func() { close(done) }
+}
+
+// restartScene vuelve a arrancar este proceso con el programa nuevo y las mismas órdenes. El mismo proceso: el fondo
+// de Plasma lo sigue viendo como el suyo, y su memoria compartida sigue en su sitio (ver runScene).
+func restartScene() error {
+	exe, err := sys.Self()
+	if err != nil {
+		return err
+	}
+	env := slices.DeleteFunc(sys.ExternalEnv(), func(kv string) bool { return strings.HasPrefix(kv, handoffEnv+"=") })
+	if keptFifo != nil {
+		fd := keptFifo.Fd()
+		if _, _, e := syscall.Syscall(syscall.SYS_FCNTL, fd, syscall.F_SETFD, 0); e == 0 { // que pase al nuevo
+			env = append(env, handoffEnv+"="+strconv.Itoa(int(fd)))
+		}
+	}
+	logf("WLSelector se actualizó: la escena vuelve a arrancar con la versión nueva")
+	return syscall.Exec(exe, append([]string{exe}, os.Args[1:]...), env)
+}
+
+// cmdRefreshScenes es `wlselector _refresh-scenes` (lo usa install.sh al actualizar): las escenas puestas con una versión
+// anterior (que aún no sabían volver a arrancar solas) se vuelven a poner con esta. En KDE Plasma se cierran y su fondo
+// las vuelve a lanzar a los 3 s con el programa nuevo; en los demás escritorios se vuelve a poner la misma escena en
+// su pantalla. Las que ya son de esta versión no se tocan.
+func (a *app) cmdRefreshScenes(o options) error {
+	want := "WLSelector " + wlselector.Version()
+	n := 0
+	for _, pid := range staleScenes(want) {
+		args := sys.Cmdline(pid)
+		i := slices.Index(args, "_scene")
+		if i < 0 || i+1 >= len(args) {
+			continue
+		}
+		path := args[i+1]
+		if output := livefeed.ValueAfter(args, "--output"); livefeed.ValueAfter(args, "--fifo") != "" && output != "" {
+			if _, err := a.ApplyTarget(path, output); err != nil {
+				fmt.Fprintf(os.Stderr, "aviso: no se pudo volver a poner la escena de %s: %v\n", output, err)
+				continue
+			}
+		} else if err := syscall.Kill(pid, syscall.SIGTERM); err != nil { // Plasma: la vuelve a lanzar su fondo
+			continue
+		}
+		n++
+	}
+	if n > 0 && !a.json {
+		fmt.Printf("Escenas puestas de nuevo con la versión nueva: %d\n", n)
+	}
+	return nil
+}
+
+// staleScenes son los procesos de escenas en vivo de este usuario con otra versión del programa. Se le pregunta a su
+// propio programa (/proc/<pid>/exe: sirve aunque se haya borrado o su AppImage se haya reemplazado); si no contesta,
+// cuenta como de otra versión (volver a ponerla no estropea nada).
+func staleScenes(want string) []int {
+	var out []int
+	uid := uint32(os.Getuid())
+	for _, pid := range sys.PidsOf("wlselector") {
+		var st syscall.Stat_t
+		if pid == os.Getpid() || !slices.Contains(sys.Cmdline(pid), "_scene") ||
+			syscall.Stat("/proc/"+strconv.Itoa(pid), &st) != nil || st.Uid != uid {
+			continue
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		b, _ := exec.CommandContext(ctx, "/proc/"+strconv.Itoa(pid)+"/exe", "--version").Output()
+		cancel()
+		if strings.TrimSpace(string(b)) != want {
+			out = append(out, pid)
+		}
+	}
+	return out
+}
+
+// handedFifo es la tubería que dejó abierta este mismo proceso antes de volver a arrancar, si es la de esta pantalla.
+func handedFifo(fifo string) *os.File {
+	v := os.Getenv(handoffEnv)
+	if v == "" {
+		return nil
+	}
+	os.Unsetenv(handoffEnv)
+	fd, err := strconv.Atoi(v)
+	if err != nil || fd < 3 {
+		return nil
+	}
+	var got, want syscall.Stat_t
+	if syscall.Fstat(fd, &got) != nil {
+		return nil
+	}
+	if syscall.Stat(fifo, &want) != nil || got.Dev != want.Dev || got.Ino != want.Ino ||
+		got.Mode&syscall.S_IFMT != syscall.S_IFIFO {
+		syscall.Close(fd)
+		return nil
+	}
+	syscall.CloseOnExec(fd)
+	logf("sigue en la misma tubería, con la versión nueva")
+	return os.NewFile(uintptr(fd), fifo)
 }
 
 // ── Ajustes generales de las escenas ────────────────────────────────────────
@@ -864,6 +1112,52 @@ type sceneSettings struct {
 	// los vídeos (lo que se usaba antes de tener su propio ajuste).
 	Play       *bool `json:"play,omitempty"`
 	PlayVolume *int  `json:"playVolume,omitempty"`
+	// GamePause: el modo juego, parar la escena del todo mientras haya un juego o un emulador abierto, esté o no a
+	// pantalla completa (nil = encendido). Games y NotGames: programas que el usuario quiere que cuenten como juego,
+	// o que no (ver internal/games).
+	GamePause *bool    `json:"gamePause,omitempty"`
+	Games     []string `json:"games,omitempty"`
+	NotGames  []string `json:"notGames,omitempty"`
+	// GPULimit: la parte de la gráfica que puede gastar una escena, en % (10–90). 0 = automático (un 35 % con la
+	// integrada, sin límite con la dedicada); -1 = sin límite. Ver scene.Scene.GPULimit.
+	GPULimit int `json:"gpuLimit,omitempty"`
+	// Version de los ajustes: hasta la 0.3.13 (sin ella) se guardaban siempre 30 fps, aunque no se eligieran.
+	Version int `json:"version,omitempty"`
+}
+
+// sceneSettingsVersion es la de ahora (ver loadSceneSettings).
+const sceneSettingsVersion = 2
+
+// gameMode dice si está encendido el modo juego.
+func (s sceneSettings) gameMode() bool { return s.GamePause == nil || *s.GamePause }
+
+// fps son los fotogramas por segundo de las escenas: los elegidos o, en automático (FPS 0), 60 con una gráfica
+// dedicada y 30 con la integrada.
+func (s sceneSettings) fps() int {
+	if s.FPS > 0 {
+		return s.FPS
+	}
+	if gpu.ScenesOnDedicated(s.GPU) {
+		return 60
+	}
+	return 30
+}
+
+// gpuLimitAuto es el límite de gráfica automático con una gráfica integrada: deja dos tercios para el escritorio y
+// los demás programas (con mpv, mostrar la escena gasta además un 7–12 %).
+const gpuLimitAuto = 35
+
+// gpuLimit es la parte de la gráfica que puede gastar una escena (0–1; 0 = sin límite).
+func (s sceneSettings) gpuLimit() float64 {
+	switch {
+	case s.GPULimit < 0:
+		return 0
+	case s.GPULimit > 0:
+		return float64(s.GPULimit) / 100
+	case gpu.ScenesOnDedicated(s.GPU):
+		return 0
+	}
+	return gpuLimitAuto / 100.0
 }
 
 // playing dice si suenan la música y los sonidos de las escenas, y a qué volumen.
@@ -893,12 +1187,17 @@ func init() { scene.ChooseDevice = sceneDevice }
 func sceneSettingsFile() string { return filepath.Join(sys.ConfigDir(), "escenas", "ajustes.json") }
 
 func loadSceneSettings() sceneSettings {
-	s := sceneSettings{Live: true, FPS: 30, Quality: 1, Sound: true, Media: true, CameraZoom: cameraZoomDefault,
+	s := sceneSettings{Live: true, Quality: 1, Sound: true, Media: true, CameraZoom: cameraZoomDefault,
 		GPU: gpu.PreferAuto}
 	if b, err := os.ReadFile(sceneSettingsFile()); err == nil {
 		json.Unmarshal(b, &s)
 	}
-	s.FPS = max(5, min(s.FPS, 144))
+	if s.Version < sceneSettingsVersion && s.FPS == 30 { // el 30 que se guardaba siempre: automático
+		s.FPS = 0
+	}
+	if s.FPS != 0 { // 0: automático (ver fps)
+		s.FPS = max(5, min(s.FPS, 144))
+	}
 	if s.CameraZoom < cameraZoomMin || s.CameraZoom > cameraZoomMax {
 		s.CameraZoom = cameraZoomDefault
 	}
@@ -915,7 +1214,7 @@ func loadSceneSettings() sceneSettings {
 // antigua, siempre el bucle grabado: dibujar en vivo la ahogaría.
 func (a *app) sceneLive() bool {
 	s := loadSceneSettings()
-	plasma.SceneSettings.FPS, plasma.SceneSettings.Quality = s.FPS, s.Quality
+	plasma.SceneSettings.FPS, plasma.SceneSettings.Quality = s.fps(), s.Quality
 	return s.Live && !gpu.Old()
 }
 
@@ -937,17 +1236,41 @@ func (a *app) sceneSettingsCmd(o options) error {
 	if a.json {
 		used, dedicated := sceneGPUs()
 		play, volume := s.playing()
-		printJSON(map[string]any{"play": play, "playVolume": volume, "live": s.Live, "fps": s.FPS, "quality": s.Quality, "sound": s.Sound, "media": s.Media, "desktopLive": live,
+		printJSON(map[string]any{"play": play, "playVolume": volume, "live": s.Live, "fps": s.FPS, "fpsUsed": s.fps(),
+			"quality": s.Quality, "sound": s.Sound, "media": s.Media, "desktopLive": live,
 			"oldGpu": gpu.Old(), "camera": s.Camera, "cameraZoom": s.CameraZoom, "gpu": s.GPU, "gpuUsed": used,
-			"hasDedicated": dedicated})
+			"hasDedicated": dedicated, "gamePause": s.gameMode(), "games": nonNil(s.Games), "notGames": nonNil(s.NotGames),
+			"gpuLimit": s.GPULimit, "gpuLimitUsed": int(math.Round(s.gpuLimit() * 100)),
+			"gpuLimitAuto": int(math.Round(sceneSettings{GPU: s.GPU}.gpuLimit() * 100))})
 		return nil
 	}
 	fmt.Println(s.describe(live))
 	return nil
 }
 
-// readOptions cambia los ajustes que se pasan (--live, --sound, --media, --camera, --play on|off, --camera-zoom,
-// --play-volume, --fps y --quality). changed: se cambió alguno.
+// nonNil es la lista, vacía en vez de nil (para el JSON: [] y no null).
+func nonNil(l []string) []string {
+	if l == nil {
+		return []string{}
+	}
+	return l
+}
+
+// programList lee una lista de programas separados por comas o saltos de línea (sin repetir, hasta 100).
+func programList(v string) []string {
+	var out []string
+	for _, p := range strings.FieldsFunc(v, func(r rune) bool { return r == ',' || r == '\n' || r == ';' }) {
+		if p = strings.TrimSpace(p); p != "" && !slices.ContainsFunc(out, func(q string) bool { return strings.EqualFold(p, q) }) &&
+			len(out) < 100 {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// readOptions cambia los ajustes que se pasan (--live, --sound, --media, --camera, --play, --game-pause on|off,
+// --camera-zoom, --play-volume, --fps N|auto, --gpu-limit auto|off|N, --quality, --games y --not-games). changed: se
+// cambió alguno.
 func (s *sceneSettings) readOptions(o options) (changed bool, err error) {
 	for _, t := range []struct {
 		name string
@@ -970,16 +1293,45 @@ func (s *sceneSettings) readOptions(o options) (changed bool, err error) {
 	} else if set {
 		s.PlayVolume, changed = &volume, true
 	}
-	for _, t := range []struct {
+	game := s.gameMode()
+	if set, err := o.toggle("--game-pause", &game); err != nil {
+		return false, err
+	} else if set {
+		s.GamePause, changed = &game, true
+	}
+	if v, ok := o.value("--games"); ok {
+		s.Games, changed = programList(v), true
+	}
+	if v, ok := o.value("--not-games"); ok {
+		s.NotGames, changed = programList(v), true
+	}
+	numbers := []struct {
 		name   string
 		lo, hi int
 		dst    *int
-	}{{"--camera-zoom", cameraZoomMin, cameraZoomMax, &s.CameraZoom}, {"--fps", 5, 144, &s.FPS}} {
+	}{{"--camera-zoom", cameraZoomMin, cameraZoomMax, &s.CameraZoom}, {"--fps", 5, 144, &s.FPS}}
+	if v, _ := o.value("--fps"); v == "auto" {
+		s.FPS, changed, numbers = 0, true, numbers[:1]
+	}
+	for _, t := range numbers {
 		set, err := o.between(t.name, t.lo, t.hi, t.dst)
 		if err != nil {
 			return false, err
 		}
 		changed = changed || set
+	}
+	if v, ok := o.value("--gpu-limit"); ok {
+		switch n, err := strconv.Atoi(strings.TrimSuffix(v, "%")); {
+		case v == "auto":
+			s.GPULimit = 0
+		case v == "off":
+			s.GPULimit = -1
+		case err == nil && n >= 10 && n <= 90:
+			s.GPULimit = n
+		default:
+			return false, errors.New("--gpu-limit espera auto, off o un porcentaje de 10 a 90")
+		}
+		changed = true
 	}
 	if v, ok := o.value("--gpu"); ok {
 		if v != gpu.PreferAuto && v != gpu.PreferIntegrated {
@@ -999,6 +1351,7 @@ func (s *sceneSettings) readOptions(o options) (changed bool, err error) {
 
 // saveSceneSettings guarda los ajustes de las escenas.
 func saveSceneSettings(s sceneSettings) error {
+	s.Version = sceneSettingsVersion
 	if err := os.MkdirAll(filepath.Dir(sceneSettingsFile()), 0o755); err != nil {
 		return err
 	}
@@ -1035,8 +1388,23 @@ func (s sceneSettings) describe(live bool) string {
 		cam = fmt.Sprintf("la cámara sigue al ratón (%d %%)", s.CameraZoom)
 	}
 	used, _ := sceneGPUs()
-	return fmt.Sprintf("Escenas: %s · %d fps · calidad %.0f %% · %s · %s · %s · gráfica: %s", mode, s.FPS, s.Quality*100, sound,
-		music, cam, used)
+	fps := fmt.Sprintf("%d fps", s.fps())
+	if s.FPS == 0 {
+		fps += " (automático)"
+	}
+	game := "modo juego: se paran con un juego o un emulador abierto"
+	if !s.gameMode() {
+		game = "sin modo juego"
+	}
+	limit := "sin límite de gráfica"
+	if l := s.gpuLimit(); l > 0 {
+		limit = fmt.Sprintf("hasta el %.0f %% de la gráfica", l*100)
+		if s.GPULimit == 0 {
+			limit += " (automático)"
+		}
+	}
+	return fmt.Sprintf("Escenas: %s · %s · calidad %.0f %% · %s · %s · %s · %s · %s · gráfica: %s", mode, fps, s.Quality*100,
+		sound, music, cam, game, limit, used)
 }
 
 // sceneGPUs dice con qué gráfica se dibujan las escenas (para el usuario) y si el equipo tiene una dedicada aparte de

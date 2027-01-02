@@ -529,8 +529,9 @@ var commands = map[string]func(*app, options) error{
 	"optimize": (*app).cmdOptimize, "link-info": (*app).cmdLinkInfo, "link-preview": (*app).cmdLinkPreview,
 	"link-download": (*app).cmdLinkDownload, "fit-source": (*app).cmdFitSource, "relocate": (*app).cmdRelocate,
 	"video-settings": (*app).cmdVideoSettings, "colors": (*app).cmdColors, "desktop-reset": (*app).cmdDesktopReset, "trial": (*app).cmdTrial, "scene": (*app).cmdScene,
-	colors.Updater: func(a *app, _ options) error { return colors.Update(a.Backend.Name(), a.mainWallpaper()) },
-	migrateCommand: (*app).cmdMigrate,
+	"_refresh-scenes": (*app).cmdRefreshScenes,
+	colors.Updater:    func(a *app, _ options) error { return colors.Update(a.Backend.Name(), a.mainWallpaper()) },
+	migrateCommand:    (*app).cmdMigrate,
 }
 
 func (a *app) cmdImport(o options) error {

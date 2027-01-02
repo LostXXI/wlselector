@@ -167,19 +167,27 @@ func (s *Scene) RunFifo(path string, w, h, fps int, idle time.Duration, mouse fu
 	defer conv.free()
 	header := fmt.Appendf(nil, "YUV4MPEG2 W%d H%d F%d:1 Ip A1:1 C420jpeg XYSCSS=420JPEG\n", w, h, fps)
 	buf := append([]byte("FRAME\n"), make([]byte, FifoFrameSize(w, h))...)
-	frame := time.Second / time.Duration(fps)
+	pace := newPacer(fps)
+	budget := newBudget(s.GPULimit, fps, selfGPU)
+	stats := frameStats()
 	sceneTime := 2.0 // como en el bucle: empieza con las partículas ya en marcha
 	drawn := 0       // fotogramas dibujados (ver saveStill)
 
 	for {
-		f, err := waitReader(path, idle, stop)
-		if f == nil {
+		var f *os.File
+		var err error
+		handed := s.Handed != nil // ya tiene la cabecera: la escribió el proceso de antes
+		if handed {
+			f, s.Handed = s.Handed, nil
+		} else if f, err = waitReader(path, idle, stop); f == nil {
 			return err
 		}
 		if reader != nil {
 			reader()
 		}
-		_, err = f.Write(header)
+		if !handed {
+			_, err = f.Write(header)
+		}
 		last := time.Now()
 		for err == nil {
 			select {
@@ -188,22 +196,43 @@ func (s *Scene) RunFifo(path string, w, h, fps int, idle time.Duration, mouse fu
 				return nil
 			default:
 			}
+			if s.Restart != nil && s.Restart() {
+				s.Kept = f
+				return ErrRestart
+			}
 			now := time.Now()
+			if s.held(drawn) { // mpv se queda con el último fotograma mientras tanto
+				last = now
+				budget.restart(now)
+				time.Sleep(100 * time.Millisecond)
+				continue
+			}
 			sceneTime += min(now.Sub(last).Seconds(), 0.25) // tras una pausa, no salta de golpe
 			last = now
+			var p Pointer
 			if mouse != nil {
-				l.SetPointer(mouse())
+				p = mouse()
+				l.SetPointer(p)
 			}
 			l.r.render(sceneTime)
 			conv.convert(l.r.frame, buf[6:])
 			if drawn == 0 && s.FirstFrame != nil { // antes de escribirlo: con mpv en pausa, la escritura espera
 				s.FirstFrame()
 			}
-			_, err = f.Write(buf)      // espera mientras mpv está en pausa
+			_, err = f.Write(buf) // espera mientras mpv está en pausa
+			if stats != nil {
+				stats()
+			}
+			if time.Since(now) > time.Second { // mpv estuvo en pausa: ese rato no cuenta
+				budget.restart(time.Now())
+			} else if n, changed := budget.drawn(now); changed {
+				pace.setFPS(n, budget.limited())
+				budget.note()
+			}
 			if drawn++; drawn == fps { // al segundo: los vídeos de dentro ya tienen imagen
 				l.saveStill(s.StillOut)
 			}
-			if d := frame - time.Since(now); d > 0 {
+			if d := pace.next(p, l.FollowsPointer, now) - time.Since(now); d > 0 {
 				time.Sleep(d)
 			}
 		}
@@ -213,6 +242,11 @@ func (s *Scene) RunFifo(path string, w, h, fps int, idle time.Duration, mouse fu
 		}
 	}
 }
+
+const (
+	fSetPipeSize = 1031 // F_SETPIPE_SZ
+	pipeSize     = 1 << 20
+)
 
 // waitReader abre la tubería para escribir en cuanto alguien la abra para leer. nil si se acabó la espera.
 func waitReader(path string, idle time.Duration, stop <-chan struct{}) (*os.File, error) {
@@ -224,6 +258,9 @@ func waitReader(path string, idle time.Duration, stop <-chan struct{}) (*os.File
 				syscall.Close(fd)
 				return nil, err
 			}
+			// Una tubería de 1 MiB (lo más que deja el sistema sin permisos; de serie son 64 KiB): cada fotograma
+			// (casi 6 MiB a 1600×2400) pasa en unas pocas escrituras en vez de en noventa esperas a que mpv lea.
+			syscall.Syscall(syscall.SYS_FCNTL, uintptr(fd), fSetPipeSize, pipeSize)
 			return os.NewFile(uintptr(fd), path), nil
 		}
 		if !errors.Is(err, syscall.ENXIO) { // ENXIO: aún no la lee nadie
