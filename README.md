@@ -27,7 +27,7 @@ Reddit…) y lo descarga en la calidad que elijas.
 
 | | Con el AppImage | Compilando (`install.sh`) |
 |---|---|---|
-| **Distribuciones** | Cualquiera con glibc 2.30 o más nueva (de 2020 en adelante): Ubuntu 20.04+, Mint 20+, Debian 11+, Slackware 15.0+, Kali, Fedora, RHEL/AlmaLinux/Rocky 9+, openSUSE Leap 15.6+ y Tumbleweed, Mageia, Arch, CachyOS, Manjaro, Artix, Void… | Void, Arch/Artix, Debian 13+, Ubuntu 25.04+, Fedora, openSUSE (hace falta Qt 6.8) |
+| **Distribuciones** | Cualquiera con glibc 2.30 o más nueva (de 2020 en adelante): Ubuntu 20.04+, Mint 20+, Debian 13+, Slackware 15.0+, Kali, Fedora, RHEL/AlmaLinux/Rocky 9+, openSUSE Leap 15.6+ y Tumbleweed, Mageia, Arch, CachyOS, Manjaro, Artix, Void… | Void, Arch/Artix, Debian 13+, Ubuntu 25.04+, Fedora, openSUSE (hace falta Qt 6.8) |
 | **Vídeos y escenas** | En todas: el AppImage trae mpv, mpvpaper, swaybg, xwinwrap y ffmpeg | Donde la distribución tenga esos programas (el instalador dice cuáles faltan) |
 | **Escritorios** | KDE Plasma 6, MATE, XFCE, LXQt, niri, Wayfire, sway, labwc, Hyprland y otros compositores Wayland con capas de fondo, gestores de ventanas de X11 | Los mismos |
 | **En pruebas** | GNOME, Cinnamon y Budgie: imágenes, vídeos y escenas (en Wayland, por Xwayland y sin pausa automática con ventanas encima) | Los mismos |

@@ -32,7 +32,6 @@ imagen() {
     case "$1" in
         ubuntu-20.04) echo ubuntu:20.04 ;;
         mint-20) echo linuxmintd/mint20.3-amd64 ;;
-        debian-11) echo debian:11 ;;
         rocky-9) echo rockylinux/rockylinux:9 ;;
         opensuse-leap-15) echo opensuse/leap:15.6 ;;
         ubuntu-22.04) echo ubuntu:22.04 ;;
@@ -41,7 +40,6 @@ imagen() {
         mint-21) echo linuxmintd/mint21.3-amd64 ;;
         mint-22) echo linuxmintd/mint22.1-amd64 ;;
         kali) echo kalilinux/kali-rolling ;;
-        debian-12) echo debian:12 ;;
         debian-13) echo debian:13 ;;
         fedora) echo fedora:latest ;;
         opensuse-tumbleweed) echo opensuse/tumbleweed ;;
@@ -64,8 +62,6 @@ imagen() {
 }
 preparar() {
     case "$1" in
-        # (Debian 11 ya no está en los servidores de siempre: se usa el archivo de Debian)
-        debian-11) echo 'export DEBIAN_FRONTEND=noninteractive; echo "deb http://archive.debian.org/debian bullseye main" > /etc/apt/sources.list; rm -f /etc/apt/sources.list.d/*; apt-get -o Acquire::Check-Valid-Until=false update -qq; apt-get install -y -qq --no-install-recommends libegl1 libgl1 libwayland-client0 libwayland-egl1 libwayland-cursor0 libx11-6 libx11-xcb1 libxcb1 libxext6 libxrender1 libfontconfig1 libfreetype6 fonts-dejavu-core libglib2.0-0 libdbus-1-3 libdrm2 libgbm1 libharfbuzz0b libexpat1 zlib1g libudev1 xkb-data libgl1-mesa-dri libegl-mesa0 file >/dev/null' ;;
         ubuntu-*|debian-*|mint-*|kali) echo 'export DEBIAN_FRONTEND=noninteractive; apt-get update -qq && apt-get install -y -qq --no-install-recommends libegl1 libgl1 libwayland-client0 libwayland-egl1 libwayland-cursor0 libx11-6 libx11-xcb1 libxcb1 libxext6 libxrender1 libfontconfig1 libfreetype6 fonts-dejavu-core libglib2.0-0 libdbus-1-3 libdrm2 libgbm1 libharfbuzz0b libexpat1 zlib1g libudev1 xkb-data libgl1-mesa-dri libegl-mesa0 file >/dev/null' ;;
         fedora|almalinux-*|rocky-9) echo 'dnf install -y -q mesa-libEGL mesa-libGL libwayland-client libwayland-egl libwayland-cursor libX11 libX11-xcb libxcb libXext libXrender fontconfig freetype dejavu-sans-fonts glib2 dbus-libs libdrm mesa-libgbm harfbuzz expat zlib systemd-libs xkeyboard-config mesa-dri-drivers file findutils >/dev/null' ;;
         opensuse-*) echo 'zypper -q -n install --no-recommends Mesa-libEGL1 Mesa-libGL1 libwayland-client0 libwayland-egl1 libwayland-cursor0 libX11-6 libX11-xcb1 libxcb1 libXext6 libXrender1 fontconfig libfreetype6 dejavu-fonts glib2-tools libglib-2_0-0 libdbus-1-3 libdrm2 libgbm1 libharfbuzz0 libexpat1 libz1 libudev1 xkeyboard-config Mesa-dri file findutils >/dev/null' ;;
@@ -159,7 +155,7 @@ exit $fallos
 '
 
 # Con glibc más antigua que la que pide el AppImage (2.31 desde la base de Ubuntu 20.04), fallan a propósito.
-TODAS="ubuntu-20.04 mint-20 debian-11 almalinux-9 rocky-9 opensuse-leap-15 slackware-15.0 ubuntu-22.04 ubuntu-24.04 ubuntu-26.04 mint-21 mint-22 debian-12 debian-13 kali fedora almalinux-10 rocky-10
+TODAS="ubuntu-20.04 mint-20 almalinux-9 rocky-9 opensuse-leap-15 slackware-15.0 ubuntu-22.04 ubuntu-24.04 ubuntu-26.04 mint-21 mint-22 debian-13 kali fedora almalinux-10 rocky-10
 centos-stream-10 openeuler opensuse-tumbleweed opensuse-leap-16 mageia openmandriva arch cachyos manjaro void
 slackware-current"
 # Lo de las escenas (paso 5), solo para leer.

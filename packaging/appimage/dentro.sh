@@ -122,6 +122,9 @@ strip --strip-unneeded "$APP/usr/lib/"*.so* 2>/dev/null || true
 # carpeta fija y los usa solo si el sistema no tiene los suyos.
 paso "Copiando los programas del fondo (mpv, mpvpaper, swaybg, xwinwrap…)…"
 HT=$APP/usr/herramientas
+# La versión de la libva de dentro, como va en el nombre de su archivo (2.24 → 2400).
+VA_DENTRO=$(readlink -f /opt/fx/lib/libva.so.2); VA_DENTRO=${VA_DENTRO##*/libva.so.2.}; VA_DENTRO=${VA_DENTRO%%.*}
+case "$VA_DENTRO" in ""|*[!0-9]*) echo "error: no sé qué libva va dentro" >&2; exit 1 ;; esac
 mkdir -p "$HT/bin" "$HT/libexec" "$HT/lib" "$HT/LICENCIAS/ubuntu"
 cp /opt/herr/bin/* "$HT/bin/"
 for p in xdotool xprop xrandr wmctrl; do cp "$(command -v "$p")" "$HT/bin/"; done
@@ -133,6 +136,18 @@ for p in mpv mpvpaper ffmpeg ffprobe; do
         echo '#!/bin/sh'
         echo "# WLSelector (AppImage): $p con las bibliotecas que trae; ver usr/herramientas/LICENCIAS."
         echo '[ -n "${LIBVA_DRIVERS_PATH:-}" ] || export LIBVA_DRIVERS_PATH=/usr/lib/x86_64-linux-gnu/dri:/usr/lib64/dri-nonfree:/usr/lib64/dri-freeworld:/usr/lib64/dri:/usr/lib/dri:/run/opengl-driver/lib/dri'
+        # La libva del sistema, si es igual o más nueva que la de dentro (el número va en el nombre del archivo:
+        # libva.so.2.2400.0 es la 2.24) y tiene sus cuatro partes: es la que va con los controladores de vídeo del
+        # sistema. Si no, la de dentro.
+        echo 'for d in /usr/lib/x86_64-linux-gnu /usr/lib64 /usr/lib /lib/x86_64-linux-gnu /lib64; do'
+        echo '    [ -e "$d/libva.so.2" ] || continue'
+        echo '    v=$(readlink -f "$d/libva.so.2"); v=${v##*/libva.so.2.}; v=${v%%.*}'
+        echo '    case "$v" in ""|*[!0-9]*) v=0 ;; esac'
+        echo '    if [ "$v" -ge '"$VA_DENTRO"' ] && [ -e "$d/libva-drm.so.2" ] && [ -e "$d/libva-x11.so.2" ] && [ -e "$d/libva-wayland.so.2" ]; then'
+        echo '        export LD_PRELOAD="$d/libva.so.2:$d/libva-drm.so.2:$d/libva-x11.so.2:$d/libva-wayland.so.2${LD_PRELOAD:+:$LD_PRELOAD}"'
+        echo '    fi'
+        echo '    break'
+        echo 'done'
         if [ "$p" = mpvpaper ]; then
             # mpvpaper usa el EGL de Mesa del sistema, y el de una distribución reciente pide la Wayland con la que se
             # compiló (Mesa con Wayland 1.24: wl_fixes_interface). Con la de dentro (1.23) no arranca («Failed to get
@@ -201,7 +216,7 @@ propia licencia (los archivos de esta carpeta). WLSelector los usa solo si tu si
 Compilados desde su código (versión y commit fijos en packaging/appimage/herramientas.sh):
   mpv 0.40.0 (GPL-2.0+), ffmpeg 7.1.1 (GPL, con x264), libplacebo 7.351.0 (LGPL-2.1+), mpvpaper 1.8 (GPL-3.0+),
   awww 0.12.1 (GPL-3.0), lswt 2.0.0 (GPL-3.0), swaybg 1.2.2 (MIT), wlr-randr 0.5.0 (MIT), xwinwrap (MIT),
-  dav1d 1.5.5 (BSD-2-Clause), PulseAudio 17.0 (solo la biblioteca cliente, LGPL-2.1+), Wayland 1.23.1 (MIT), xcb-util-cursor 0.1.6 (MIT), layer-shell-qt 6.3.6 (LGPL), Qt 6.8.3 (LGPL-3.0; código en https://download.qt.io/archive/qt/6.8/6.8.3/).
+  dav1d 1.5.5 (BSD-2-Clause), libva 2.24.1 (MIT), libdisplay-info 0.2.0 (MIT), PulseAudio 17.0 (solo la biblioteca cliente, LGPL-2.1+), Wayland 1.23.1 (MIT), xcb-util-cursor 0.1.6 (MIT), layer-shell-qt 6.3.6 (LGPL), Qt 6.8.3 (LGPL-3.0; código en https://download.qt.io/archive/qt/6.8/6.8.3/).
 
 Su código, tal cual se compiló, se publica junto a cada versión del AppImage en
 https://github.com/LostXXI/wlselector/releases (archivo WLSelector-<versión>-codigo-herramientas.tar).

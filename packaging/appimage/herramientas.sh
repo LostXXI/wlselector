@@ -77,6 +77,14 @@ cp layer-shell-qt/LICENSES/LGPL-3.0-only.txt "$H/licencias/qt-LGPL-3.0.txt"
 # ── ffmpeg, libplacebo y mpv ────────────────────────────────────────────────────────────────────────────────────────
 # ffmpeg con sus códecs propios y solo estas bibliotecas de fuera: x264 (crear H.264), dav1d (AV1) y VA-API (la gráfica).
 export PKG_CONFIG_PATH="$FX/lib/pkgconfig:/usr/local/lib/pkgconfig:/usr/local/share/pkgconfig"
+# libva (VA-API), en /opt/fx: la de Ubuntu 20.04 (2.7) no abre la gráfica en Wayland ni en Xwayland y no reconoce los
+# controladores de vídeo de ahora (los de Mesa o Intel compilados con una libva nueva). Con DRM (la gráfica directa),
+# X11 (DRI3) y Wayland. Si el sistema tiene una igual o más nueva, los lanzadores usan la suya (ver dentro.sh).
+traer libva https://github.com/intel/libva.git 2.24.1 710eb465c6277ee2cac3e6948767b01eebe7e77a
+meson setup libva/b libva --prefix="$FX" --libdir=lib --buildtype=release -Ddisable_drm=false -Dwith_x11=yes \
+    -Dwith_glx=no -Dwith_wayland=yes -Denable_docs=false >/dev/null
+ninja -C libva/b install >/dev/null
+licencia libva COPYING
 # dav1d (AV1): Ubuntu 20.04 no lo tiene; va en /opt/fx con ffmpeg.
 traer dav1d https://code.videolan.org/videolan/dav1d.git 1.5.5 6c7bee685677fd997a431302be4fea8ea4017606
 meson setup dav1d/b dav1d --prefix="$FX" --libdir=lib --buildtype=release -Denable_tools=false -Denable_tests=false \
@@ -84,7 +92,8 @@ meson setup dav1d/b dav1d --prefix="$FX" --libdir=lib --buildtype=release -Denab
 ninja -C dav1d/b install >/dev/null
 licencia dav1d COPYING
 traer ffmpeg https://git.ffmpeg.org/ffmpeg.git n7.1.1 db69d06eeeab4f46da15030a80d539efb4503ca8
-(cd ffmpeg && ./configure --prefix="$FX" --enable-shared --disable-static --disable-doc --disable-debug --disable-ffplay \
+# (enlazando con la libva de /opt/fx, no con la de Ubuntu: la de Ubuntu no tiene vaMapBuffer2 ni vaSyncBuffer)
+(cd ffmpeg && ./configure --prefix="$FX" --extra-ldflags="-L$FX/lib -Wl,-rpath-link,$FX/lib" --enable-shared --disable-static --disable-doc --disable-debug --disable-ffplay \
     --disable-autodetect --enable-gpl --enable-libx264 --enable-libdav1d --enable-vaapi --enable-libdrm --enable-zlib \
     --enable-pthreads --enable-iconv >/dev/null && make -j"$nucleos" >/dev/null && make install >/dev/null)
 licencia ffmpeg LICENSE.md COPYING.GPLv2 COPYING.LGPLv2.1
@@ -105,14 +114,22 @@ meson setup pulseaudio/b pulseaudio --prefix="$FX" --libdir=lib --buildtype=rele
     -Dsamplerate=disabled -Ddbus=enabled -Dbashcompletiondir=no -Dzshcompletiondir=no >/dev/null
 ninja -C pulseaudio/b install >/dev/null
 licencia pulseaudio LICENSE LGPL
-# mpv: la ventana de X11 (con xwinwrap), libmpv (para mpvpaper) y el sonido por PulseAudio (también con PipeWire).
+# libdisplay-info (la pide el DRM de mpv; Ubuntu 20.04 no la tiene), en /opt/fx.
+traer libdisplay-info https://gitlab.freedesktop.org/emersion/libdisplay-info.git 0.2.0 66b802d05b374cd8f388dc6ad1e7ae4f08cb3300
+meson setup libdisplay-info/b libdisplay-info --prefix="$FX" --libdir=lib --buildtype=release >/dev/null
+ninja -C libdisplay-info/b install >/dev/null
+licencia libdisplay-info LICENSE
+# mpv: la ventana de X11 (con xwinwrap), libmpv (para mpvpaper) y el sonido por PulseAudio (también con PipeWire). Con
+# Wayland y DRM para que mpvpaper decodifique con la gráfica: VA-API en Wayland (vaapi-wayland: mpvpaper le da a libmpv
+# su pantalla de Wayland) y el paso del vídeo de la gráfica a OpenGL sin copiarlo (dmabuf-interop-gl, que solo se
+# compila con DRM). Sin ellos, en Wayland todos los vídeos se decodificaban con el procesador.
 traer mpv https://github.com/mpv-player/mpv.git v0.40.0 e48ac7ce08462f5e33af6ef9deeac6fa87eef01e
-meson setup mpv/b mpv --prefix="$FX" --libdir=lib --buildtype=release -Dlibmpv=true -Dcplayer=true -Dlua=disabled \
+LDFLAGS="-L$FX/lib -Wl,-rpath-link,$FX/lib" meson setup mpv/b mpv --prefix="$FX" --libdir=lib --buildtype=release -Dlibmpv=true -Dcplayer=true -Dlua=disabled \
     -Djavascript=disabled -Dlibarchive=disabled -Dlibbluray=disabled -Ddvdnav=disabled -Dcdda=disabled -Drubberband=disabled \
     -Dzimg=disabled -Duchardet=disabled -Dlcms2=disabled -Djpeg=disabled -Dvulkan=disabled -Dshaderc=disabled \
     -Dspirv-cross=disabled -Dalsa=disabled -Djack=disabled -Dpipewire=disabled -Dsdl2-audio=disabled -Dopenal=disabled \
-    -Dsndio=disabled -Dpulse=enabled -Dx11=enabled -Dwayland=disabled -Degl=enabled -Dgl=enabled -Dvaapi=enabled \
-    -Ddrm=disabled -Dmanpage-build=disabled -Dhtml-build=disabled >/dev/null
+    -Dsndio=disabled -Dpulse=enabled -Dx11=enabled -Dwayland=enabled -Degl=enabled -Dgl=enabled -Dvaapi=enabled \
+    -Ddrm=enabled -Dvaapi-wayland=enabled -Dvaapi-drm=enabled -Dvaapi-x11=enabled -Dmanpage-build=disabled -Dhtml-build=disabled >/dev/null
 LD_LIBRARY_PATH="$FX/lib" ninja -C mpv/b install >/dev/null
 licencia mpv LICENSE.GPL LICENSE.LGPL
 cp "$FX/bin/mpv" "$FX/bin/ffmpeg" "$FX/bin/ffprobe" "$H/bin/"
