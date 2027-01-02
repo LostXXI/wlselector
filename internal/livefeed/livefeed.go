@@ -102,7 +102,7 @@ func Stop(monitor string) {
 	fifo := Fifo(monitor)
 	for _, pid := range sys.PidsOf("wlselector") {
 		if a := sys.Cmdline(pid); pid != os.Getpid() && !slices.Contains(pids, pid) && slices.Contains(a, "_scene") &&
-			valueAfter(a, "--fifo") == fifo {
+			ValueAfter(a, "--fifo") == fifo {
 			pids = append(pids, pid)
 		}
 	}
@@ -111,8 +111,8 @@ func Stop(monitor string) {
 	os.Remove(fifo)
 }
 
-// valueAfter es el argumento que sigue a flag ("" si no está).
-func valueAfter(args []string, flag string) string {
+// ValueAfter es el argumento que sigue a flag ("" si no está).
+func ValueAfter(args []string, flag string) string {
 	if i := slices.Index(args, flag); i >= 0 && i+1 < len(args) {
 		return args[i+1]
 	}
@@ -120,9 +120,14 @@ func valueAfter(args []string, flag string) string {
 }
 
 // MpvOptions son las opciones de mpv para una escena (sin «--»): mostrar cada fotograma en cuanto llega (la escena
-// ya va a su ritmo) y sin leer por adelantado (el ratón y las pausas se notan al momento).
+// ya va a su ritmo) y sin leer por adelantado (el ratón y las pausas se notan al momento). Y sin los filtros de
+// calidad que mpv pone de serie para las películas (escalado lanczos, tramado, corrección de la luz al reducir): la
+// escena ya llega a su tamaño, y con ellos mpv gastaba más gráfica en mostrarla que la escena en dibujarse (41 %
+// contra 20 % en una Intel UHD 620, y la escena se quedaba en 15 fotogramas por segundo en vez de 30).
 func MpvOptions() []string {
-	return []string{"untimed", "cache=no", "demuxer-readahead-secs=0", "demuxer-max-bytes=32MiB", "hwdec=no"}
+	return []string{"untimed", "cache=no", "demuxer-readahead-secs=0", "demuxer-max-bytes=32MiB", "hwdec=no",
+		"scale=bilinear", "dscale=bilinear", "cscale=bilinear", "dither-depth=no", "correct-downscaling=no",
+		"linear-downscaling=no", "sigmoid-upscaling=no", "hdr-compute-peak=no", "deband=no"}
 }
 
 // StillPath es dónde va la imagen fija de la escena (~/.cache/wlselector/frame-<id>.png). La escena en vivo la

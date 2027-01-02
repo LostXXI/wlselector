@@ -35,7 +35,8 @@ const pointerJS = `(function(){const [x,y,m]=global.get_pointer();const Meta=imp
 // button1 es el botón izquierdo en la máscara de Clutter (CLUTTER_BUTTON1_MASK).
 const button1 = 1 << 8
 
-// CinnamonPointer lee el ratón preguntándole a Cinnamon (org.Cinnamon.Eval) unas 30 veces por segundo, en segundo plano:
+// CinnamonPointer lee el ratón preguntándole a Cinnamon (org.Cinnamon.Eval) unas 60 veces por segundo (como el ritmo
+// rápido de las escenas mientras se mueve), en segundo plano:
 // State da siempre la última respuesta sin esperar.
 type CinnamonPointer struct {
 	conn *dbus.Conn
@@ -61,7 +62,7 @@ func WatchCinnamonPointer() (*CinnamonPointer, error) {
 	}
 	go func() {
 		defer close(p.done)
-		t := time.NewTicker(33 * time.Millisecond)
+		t := time.NewTicker(16 * time.Millisecond)
 		defer t.Stop()
 		for {
 			select {

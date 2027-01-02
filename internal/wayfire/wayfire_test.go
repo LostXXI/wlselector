@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"sync"
 	"testing"
+	"time"
 )
 
 // fakeWayfire contesta como el canal de control de Wayfire 0.11 (respuestas copiadas de uno de verdad) con el ratón
@@ -85,7 +86,7 @@ func TestPointer(t *testing.T) {
 	if _, err := WatchPointer("DP-9"); err == nil {
 		t.Fatal("aceptó una pantalla que no existe")
 	}
-	p, err := WatchPointer("eDP-1")
+	p, err := watchPointer("eDP-1") // sin preguntar aparte: cada read es una pregunta
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -105,6 +106,9 @@ func TestPointer(t *testing.T) {
 		cursor = [2]float64{c.x, c.y}
 		mu.Unlock()
 		p.asked = p.asked.AddDate(-1, 0, 0) // que vuelva a mirar las ventanas
+		if err := p.read(); err != nil {
+			t.Fatal(err)
+		}
 		x, y, in, free := p.At()
 		if in != c.in || free != c.free || in && (x != c.wantX || y != c.wantY) {
 			t.Errorf("ratón en %v,%v: %v,%v in=%v free=%v", c.x, c.y, x, y, in, free)
@@ -113,6 +117,36 @@ func TestPointer(t *testing.T) {
 	if p.Err() != nil {
 		t.Fatal(p.Err())
 	}
+}
+
+// Aparte, el ratón se sigue solo: At da dónde está sin preguntar.
+func TestPointerFollows(t *testing.T) {
+	var mu sync.Mutex
+	cursor := [2]float64{480, 270}
+	t.Setenv("WAYFIRE_SOCKET", fakeWayfire(t, &cursor, &mu))
+	p, err := WatchPointer("eDP-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer p.Close()
+	if x, y, _, _ := p.At(); x != 0.25 || y != 0.25 {
+		t.Fatalf("al empezar: %v,%v", x, y)
+	}
+	mu.Lock()
+	cursor = [2]float64{960, 540}
+	mu.Unlock()
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		if x, y, _, _ := p.At(); x == 0.5 && y == 0.5 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("no siguió al ratón")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	p.Close()
+	p.Close() // dos veces no pasa nada
 }
 
 func TestPointerOtherOutput(t *testing.T) {
@@ -135,5 +169,22 @@ func TestNoSocket(t *testing.T) {
 	t.Setenv("WAYLAND_DISPLAY", "wayland-1")
 	if _, err := WatchPointer("eDP-1"); err == nil {
 		t.Fatal("sin Wayfire no debería seguir el ratón")
+	}
+}
+
+// Se pregunta más a menudo mientras el ratón se mueve, y casi nada si nadie lo pide.
+func TestPointerEvery(t *testing.T) {
+	now := time.Now()
+	p := &Pointer{}
+	if d := p.every(now); d != pointerIdle {
+		t.Fatalf("sin que nadie lo pida: %v", d)
+	}
+	p.wanted = now
+	if d := p.every(now); d != pointerSlow {
+		t.Fatalf("quieto: %v", d)
+	}
+	p.moved = now
+	if d := p.every(now.Add(100 * time.Millisecond)); d != pointerFast {
+		t.Fatalf("moviéndose: %v", d)
 	}
 }

@@ -86,7 +86,7 @@ private:
     static constexpr const char *kService = "org.wlselector.Escena", *kScript = "wlselector-raton";
 
     // El script: se pone al cargar en la posición del momento y después avisa al moverse, agrupando los movimientos de
-    // cada 33 ms (QTimer existe en los scripts de KWin desde 5.22.4; si no, avisa en cada movimiento).
+    // cada 16 ms, 60 veces por segundo (QTimer existe en los scripts de KWin desde 5.22.4; si no, avisa en cada movimiento).
     static QByteArray script() {
         return QByteArrayLiteral(
             "// WLSelector: le cuenta al fondo de escenas dónde está el ratón (lo carga y lo quita el propio fondo).\n"
@@ -99,7 +99,7 @@ private:
             "function read() { var p = workspace.cursorPos; pos = Math.round(p.x) + ',' + Math.round(p.y); }\n"
             "try {\n"
             "    timer = new QTimer();\n"
-            "    timer.interval = 33;\n"
+            "    timer.interval = 16;\n"
             "    timer.singleShot = true;\n"
             "    timer.timeout.connect(send);\n"
             "} catch (e) {\n"

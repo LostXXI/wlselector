@@ -202,21 +202,24 @@ type renderer struct {
 	clip      *[4]int32           // el recorte de los efectos de la capa que se dibuja (ver clip.go); nil: ninguno
 	clippable map[*effectUse]bool // si cada efecto se puede recortar (ver clippable)
 	passMVP   [16]float32         // g_ModelViewProjectionMatrix de la pasada que se dibuja (ver drawPass)
-	textures  map[string]*texture
-	prefetch  *prefetcher               // las texturas que se descomprimen a la vez al abrir la escena (hasta el primer fotograma)
-	puppets   map[*puppetDef]*gpuPuppet // mallas de las marionetas ya subidas
-	mediaTex  map[string]*texture       // las portadas de lo que suena ($mediaThumbnail…), con su número de cambio
-	mediaSeq  uint64
-	videos    map[string]*videoTex // texturas con un vídeo dentro
-	videoProg *program             // pasa sus fotogramas YUV a RGBA
-	live      bool                 // se dibuja en vivo (no se espera a lo que va lento, como los vídeos)
-	sources   map[string]*source
-	programs  map[string]*program
-	broken    map[string]bool
-	basic     *program
-	white     *texture
-	time      float64
-	fps       float64
+	passFull  affine              // dónde queda en la pantalla la capa de la pasada (g_EffectTextureProjectionMatrix)
+	// composites: la imagen de las capas que usan los efectos de otras (_rt_imageLayerComposite_<id>_a; ver composite)
+	composites map[int]*layerComposite
+	textures   map[string]*texture
+	prefetch   *prefetcher               // las texturas que se descomprimen a la vez al abrir la escena (hasta el primer fotograma)
+	puppets    map[*puppetDef]*gpuPuppet // mallas de las marionetas ya subidas
+	mediaTex   map[string]*texture       // las portadas de lo que suena ($mediaThumbnail…), con su número de cambio
+	mediaSeq   uint64
+	videos     map[string]*videoTex // texturas con un vídeo dentro
+	videoProg  *program             // pasa sus fotogramas YUV a RGBA
+	live       bool                 // se dibuja en vivo (no se espera a lo que va lento, como los vídeos)
+	sources    map[string]*source
+	programs   map[string]*program
+	broken     map[string]bool
+	basic      *program
+	white      *texture
+	time       float64
+	fps        float64
 	// partículas
 	sims         map[*object][]*particleSim
 	particleProg *program
@@ -242,6 +245,8 @@ type renderer struct {
 	// sonido: el de este fotograma (nil = silencio), pedido la primera vez que algo lo usa (ver levels)
 	sound   *audio.Levels
 	soundAt int
+	// pointerRead: algún efecto lee dónde está el ratón (ver Live.FollowsPointer)
+	pointerRead bool
 }
 
 func newRenderer(s *Scene, w, h int, fps float64) (*renderer, error) {
@@ -268,6 +273,7 @@ func newRenderer(s *Scene, w, h int, fps float64) (*renderer, error) {
 
 func (r *renderer) free() {
 	r.stopSounds()
+	r.scripts.closePatch()
 	r.freePuppets()
 	for _, v := range r.videos {
 		v.close()
@@ -665,97 +671,16 @@ func (r *renderer) drawObject(o *object) error {
 	if o.kind == "text" {
 		r.fitText(o)
 	}
-	world := r.world(o, 0)
-	full := r.projection().mul(world).mul(o.quad())
-	// tamaño en píxeles de la capa ya colocada (sin girar; con la cámara, ampliada: así se ve nítida)
-	k, _, _ := r.view()
-	pw := math.Hypot(world[0], world[3]) * o.size[0] * k
-	ph := math.Hypot(world[1], world[4]) * o.size[1] * k
-	if pw < 1 || ph < 1 {
+	full, w, h, ok := r.placed(o)
+	if !ok {
 		return nil
 	}
-	if f := 4096 / math.Max(pw, ph); f < 1 {
-		pw, ph = pw*f, ph*f
-	}
-	w, h := int(math.Ceil(pw)), int(math.Ceil(ph))
 	if r.direct(o) {
 		return r.drawDirect(o, full, w, h)
 	}
-	a, err := r.buffer("capaA", w, h)
-	if err != nil {
+	prev, err := r.layerImage(o, full, w, h, "capa", true)
+	if err != nil || prev == nil {
 		return err
-	}
-	b, err := r.buffer("capaB", w, h)
-	if err != nil {
-		return err
-	}
-
-	// 1. la imagen de la capa en su búfer (recortada, si sus efectos lo permiten: ver clip.go)
-	clipped := len(o.effects)
-	if rect, upTo, ok := r.clipFor(o, full, w, h); ok {
-		clipped = upTo
-		r.setClip(&rect)
-		defer r.setClip(nil)
-	}
-	a.bind()
-	r.clearLayer()
-	gl.Disable(glBlend)
-	needSnapshot := o.kind == "fullscreen" || o.kind == "compose" || strings.HasPrefix(o.textureName, "_rt_")
-	if needSnapshot || r.wantsFrameBuffer(o) {
-		r.takeSnapshot()
-		a.bind()
-	}
-	switch {
-	case o.kind == "solid":
-		c := o.solidColor
-		r.useBasic(identity, 0, 0, [4]float32{1, 0, 0, 1}, [4]float32{float32(c[0]), float32(c[1]), float32(c[2]), 1}, nil, true)
-		drawQuad()
-	case o.shape: // transparente: lo dibujan sus efectos
-	case needSnapshot:
-		// la parte de la escena que hay debajo de la capa
-		corner := func(x, y float64) (float32, float32) {
-			cx, cy := full.apply(x, y)
-			return float32((cx + 1) / 2), float32((cy + 1) / 2)
-		}
-		x0, y0 := corner(-1, -1)
-		x1, y1 := corner(1, -1)
-		x2, y2 := corner(-1, 1)
-		r.useBasic(identity, x0, y0, [4]float32{x1 - x0, y1 - y0, x2 - x0, y2 - y0}, [4]float32{1, 1, 1, 1}, r.snapshot.tex, false)
-		drawQuad()
-	case o.kind == "text":
-		tex := r.textTexture(o, w, h)
-		r.useBasic(identity, 0, 0, [4]float32{1, 0, 0, 1}, [4]float32{1, 1, 1, 1}, tex.gl, false)
-		drawQuad()
-	default:
-		tex := r.texture(o.textureName, "")
-		if tex == nil {
-			r.s.missing("capas con archivos que faltan")
-			return nil
-		}
-		img, tx, ty, rot := tex.uv(r.time)
-		r.useBasic(identity, tx, ty, rot, [4]float32{1, 1, 1, 1}, img, false)
-		drawQuad()
-	}
-
-	// 2. los efectos, uno tras otro
-	prev, out := a, b
-	for i, e := range o.effects {
-		if i == clipped && r.clip != nil {
-			r.setClip(nil)
-		}
-		if r.broken[e.file] || !e.on() {
-			continue
-		}
-		wrote, err := r.applyEffect(e, prev, out, w, h)
-		if err != nil {
-			r.broken[e.file] = true
-			r.s.missing("el efecto «" + e.name + "»")
-			r.s.problems = append(r.s.problems, e.file+": "+err.Error())
-			continue
-		}
-		if wrote {
-			prev, out = out, prev
-		}
 	}
 
 	// 3. la capa sobre la escena
@@ -796,6 +721,106 @@ func (r *renderer) drawObject(o *object) error {
 	}
 	gl.Disable(glBlend)
 	return nil
+}
+
+// placed es dónde queda la capa (de su rectángulo unidad a la pantalla) y su tamaño en píxeles ya colocada (sin girar;
+// con la cámara, ampliada: así se ve nítida; como mucho 4096). ok = false si no llega a un píxel.
+func (r *renderer) placed(o *object) (full affine, w, h int, ok bool) {
+	world := r.world(o, 0)
+	full = r.projection().mul(world).mul(o.quad())
+	k, _, _ := r.view()
+	pw := math.Hypot(world[0], world[3]) * o.size[0] * k
+	ph := math.Hypot(world[1], world[4]) * o.size[1] * k
+	if pw < 1 || ph < 1 {
+		return full, 0, 0, false
+	}
+	if f := 4096 / math.Max(pw, ph); f < 1 {
+		pw, ph = pw*f, ph*f
+	}
+	return full, int(math.Ceil(pw)), int(math.Ceil(ph)), true
+}
+
+// layerImage dibuja la imagen de la capa con sus efectos en sus búferes (name+"A" y name+"B") y da en cuál quedó (nil si
+// le falta su archivo). clip: recortada a lo que se ve, si sus efectos lo permiten (ver clip.go).
+func (r *renderer) layerImage(o *object, full affine, w, h int, name string, clip bool) (*target, error) {
+	a, err := r.buffer(name+"A", w, h)
+	if err != nil {
+		return nil, err
+	}
+	b, err := r.buffer(name+"B", w, h)
+	if err != nil {
+		return nil, err
+	}
+
+	// 1. la imagen de la capa en su búfer
+	clipped := len(o.effects)
+	if rect, upTo, ok := r.clipFor(o, full, w, h); clip && ok {
+		clipped = upTo
+		r.setClip(&rect)
+		defer r.setClip(nil)
+	}
+	a.bind()
+	r.clearLayer()
+	gl.Disable(glBlend)
+	needSnapshot := o.kind == "fullscreen" || o.kind == "compose" || strings.HasPrefix(o.textureName, "_rt_")
+	if needSnapshot || r.wantsFrameBuffer(o) {
+		r.takeSnapshot()
+		a.bind()
+	}
+	switch {
+	case o.kind == "solid":
+		c := o.solidColor
+		r.useBasic(identity, 0, 0, [4]float32{1, 0, 0, 1}, [4]float32{float32(c[0]), float32(c[1]), float32(c[2]), 1}, nil, true)
+		drawQuad()
+	case o.shape: // transparente: lo dibujan sus efectos
+	case needSnapshot:
+		// la parte de la escena que hay debajo de la capa
+		corner := func(x, y float64) (float32, float32) {
+			cx, cy := full.apply(x, y)
+			return float32((cx + 1) / 2), float32((cy + 1) / 2)
+		}
+		x0, y0 := corner(-1, -1)
+		x1, y1 := corner(1, -1)
+		x2, y2 := corner(-1, 1)
+		r.useBasic(identity, x0, y0, [4]float32{x1 - x0, y1 - y0, x2 - x0, y2 - y0}, [4]float32{1, 1, 1, 1}, r.snapshot.tex, false)
+		drawQuad()
+	case o.kind == "text":
+		tex := r.textTexture(o, w, h)
+		r.useBasic(identity, 0, 0, [4]float32{1, 0, 0, 1}, [4]float32{1, 1, 1, 1}, tex.gl, false)
+		drawQuad()
+	default:
+		tex := r.texture(o.textureName, "")
+		if tex == nil {
+			r.s.missing("capas con archivos que faltan")
+			return nil, nil
+		}
+		img, tx, ty, rot := tex.uv(r.time)
+		r.useBasic(identity, tx, ty, rot, [4]float32{1, 1, 1, 1}, img, false)
+		drawQuad()
+	}
+
+	// 2. los efectos, uno tras otro
+	prev, out := a, b
+	for i, e := range o.effects {
+		if i == clipped && r.clip != nil {
+			r.setClip(nil)
+		}
+		if r.broken[e.file] || !e.on() {
+			continue
+		}
+		wrote, err := r.applyEffect(e, prev, out, w, h, full)
+		if err != nil {
+			r.broken[e.file] = true
+			r.s.missing("el efecto «" + e.name + "»")
+			r.s.problems = append(r.s.problems, e.file+": "+err.Error())
+			continue
+		}
+		if wrote {
+			prev, out = out, prev
+		}
+	}
+
+	return prev, nil
 }
 
 // layerBlend prepara cómo se suma la capa a la escena (activo ya el búfer de la escena y la mezcla) y da el color por
@@ -952,7 +977,7 @@ func (r *renderer) source(name, effect string) (*source, error) {
 }
 
 // applyEffect dibuja las pasadas de un efecto. Devuelve si la última escribió en out.
-func (r *renderer) applyEffect(e *effectUse, in, out *target, w, h int) (bool, error) {
+func (r *renderer) applyEffect(e *effectUse, in, out *target, w, h int, full affine) (bool, error) {
 	fbos, err := r.effectBuffers(e, w, h)
 	if err != nil {
 		return false, err
@@ -970,7 +995,7 @@ func (r *renderer) applyEffect(e *effectUse, in, out *target, w, h int) (bool, e
 		if k < len(e.passes) {
 			vals = e.passes[k]
 		}
-		dest, err := r.drawPass(e, i, mat, vals, p, fbos, in, out)
+		dest, err := r.drawPass(e, i, mat, vals, p, fbos, in, out, full)
 		if err != nil {
 			return false, err
 		}
@@ -1016,7 +1041,7 @@ func (r *renderer) copyPass(fbos map[string]*target, p effectPass, in *target) {
 }
 
 // drawPass dibuja una pasada con material y da el búfer en que quedó (out, si no va a uno propio del efecto).
-func (r *renderer) drawPass(e *effectUse, i int, mat *material, vals passValues, p effectPass, fbos map[string]*target, in, out *target) (*target, error) {
+func (r *renderer) drawPass(e *effectUse, i int, mat *material, vals passValues, p effectPass, fbos map[string]*target, in, out *target, full affine) (*target, error) {
 	plan, err := r.passPlan(e, i, mat, vals, p)
 	if err != nil {
 		return nil, err
@@ -1047,7 +1072,7 @@ func (r *renderer) drawPass(e *effectUse, i int, mat *material, vals passValues,
 	// y la matriz que lo lleva al búfer: los efectos que mueven sus esquinas (foliagesway, transform, spin, skew…) suman
 	// píxeles a a_Position. Las demás, y las que no usan la matriz, el rectángulo de −1 a 1.
 	pixels := dest == out && plan.prog.location("g_ModelViewProjectionMatrix") >= 0
-	r.passMVP = identity
+	r.passMVP, r.passFull = identity, full
 	if pixels {
 		r.passMVP = mat4(affine{2 / float64(w), 0, 0, 0, 2 / float64(h), 0})
 	}
@@ -1084,6 +1109,11 @@ func (r *renderer) passTexture(effect, name string, fbos map[string]*target, in 
 		return in.tex, [4]float32{}
 	case fbos[name] != nil:
 		return fbos[name].tex, [4]float32{}
+	case strings.HasPrefix(name, compositePrefix):
+		if t := r.composite(name); t != nil {
+			return t.tex, [4]float32{}
+		}
+		return r.snapshot.tex, [4]float32{}
 	case strings.HasPrefix(name, "_rt_"):
 		return r.snapshot.tex, [4]float32{}
 	}
@@ -1271,6 +1301,8 @@ const (
 	uRotation
 	uTexResolution
 	uMVP // g_ModelViewProjectionMatrix: la de la pasada (ver drawPass)
+	uEffectProjection
+	uEffectProjectionInverse
 	uIdentity
 )
 
@@ -1331,6 +1363,10 @@ func (p *program) slots() []uniformSlot {
 			s.kind, s.n = uTexResolution, n
 		case name == "g_ModelViewProjectionMatrix":
 			s.kind = uMVP
+		case name == "g_EffectTextureProjectionMatrix":
+			s.kind = uEffectProjection
+		case name == "g_EffectTextureProjectionMatrixInverse":
+			s.kind = uEffectProjectionInverse
 		case u.Type == "mat4":
 			s.kind = uIdentity
 		case u.Material != "":
@@ -1358,9 +1394,9 @@ func (r *renderer) setUniforms(p *program, vals passValues, mat *material, res [
 		case uScreen:
 			buf[0], buf[1], buf[2], v = float64(r.w), float64(r.h), float64(r.w)/float64(r.h), buf[:3]
 		case uPointer:
-			v = r.cursor[:]
+			v, r.pointerRead = r.cursor[:], true
 		case uPointerLast:
-			v = r.cursorWas[:]
+			v, r.pointerRead = r.cursorWas[:], true
 		case uParallax:
 			v = r.eased[:]
 		case uSpectrum:
@@ -1380,6 +1416,10 @@ func (r *renderer) setUniforms(p *program, vals passValues, mat *material, res [
 			buf, v = [4]float64{float64(rr[0]), float64(rr[1]), float64(rr[2]), float64(rr[3])}, buf[:4]
 		case uMVP:
 			gl.UniformMatrix4fv(s.loc, 1, 0, &r.passMVP[0])
+			continue
+		case uEffectProjection, uEffectProjectionInverse:
+			m := effectProjection(r.passFull, s.kind == uEffectProjectionInverse)
+			gl.UniformMatrix4fv(s.loc, 1, 0, &m[0])
 			continue
 		case uIdentity:
 			gl.UniformMatrix4fv(s.loc, 1, 0, &identity[0])

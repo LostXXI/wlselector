@@ -5,6 +5,7 @@ package media
 
 import (
 	"bytes"
+	"fmt"
 	"image"
 	"image/color"
 	"image/png"
@@ -166,6 +167,7 @@ func TestWatcher(t *testing.T) {
 		}
 	}
 	serve := make(chan struct{})
+	orders := make(chan string, 8) // lo que le piden al reproductor (Control)
 	go func() {
 		for {
 			select {
@@ -184,7 +186,21 @@ func TestWatcher(t *testing.T) {
 				case "GetAll":
 					r.sig, r.body = "a{sv}", []any{props()}
 				case "Get":
-					r.sig, r.body = "v", []any{int64(43_000_000)}
+					prop, _ := m.body[1].(string)
+					switch prop {
+					case "CanGoNext":
+						r.sig, r.body = "v", []any{false} // como un vídeo suelto de YouTube en Firefox
+					case "CanGoPrevious", "CanSeek":
+						r.sig, r.body = "v", []any{true}
+					default:
+						r.sig, r.body = "v", []any{int64(43_000_000)}
+					}
+				case "Seek":
+					orders <- fmt.Sprint("Seek ", m.body[0])
+					r.sig = ""
+				case "Previous", "Next", "PlayPause":
+					orders <- m.member
+					r.sig = ""
 				default:
 					r = &message{typ: msgError, replyTo: m.serial, dest: m.sender, errName: "org.freedesktop.DBus.Error.UnknownMethod"}
 				}
@@ -221,6 +237,71 @@ func TestWatcher(t *testing.T) {
 	if s.Colors.Primary[0] < 0.7 || s.Colors.Secondary[2] < 0.7 {
 		t.Fatalf("colores de la portada: %+v", s.Colors)
 	}
+
+	// los botones de un panel. Primero con YouTube visto dos veces: en Firefox, que no puede pasar de vídeo, y en la
+	// extensión de Plasma, que sí (y no puede ir al anterior)
+	ext, err := dial(sessionAddress())
+	if err != nil {
+		t.Fatal(err)
+	}
+	const extName = "org.mpris.MediaPlayer2.plasma-browser-integration"
+	if _, err := ext.call(busName, busPath, busName, "RequestName", "su", extName, uint32(0)); err != nil {
+		t.Fatal(err)
+	}
+	go func() {
+		for {
+			select {
+			case <-ext.done:
+				return
+			case <-ext.notify:
+			}
+			for _, m := range ext.take() {
+				if m.typ != msgCall {
+					continue
+				}
+				r := &message{typ: msgReturn, replyTo: m.serial, dest: m.sender}
+				switch m.member {
+				case "GetAll":
+					r.sig, r.body = "a{sv}", []any{props()}
+				case "Get":
+					prop, _ := m.body[1].(string)
+					r.sig, r.body = "v", []any{prop == "CanGoNext"}
+					if prop == "Position" {
+						r.body = []any{int64(43_000_000)}
+					}
+				case "Previous", "Next", "PlayPause":
+					orders <- m.member + " (extensión)"
+				default:
+					r = &message{typ: msgError, replyTo: m.serial, dest: m.sender, errName: "org.freedesktop.DBus.Error.UnknownMethod"}
+				}
+				ext.send(r)
+			}
+		}
+	}()
+	time.Sleep(300 * time.Millisecond) // que el vigilante vea el segundo reproductor
+	order := func(want string) {
+		t.Helper()
+		select {
+		case got := <-orders:
+			if got != want {
+				t.Fatalf("pidió %q, quería %q", got, want)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatalf("no llegó %q", want)
+		}
+	}
+	w.Control("Next")
+	order("Next (extensión)")
+	w.Control("Previous")
+	order("Previous")
+	ext.close()
+	wait("sin la extensión", func(s State) bool { return s.Player == name })
+	time.Sleep(300 * time.Millisecond)
+	w.Control("Next") // si nadie puede, al que suena (no hace nada, como las teclas multimedia)
+	order("Next")
+	w.Control("PlayPause")
+	order("PlayPause")
+	w.Control("rm -rf") // lo que no es una orden de MPRIS no se manda
 
 	// pausa (el reproductor lo avisa con PropertiesChanged)
 	status = "Paused"

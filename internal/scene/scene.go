@@ -60,6 +60,18 @@ type Scene struct {
 	StillOut string
 	// FirstFrame se llama cuando está dibujado el primer fotograma en vivo (RunFifo), antes de dárselo a mpv; nil = nada.
 	FirstFrame func()
+	// Hold dice si la escena en vivo tiene que pararse del todo (modo juego: hay un juego abierto); mientras, no dibuja
+	// nada y se queda el último fotograma. Se pregunta en cada fotograma: tiene que ser rápido. nil = nunca.
+	Hold func() bool
+	// Restart dice si la escena tiene que dejar de dibujar para volver a arrancar con el programa nuevo (se
+	// actualizó): RunLive y RunFifo devuelven entonces ErrRestart. RunFifo deja abierta en Kept la tubería que lee
+	// mpv, y Handed es la que dejó abierta el proceso de antes, ya con su cabecera: mpv no nota el cambio. Se
+	// pregunta en cada fotograma: tiene que ser rápido. nil = nunca.
+	Restart      func() bool
+	Handed, Kept *os.File
+	// GPULimit es la parte de la gráfica que puede gastar la escena en vivo (0,35 = un 35 %; 0 = sin límite): si
+	// gasta más, se dibuja a menos fotogramas por segundo (ver gpuBudget).
+	GPULimit float64
 	// Player hace sonar los sonidos que trae la escena (en vivo: audio.Player). Sin él no suenan, pero los scripts
 	// los siguen viendo como si sonaran.
 	Player *audio.Player
@@ -103,6 +115,7 @@ type object struct {
 	text        *textDef     // capas de texto (kind "text")
 	depth       [2]float64   // profundidad para el paralaje de cámara (parallaxDepth; 0 = no se mueve)
 	model       *modelDef    // capas «model» (modelos 3D)
+	flat        bool         // un modelo que hizo un script (createModelData): plano, sin luces y con sus padres
 	puppet      *puppetDef   // capas de imagen con marioneta (esqueleto animado)
 	animLayers  []*animLayer // sus capas de animación
 	pose        *puppetPose  // la pose de sus huesos en el último fotograma
@@ -418,6 +431,9 @@ func has(o map[string]json.RawMessage, key string) bool {
 
 // ErrPerspective: la escena es 3D y aún no se dibuja en vivo; se pone su vista previa («PS2 Clock»: dibujada plana era
 // un fondo liso).
+// ErrRestart: la escena dejó de dibujar para volver a arrancar con el programa nuevo (ver Scene.Restart).
+var ErrRestart = errors.New("el programa se actualizó: la escena vuelve a arrancar con la versión nueva")
+
 var ErrPerspective = errors.New("la escena es 3D (cámara en perspectiva) y aún no se puede dibujar")
 
 // Drawable dice si la escena se puede poner en vivo (ErrPerspective si no).

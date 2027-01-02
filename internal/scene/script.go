@@ -25,6 +25,7 @@ import (
 	"github.com/dop251/goja"
 
 	"github.com/LostXXI/wlselector/internal/audio"
+	"github.com/LostXXI/wlselector/internal/sysload"
 )
 
 // scriptDef es un script de una propiedad de una capa, tal como viene en la escena.
@@ -54,24 +55,32 @@ func (s *Scene) addScript(obj *object, prop string, raw json.RawMessage) {
 }
 
 type scripting struct {
-	r        *renderer
-	vm       *goja.Runtime
-	runs     []*scriptRun
-	layers   map[*object]*goja.Object
-	modules  map[string]goja.Value
-	vec2     goja.Value
-	vec3     goja.Value
-	engine   *goja.Object
-	input    *goja.Object
-	last     float64
-	timers   []*timer
-	nextID   int64
-	logged   int
-	current  *scriptRun // el script que se está ejecutando (para sus rutas)
-	audio    []audioBuffers
-	pointer  pointerState
-	media    mediaSeen
-	animRefs map[*goja.Object]*animLayer // las capas de animación que tienen los scripts
+	r       *renderer
+	vm      *goja.Runtime
+	runs    []*scriptRun
+	layers  map[*object]*goja.Object
+	modules map[string]goja.Value
+	vec2    goja.Value
+	vec3    goja.Value
+	engine  *goja.Object
+	input   *goja.Object
+	last    float64
+	timers  []*timer
+	nextID  int64
+	models  map[*goja.Object]*modelDef // los de createModelData, para createLayer({model}) (ver scriptmodel.go)
+	// el ajuste de WLSelector para la escena (parches.go) y lo que mide del equipo
+	patch      *scenePatch
+	patchedDef *scriptDef
+	load       *sysload.Sampler
+	loadAt     time.Time
+	loadSent   [3]int
+	assetsOf   map[*goja.Object]string // los de engine.registerAsset: qué archivo es cada uno
+	logged     int
+	current    *scriptRun // el script que se está ejecutando (para sus rutas)
+	audio      []audioBuffers
+	pointer    pointerState
+	media      mediaSeen
+	animRefs   map[*goja.Object]*animLayer // las capas de animación que tienen los scripts
 	// localStorage
 	storage    map[string]goja.Value
 	storeDirty bool
@@ -139,6 +148,16 @@ func newScripting(r *renderer) (*scripting, error) {
 	sc.globals()
 	if !r.live {
 		sc.sceneClock()
+	}
+	if sc.patch, sc.patchedDef = findPatch(r.s.scripts); sc.patch != nil {
+		r.s.problems = append(r.s.problems, "ajuste de WLSelector: "+sc.patch.name)
+		if sc.patch.system && r.live {
+			node := ""
+			if ChooseDevice != nil {
+				node = ChooseDevice()
+			}
+			sc.load = sysload.Start(node)
+		}
 	}
 
 	for _, d := range r.s.scripts {
@@ -228,6 +247,7 @@ func (sc *scripting) globals() {
 	for i, n := range audio.Resolutions {
 		e.Set(fmt.Sprintf("AUDIO_RESOLUTION_%d", n), audio.Resolutions[i])
 	}
+	e.Set("registerAsset", sc.fn(func(c goja.FunctionCall) goja.Value { return sc.registerAsset(c.Argument(0)) }))
 	e.Set("registerAudioBuffers", sc.fn(func(c goja.FunctionCall) goja.Value {
 		// left, right y average: Float32Array de 16, 32 o 64 bandas (de graves a agudos), al día en cada fotograma
 		b := audioBuffers{band: audio.Band(int(c.Argument(0).ToInteger()))}
@@ -262,7 +282,7 @@ func (sc *scripting) globals() {
 	})
 	e.Set("clearTimeout", clearT)
 	e.Set("clearInterval", clearT)
-	e.Set("openUserShortcut", sc.fn(func(goja.FunctionCall) goja.Value { return goja.Undefined() }))
+	e.Set("openUserShortcut", sc.fn(func(c goja.FunctionCall) goja.Value { sc.shortcut(c.Argument(0).String()); return goja.Undefined() }))
 	g.Set("engine", e)
 	g.Set("setTimeout", e.Get("setTimeout"))
 	g.Set("setInterval", e.Get("setInterval"))
@@ -318,6 +338,14 @@ func (sc *scripting) globals() {
 	g.Set("console", console)
 
 	scene := vm.NewObject()
+	scene.Set("getLayerByID", sc.fn(func(c goja.FunctionCall) goja.Value { // su número de la escena (texto o número)
+		if id, err := strconv.Atoi(strings.TrimSpace(c.Argument(0).String())); err == nil {
+			if o := s.byID[id]; o != nil {
+				return sc.layer(o)
+			}
+		}
+		return goja.Null()
+	}))
 	scene.Set("getLayer", sc.fn(func(c goja.FunctionCall) goja.Value {
 		a := c.Argument(0)
 		if n, ok := a.Export().(int64); ok {
@@ -356,6 +384,7 @@ func (sc *scripting) globals() {
 		return vm.ToValue(-1)
 	}))
 	scene.Set("createLayer", sc.fn(func(c goja.FunctionCall) goja.Value { return sc.createLayer(c.Argument(0)) }))
+	scene.Set("createModelData", sc.fn(func(c goja.FunctionCall) goja.Value { return sc.createModelData(c.Argument(0)) }))
 	scene.Set("destroyLayer", sc.fn(func(c goja.FunctionCall) goja.Value {
 		if o := sc.objectOf(c.Argument(0)); o != nil {
 			s.objects = slices.DeleteFunc(s.objects, func(x *object) bool { return x == o })
@@ -403,6 +432,9 @@ func (sc *scripting) createLayer(arg goja.Value) goja.Value {
 	s := sc.r.s
 	o := map[string]json.RawMessage{}
 	if obj, ok := arg.(*goja.Object); ok {
+		if m, ok := obj.Get("model").(*goja.Object); ok && sc.models[m] != nil {
+			return sc.createModelLayer(obj, sc.models[m])
+		}
 		b, err := json.Marshal(obj.Export())
 		if err != nil || json.Unmarshal(b, &o) != nil {
 			return goja.Null()
@@ -492,6 +524,7 @@ func (sc *scripting) userProperties() goja.Value {
 		}
 		o.Set(k, v)
 	}
+	sc.patchProperties(o)
 	return o
 }
 
@@ -553,6 +586,10 @@ func (sc *scripting) layer(o *object) goja.Value {
 		acc("horizontalalign", func() goja.Value { return vm.ToValue(t.halign) }, func(v goja.Value) { t.halign = v.String() })
 		acc("verticalalign", func() goja.Value { return vm.ToValue(t.valign) }, func(v goja.Value) { t.valign = v.String() })
 		acc("padding", func() goja.Value { return vm.ToValue(t.padding) }, func(v goja.Value) { t.padding = v.ToFloat() })
+		acc("limitwidth", func() goja.Value { return vm.ToValue(t.limitWidth) }, func(v goja.Value) { t.limitWidth = v.ToBoolean(); t.applyLimits() })
+		acc("maxwidth", func() goja.Value { return vm.ToValue(t.widthLimit) }, func(v goja.Value) { t.widthLimit = v.ToFloat(); t.applyLimits() })
+		acc("limitrows", func() goja.Value { return vm.ToValue(t.limitRows) }, func(v goja.Value) { t.limitRows = v.ToBoolean(); t.applyLimits() })
+		acc("maxrows", func() goja.Value { return vm.ToValue(t.rowsLimit) }, func(v goja.Value) { t.rowsLimit = int(v.ToInteger()); t.applyLimits() })
 		acc("font", func() goja.Value { return vm.ToValue(t.font) }, nil) // p. ej. para crear una sombra con la misma letra
 	}
 	l.Set("getParent", sc.fn(func(goja.FunctionCall) goja.Value {
@@ -865,9 +902,18 @@ func (sc *scripting) mod(name string) goja.Value {
 
 // ── Ejecutar ────────────────────────────────────────────────────────────────
 
+// Lo más que puede tardar un script: en cada fotograma, y al arrancar (su init), que hace una vez lo pesado (el panel
+// de «初音.午雨» arma ahí seis mallas de 13 cápsulas: en un portátil ocupado, más de 250 ms con goja).
+var (
+	guardLimit = 250 * time.Millisecond
+	startLimit = 3 * time.Second
+)
+
 // guard corta un script que no termina (un bucle infinito no debe colgar el fondo).
-func (sc *scripting) guard(f func() error) error {
-	t := time.AfterFunc(250*time.Millisecond, func() { sc.vm.Interrupt("el script tardó demasiado") })
+func (sc *scripting) guard(f func() error) error { return sc.guardFor(guardLimit, f) }
+
+func (sc *scripting) guardFor(limit time.Duration, f func() error) error {
+	t := time.AfterFunc(limit, func() { sc.vm.Interrupt("el script tardó demasiado") })
 	defer func() {
 		t.Stop()
 		sc.vm.ClearInterrupt()
@@ -879,12 +925,12 @@ func (sc *scripting) start(run *scriptRun) error {
 	sc.current = run
 	defer func() { sc.current = nil }()
 	d := run.def
-	body, names := module(d.src)
+	body, names := module(sc.patched(d))
 	names = append(names, "update", "init", "applyUserProperties", "scriptProperties", "mediaStatusChanged", "mediaPropertiesChanged",
 		"mediaThumbnailChanged", "mediaPlaybackChanged", "mediaTimelineChanged")
 	names = append(names, cursorEvents...)
 	wrapper := "(function(thisLayer, thisObject, __mod){\n" + body + exportsObject(names) + "})"
-	return sc.guard(func() error {
+	return sc.guardFor(startLimit, func() error {
 		fnv, err := sc.vm.RunScript(d.obj.name+"."+d.prop+".js", wrapper)
 		if err != nil {
 			return err
@@ -941,6 +987,7 @@ func (sc *scripting) frame(t float64) {
 	sc.fillAudio()
 	sc.pointerEvents()
 	sc.mediaEvents()
+	sc.patchFrame()
 	sc.saveStorage(false)
 
 	// temporizadores

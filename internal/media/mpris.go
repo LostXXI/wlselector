@@ -4,7 +4,8 @@
 // Package media dice qué suena en los reproductores del escritorio (Spotify, el navegador, Elisa, VLC…), para la
 // «integración multimedia» de las escenas de Wallpaper Engine: el título, el artista, si suena o está en pausa, por
 // dónde va y la portada con sus colores. Lo lee por D-Bus (MPRIS, el estándar de los escritorios de Linux), con un
-// cliente propio (dbus.go). Solo lee: no controla los reproductores ni guarda nada.
+// cliente propio (dbus.go). Solo manda algo cuando lo pide un botón de una escena (Control: anterior, siguiente,
+// pausa); no guarda nada.
 package media
 
 import (
@@ -65,6 +66,7 @@ type Watcher struct {
 	wg     sync.WaitGroup
 	// del hilo que vigila
 	players map[string]*player // por nombre (org.mpris.MediaPlayer2.x)
+	orders  chan string        // lo que pide Control, para el hilo que vigila
 	owners  map[string]string  // nombre único (:1.42) → nombre
 	art     string             // la portada que se pidió por última vez
 }
@@ -82,7 +84,7 @@ type player struct {
 // Watch empieza a vigilar. thumbnails: bajar y leer las portadas (solo si la escena las usa: algunas están en
 // internet, p. ej. las de Spotify). Si no hay D-Bus, lo reintenta cada pocos segundos.
 func Watch(thumbnails bool) *Watcher {
-	w := &Watcher{thumbs: thumbnails, stop: make(chan struct{})}
+	w := &Watcher{thumbs: thumbnails, stop: make(chan struct{}), orders: make(chan string, 4)}
 	w.wg.Add(1)
 	go w.run()
 	return w
@@ -96,6 +98,19 @@ func (w *Watcher) Media() State {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	return w.st
+}
+
+// Control le pide al reproductor que suena (o al último que se tocó) Previous, Next o PlayPause: los botones de los
+// paneles de música de las escenas, lo mismo que las teclas multimedia del teclado. No espera: si no hay
+// reproductor, no pasa nada. Si el reproductor no puede en ese momento (CanGoNext…), no hace nada, como con las teclas.
+func (w *Watcher) Control(order string) {
+	if w == nil || (order != "Previous" && order != "Next" && order != "PlayPause") {
+		return
+	}
+	select {
+	case w.orders <- order:
+	default: // muchos clics seguidos: los que no caben se pierden
+	}
 }
 
 // Close deja de vigilar.
@@ -189,6 +204,10 @@ func (w *Watcher) watch(c *conn) {
 				w.signal(c, m)
 			}
 			w.publish(c)
+		case order := <-w.orders:
+			if n := w.controlTarget(c, order); n != "" {
+				c.call(n, mprisPath, playerIface, order, "")
+			}
 		case <-tick.C:
 			// la posición no se avisa sola: se pregunta al que suena (y se corrige lo que haya desviado)
 			if n, p := w.activePlayer(); p != nil && p.status == "Playing" {
@@ -328,6 +347,34 @@ func (w *Watcher) activePlayer() (string, *player) {
 		}
 	}
 	return best, bp
+}
+
+// controlTarget es a qué reproductor mandar la orden: al que suena. Anterior y siguiente, si ese no puede ahora
+// (CanGoPrevious, CanGoNext: Firefox con YouTube nunca puede) y otro que esté sonando sí, a ese: con la extensión
+// «Plasma Integration» del navegador, YouTube aparece dos veces, como Firefox y como plasma-browser-integration, y solo
+// el segundo sabe pasar de vídeo.
+func (w *Watcher) controlTarget(c *conn, order string) string {
+	name, _ := w.activePlayer()
+	if name == "" || order == "PlayPause" {
+		return name
+	}
+	can := func(n string) bool {
+		r, err := c.call(n, mprisPath, propsIface, "Get", "ss", playerIface, "CanGo"+order)
+		if err != nil || len(r.body) == 0 {
+			return false
+		}
+		b, _ := r.body[0].(bool)
+		return b
+	}
+	if can(name) {
+		return name
+	}
+	for _, n := range slices.Sorted(maps.Keys(w.players)) {
+		if n != name && w.players[n].status == "Playing" && can(n) {
+			return n
+		}
+	}
+	return name
 }
 
 // publish deja el estado al día con el reproductor elegido (y pide su portada si cambió).

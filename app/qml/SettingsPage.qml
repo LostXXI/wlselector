@@ -894,9 +894,10 @@ GridLayout {
                         enabled: Bridge.sceneSettings.live === true && Bridge.sceneSettings.desktopLive === true
                         Texto { text: Tr.t("Fotogramas por segundo"); Layout.fillWidth: false }
                         ComboBox {
-                            model: ["15", "30", "60"]
-                            currentIndex: Math.max(0, model.indexOf(String(Bridge.sceneSettings.fps || 30)))
-                            onActivated: (i) => Bridge.setSceneSettings(Bridge.sceneSettings.live, Number(model[i]), Bridge.sceneSettings.quality,
+                            readonly property var values: [0, 15, 30, 60, 120, 144]   // 0: automático
+                            model: [Tr.t("Automático") + " (" + (Bridge.sceneSettings.fpsUsed || 30) + ")", "15", "30", "60", "120", "144"]
+                            currentIndex: Math.max(0, values.indexOf(Bridge.sceneSettings.fps || 0))
+                            onActivated: (i) => Bridge.setSceneSettings(Bridge.sceneSettings.live, values[i], Bridge.sceneSettings.quality,
                                                                         Bridge.sceneSettings.sound !== false)
                         }
                         Texto { text: Tr.t("Calidad"); Layout.fillWidth: false; Layout.leftMargin: 12 }
@@ -907,6 +908,72 @@ GridLayout {
                             onActivated: (i) => Bridge.setSceneSettings(Bridge.sceneSettings.live, Bridge.sceneSettings.fps, values[i],
                                                                         Bridge.sceneSettings.sound !== false)
                         }
+                    }
+                    Hint {
+                        text: Tr.t("«Automático» son 60 fotogramas con gráfica dedicada y 30 con la integrada. Mientras mueves el ratón ")
+                              + Tr.t("sobre el escritorio, las escenas que lo siguen van a 60 aunque elijas menos, para que se vea fluido.")
+                    }
+                    RowLayout {
+                        spacing: 8
+                        enabled: Bridge.sceneSettings.live === true && Bridge.sceneSettings.desktopLive === true
+                        Texto { text: Tr.t("Límite de gráfica"); Layout.fillWidth: false }
+                        ComboBox {
+                            readonly property var values: [0, 25, 35, 50, -1]   // 0: automático; -1: sin límite
+                            implicitContentWidthPolicy: ComboBox.WidestText
+                            model: [Tr.t("Automático") + " (" + ((Bridge.sceneSettings.gpuLimitAuto || 0) > 0
+                                                                  ? Bridge.sceneSettings.gpuLimitAuto + " %" : Tr.t("sin límite")) + ")",
+                                    "25 %", "35 %", "50 %", Tr.t("Sin límite")]
+                            currentIndex: Math.max(0, values.indexOf(Bridge.sceneSettings.gpuLimit || 0))
+                            onActivated: (i) => Bridge.setSceneGPULimit(values[i])
+                        }
+                    }
+                    Hint {
+                        text: Tr.t("Lo más que puede usar una escena de la gráfica: si gasta más, se dibuja a menos fotogramas por segundo ")
+                              + Tr.t("(nunca menos de 10), para que el escritorio y tus programas vayan bien. «Automático» es un 35 % con la ")
+                              + Tr.t("gráfica integrada y sin límite con la dedicada. Se nota al volver a poner la escena.")
+                    }
+                    Casilla {
+                        id: gameBox
+                        text: Tr.t("Modo juego: parar la escena mientras juegas")
+                        enabled: Bridge.sceneSettings.live === true && Bridge.sceneSettings.desktopLive === true
+                        checked: Bridge.sceneSettings.gamePause !== false && enabled
+                        onToggled: Bridge.setSceneGames(checked, gamesField.text, notGamesField.text)
+                    }
+                    Hint {
+                        text: Tr.t("Con un juego o un emulador abierto, aunque vaya en ventana, la escena se para del todo y deja la gráfica ")
+                              + Tr.t("entera para él; al cerrarlo, vuelve sola. Cuentan los emuladores (RetroArch, PCSX2, Dolphin, DuckStation, ")
+                              + Tr.t("RPCS3, Ryujinx… y también los poco conocidos: los hechos con SDL o libretro), los juegos de Steam, Wine y ")
+                              + Tr.t("Proton, GameMode y cualquier programa que use mucho la gráfica.")
+                    }
+                    GridLayout {
+                        columns: 2
+                        columnSpacing: 8
+                        rowSpacing: 6
+                        Layout.fillWidth: true
+                        enabled: gameBox.checked
+                        Texto { text: Tr.t("También cuentan como juego"); Layout.fillWidth: false }
+                        TextField {
+                            id: gamesField
+                            Layout.fillWidth: true
+                            text: (Bridge.sceneSettings.games || []).join(", ")
+                            placeholderText: Tr.t("p. ej. minecraft-launcher, mi-emulador")
+                            onEditingFinished: Bridge.setSceneGames(gameBox.checked, text, notGamesField.text)
+                            Accessible.name: Tr.t("Programas que también cuentan como juego")
+                        }
+                        Texto { text: Tr.t("No cuentan"); Layout.fillWidth: false }
+                        TextField {
+                            id: notGamesField
+                            Layout.fillWidth: true
+                            text: (Bridge.sceneSettings.notGames || []).join(", ")
+                            placeholderText: Tr.t("p. ej. blender, obs")
+                            onEditingFinished: Bridge.setSceneGames(gameBox.checked, gamesField.text, text)
+                            Accessible.name: Tr.t("Programas que no cuentan como juego")
+                        }
+                    }
+                    Hint {
+                        visible: gameBox.checked
+                        text: Tr.t("Escribe el nombre del programa, separado por comas. Si la escena se para sin que juegues, el registro de la ")
+                              + Tr.t("escena dice qué programa fue: añádelo a «No cuentan».")
                     }
                     Casilla {
                         text: Tr.t("Reaccionar al sonido")

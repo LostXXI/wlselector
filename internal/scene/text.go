@@ -9,10 +9,10 @@ package scene
 
 import (
 	"encoding/json"
+	"fmt"
 	"math"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 )
 
@@ -22,20 +22,36 @@ import (
 const pointScale = 300.0 / 72.0
 
 type textDef struct {
-	value        string  // el texto (o el último que dio su script)
-	font         string  // fonts/x.ttf, systemfont_x
-	pointsize    float64 // tamaño del texto
-	padding      float64 // margen dentro de la caja
-	halign       string  // left, center, right
-	valign       string  // top, center, bottom
-	maxRows      int     // 0 = sin límite
-	maxWidth     float64 // 0 = sin límite (ajuste de línea)
-	ellipsis     bool
-	scriptedText bool
-	box          [2]float64 // la caja del autor (con el margen); la capa crece si el texto no cabe
-	measured     string     // el texto medido la última vez, y lo que ocupaba (unidades de la escena)
-	extent       [2]float64
-	measuredPt   float64
+	value     string  // el texto (o el último que dio su script)
+	font      string  // fonts/x.ttf, systemfont_x
+	pointsize float64 // tamaño del texto
+	padding   float64 // margen dentro de la caja
+	halign    string  // left, center, right
+	valign    string  // top, center, bottom
+	maxRows   int     // 0 = sin límite
+	maxWidth  float64 // 0 = sin límite (ajuste de línea)
+	// lo que dio el autor (o un script: limitwidth, maxwidth, limitrows, maxrows); maxRows y maxWidth salen de aquí
+	limitRows, limitWidth bool
+	rowsLimit             int
+	widthLimit            float64
+	ellipsis              bool
+	scriptedText          bool
+	box                   [2]float64 // la caja del autor (con el margen); la capa crece si el texto no cabe
+	measured              string     // el texto medido la última vez, y lo que ocupaba (unidades de la escena)
+	extent                [2]float64
+	measuredPt            float64
+}
+
+// applyLimits pone los límites de filas y de ancho que valen ahora, y hace que el texto se vuelva a medir.
+func (t *textDef) applyLimits() {
+	t.maxRows, t.maxWidth = 0, 0
+	if t.limitRows && t.rowsLimit > 0 {
+		t.maxRows = t.rowsLimit
+	}
+	if t.limitWidth && t.widthLimit > 0 {
+		t.maxWidth = t.widthLimit
+	}
+	t.measured = "\x00"
 }
 
 func (s *Scene) parseText(o map[string]json.RawMessage) *object {
@@ -50,18 +66,14 @@ func (s *Scene) parseText(o map[string]json.RawMessage) *object {
 	json.Unmarshal(o["font"], &t.font)
 	json.Unmarshal(o["horizontalalign"], &t.halign)
 	json.Unmarshal(o["verticalalign"], &t.valign)
-	var limitRows, limitWidth bool
-	var maxRows int
-	json.Unmarshal(o["limitrows"], &limitRows)
-	json.Unmarshal(o["maxrows"], &maxRows)
-	json.Unmarshal(o["limitwidth"], &limitWidth)
+	json.Unmarshal(o["limitrows"], &t.limitRows)
+	json.Unmarshal(o["maxrows"], &t.rowsLimit)
+	json.Unmarshal(o["limitwidth"], &t.limitWidth)
 	json.Unmarshal(o["limituseellipsis"], &t.ellipsis)
-	if limitRows && maxRows > 0 {
-		t.maxRows = maxRows
+	if v := parseProp(o["maxwidth"], 0).at(0); len(v) > 0 {
+		t.widthLimit = v[0]
 	}
-	if v := parseProp(o["maxwidth"], 0).at(0); limitWidth && len(v) > 0 && v[0] > 0 {
-		t.maxWidth = v[0]
-	}
+	t.applyLimits()
 	// el texto: "hola", {"value": "hola"} o {"script": …, "value": "hola"}
 	raw := o["text"]
 	if json.Unmarshal(raw, &t.value) != nil {
@@ -408,7 +420,8 @@ func (r *renderer) textTexture(o *object, w, h int) *texture {
 		r.texts = map[*object]*textCache{}
 	}
 	c := r.texts[o]
-	key := o.text.value + "\x00" + strconv.Itoa(w) + "x" + strconv.Itoa(h)
+	t := o.text
+	key := fmt.Sprintf("%s\x00%dx%d %g %d %g %s %s", t.value, w, h, t.maxWidth, t.maxRows, t.pointsize, t.halign, t.valign)
 	if c != nil && c.key == key {
 		return c.tex
 	}
@@ -416,9 +429,9 @@ func (r *renderer) textTexture(o *object, w, h int) *texture {
 		c.tex.gl.free()
 	}
 	pix := r.textPixels(o, w, h)
-	t := &texture{gl: upload(pix, w, h, 4, true, true, false), res: [4]float32{float32(w), float32(h), float32(w), float32(h)}}
-	r.texts[o] = &textCache{key: key, tex: t}
-	return t
+	tex := &texture{gl: upload(pix, w, h, 4, true, true, false), res: [4]float32{float32(w), float32(h), float32(w), float32(h)}}
+	r.texts[o] = &textCache{key: key, tex: tex}
+	return tex
 }
 
 type textCache struct {

@@ -101,3 +101,27 @@ func TestForScenesPreference(t *testing.T) {
 		t.Errorf("la variable «integrada» debería mandar: %q", got)
 	}
 }
+
+func TestOnDedicated(t *testing.T) {
+	nvidia := Device{Vendor: 0x10de, Dedicated: true}
+	apu := Device{Vendor: 0x1002, Dedicated: true, VRAM: 512 << 20}
+	radeon := Device{Vendor: 0x1002, Dedicated: true, VRAM: 8 << 30}
+	intel := Device{Vendor: 0x8086}
+	for _, c := range []struct {
+		name string
+		ds   []Device
+		node string
+		want bool
+	}{
+		{"dos gráficas, se elige la dedicada", []Device{intel, nvidia}, "/dev/dri/renderD129", true},
+		{"dos gráficas, la integrada", []Device{intel, nvidia}, "", false},
+		{"solo una NVIDIA", []Device{nvidia}, "", true},
+		{"solo una Radeon", []Device{radeon}, "", true},
+		{"solo un APU de AMD", []Device{apu}, "", false},
+		{"solo una Intel integrada", []Device{intel}, "", false},
+	} {
+		if got := onDedicated(c.ds, c.node); got != c.want {
+			t.Errorf("%s: %v, quiero %v", c.name, got, c.want)
+		}
+	}
+}

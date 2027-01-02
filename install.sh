@@ -880,6 +880,10 @@ if [ "$ESCRITORIO" = kde ]; then
     fi
 fi
 
+# Las escenas puestas siguen dibujando con el programa con el que arrancaron: las de una versión anterior se vuelven a
+# poner con esta (las nuevas ya lo hacen solas al ver que el programa cambió).
+[ "$SIMULAR" = 1 ] || "$BIN/wlselector" _refresh-scenes || true
+
 # El icono: si hay uno llamado «wlselector» en los temas (el que se haya puesto el usuario), ese; si no, el genérico de fondos.
 # El que se había puesto para NekoWall, su nombre de antes («nekowall»), pasa a llamarse «wlselector»: en sus carpetas de
 # iconos se renombra (y se rehace la caché de iconos de GTK, si la había); en las del sistema se usa con su nombre.

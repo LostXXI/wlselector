@@ -168,6 +168,9 @@ Window {
     // Se termina o, si el selector se queda preparado (Bridge.hudResident), se oculta hasta la próxima pulsación.
     function finish() {
         if (!Bridge.hudResident) { Qt.quit(); return }
+        // Vuelve a quedar oculto esperando: sin esto, cualquier cambio en la lista de fondos (poner uno, descargarlo,
+        // añadir una carpeta) lo volvía a mostrar solo (onWallpapersChanged → reveal).
+        startHidden = true
         hide()
         closeTimer.stop()
         revealTimer.stop()

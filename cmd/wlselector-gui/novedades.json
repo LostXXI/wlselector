@@ -1,5 +1,44 @@
 [
  {
+  "version": "0.3.14",
+  "es": [
+   "Modo juego (Ajustes → Escenas, encendido): con un juego o un emulador abierto, aunque vaya en ventana, la escena se para del todo y deja la gráfica para él. Reconoce también los emuladores poco conocidos y cualquier programa que use mucho la gráfica; puedes añadir o quitar programas. Los navegadores (un vídeo de YouTube) y Discord no cuentan como juegos.",
+   "Las escenas piden a la gráfica ir detrás de los demás programas: el juego siempre va primero.",
+   "Límite de gráfica (Ajustes → Escenas): con una gráfica integrada, una escena nunca usa más del 35 %; si lo necesita, va a menos fotogramas por segundo. Así el escritorio y tus programas siguen fluidos.",
+   "Escenas de rayos X (X-ray): ya revelan la capa oculta alrededor del ratón, como en Wallpaper Engine. La onda que sigue al ratón cae justo debajo de él aunque la escena no tenga la forma de la pantalla.",
+   "Paneles hechos con scripts (reloj, medidores, espectro, volumen que se arrastra con el ratón): ya funcionan. El de «初音.午雨» muestra además el uso de verdad de CPU, gráfica y RAM, y sus botones de música controlan lo que suene (también YouTube en el navegador; para pasar de vídeo en YouTube hace falta la extensión «Plasma Integration» del navegador).",
+   "Fotogramas en «Automático»: 60 con gráfica dedicada y 30 con la integrada (también 120 y 144).",
+   "Ratón más fluido: mientras lo mueves sobre el escritorio, las escenas que lo siguen van a 60.",
+   "Escenas más ligeras: en Wayland y X11 mostrarlas gasta hasta 4 veces menos gráfica, y en todos los escritorios dibujarlas gasta menos procesador (en Plasma con NVIDIA, un tercio menos).",
+   "Al actualizar, las escenas que tengas puestas pasan solas a la versión nueva, sin cambiar de fondo.",
+   "El selector rápido ya no se abre solo al poner, descargar o añadir un fondo."
+  ],
+  "en": [
+   "Game mode (Settings → Scenes, on): with a game or an emulator open, even in a window, the scene stops completely and leaves the GPU to it. It also recognizes lesser-known emulators and any program that uses the GPU heavily; you can add or exclude programs. Browsers (a YouTube video) and Discord don't count as games.",
+   "Scenes ask the GPU to go after other programs: the game always comes first.",
+   "GPU limit (Settings → Scenes): with an integrated GPU, a scene never uses more than 35%; if it needs more, it runs at fewer frames per second. Your desktop and programs stay smooth.",
+   "X-ray scenes: they now reveal the hidden layer around the pointer, as in Wallpaper Engine. The ripple that follows the pointer lands right under it even when the scene's shape differs from your screen.",
+   "Script-made panels (clock, meters, spectrum, a volume bar you drag with the mouse) now work. The one in “初音.午雨” also shows your real CPU, GPU and RAM usage, and its music buttons control whatever is playing (YouTube in the browser too; to skip YouTube videos, install the “Plasma Integration” browser extension).",
+   "Frame rate on “Automatic”: 60 with a dedicated GPU and 30 with an integrated one (also 120 and 144).",
+   "Smoother mouse: while you move it over the desktop, scenes that follow it run at 60.",
+   "Lighter scenes: on Wayland and X11 showing them uses up to 4 times less GPU, and on every desktop drawing them uses less CPU (on Plasma with NVIDIA, a third less).",
+   "When you update, the scenes you have set switch to the new version by themselves, without changing your wallpaper.",
+   "The quick selector no longer opens by itself when you set, download or add a wallpaper."
+  ],
+  "ja": [
+   "ゲームモード（設定 → シーン、オン）：ゲームやエミュレーターが開いている間は、ウィンドウ表示でもシーンが完全に停止し、GPU をそちらに譲ります。あまり知られていないエミュレーターや GPU を多く使うプログラムも認識し、対象の追加・除外もできます。ブラウザ（YouTube の動画など）や Discord はゲームとして扱いません。",
+   "シーンは GPU に対して他のプログラムより後回しにするよう求めます：ゲームが常に優先されます。",
+   "GPU 使用の上限（設定 → シーン）：内蔵 GPU では、シーンが GPU の 35% を超えて使うことはありません。足りない場合はフレームレートを下げるので、デスクトップや他のプログラムは快適なままです。",
+   "X 線（X-ray）シーン：Wallpaper Engine と同じように、マウスの周りに隠れたレイヤーが見えるようになりました。シーンと画面の形が違っても、マウスを追う波紋がちょうどマウスの下に出ます。",
+   "スクリプトで作られたパネル（時計、メーター、スペクトラム、マウスでドラッグする音量バー）が動くようになりました。「初音.午雨」のパネルでは CPU・GPU・RAM の実際の使用率も表示され、音楽ボタンで再生中のプレーヤーを操作できます（ブラウザの YouTube も。YouTube で次の動画に進むには、ブラウザ拡張機能「Plasma Integration」が必要です）。",
+   "フレームレートの「自動」：専用 GPU なら 60、内蔵 GPU なら 30（120 と 144 も選べます）。",
+   "マウスがより滑らかに：デスクトップ上で動かしている間、マウスに反応するシーンは 60 で動きます。",
+   "シーンが軽くなりました：Wayland と X11 では表示にかかる GPU が最大 4 分の 1 に、すべてのデスクトップで描画にかかる CPU が減りました（Plasma と NVIDIA では 3 分の 1 減）。",
+   "アップデートすると、設定中のシーンは壁紙を変えずに自動で新しいバージョンに切り替わります。",
+   "壁紙を設定・ダウンロード・追加したときに、クイックセレクターが勝手に開かなくなりました。"
+  ]
+ },
+ {
   "version": "0.3.13",
   "es": [
    "Puedes poner tu propia clave de la API de Steam (Ajustes → Steam y Wallpaper Engine): con ella el Workshop se busca en la API oficial. Sin clave, todo sigue como antes.",

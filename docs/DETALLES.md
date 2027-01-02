@@ -461,6 +461,22 @@ lo opcional (no pone iconos en el escritorio ni desactiva otros programas), con 
 primera vez. Al final, **Reiniciar WLSelector** abre la versión nueva. Solo se descarga de `github.com`,
 `api.github.com` y `*.githubusercontent.com` (también tras las redirecciones), y no se envía nada del usuario.
 
+**Las escenas puestas pasan a la versión nueva** (`cmd/wlselector/escena.go`, «Al actualizar»). Una escena dura toda la
+sesión, y su proceso seguía con el programa con el que arrancó (volver a poner la misma escena no la relanza). Ahora:
+- Cada escena mira cada 5 s su programa (el AppImage o, con un paquete o con install.sh, el ejecutable): si es otro
+  archivo y se ve igual dos veces seguidas (no a medio copiar), deja de dibujar, suelta lo suyo (sonido, música,
+  ratón) y vuelve a arrancar con el nuevo **en el mismo proceso** y con las mismas órdenes (`exec` del lanzador del
+  AppImage). Quien la muestra no lo nota: en Plasma la memoria compartida se queda en su sitio (el fondo la tiene
+  abierta) y con mpv la tubería pasa abierta (`WLSELECTOR_SCENE_FIFO_FD`) y no se vuelve a escribir la cabecera,
+  así que mpv sigue con el mismo vídeo. El fondo se queda quieto lo que tarde en cargar la escena (1–3 s), y el
+  montaje del AppImage viejo se suelta. Lo dice su registro («WLSelector se actualizó…»).
+- Las que arrancaron con una versión anterior, que aún no sabían hacerlo, las pone de nuevo el propio
+  `--integrar` (`wlselector _refresh-scenes`): a cada escena en marcha se le pregunta su versión
+  (`/proc/<pid>/exe --version`) y, si es otra, en Plasma se cierra (su fondo la vuelve a lanzar a los 3 s con el
+  programa nuevo) y en los demás escritorios se vuelve a poner en su pantalla. Las de la versión nueva no se tocan.
+- El fondo de escenas de Plasma (el módulo de C++ que carga plasmashell) se copia nuevo, pero plasmashell sigue con
+  el que cargó hasta la próxima sesión; lo que hace (leer la memoria compartida y el ratón) no cambia entre versiones.
+
 **Novedades.** La primera vez que se abre la ventana con una versión nueva (tras actualizar), sale una ventana con lo
 que trae, en el idioma elegido, y debajo lo de las versiones anteriores. Van dentro del programa
 (`cmd/wlselector-gui/novedades.json`, la más nueva primero, en español, inglés y japonés; una prueba exige que la
@@ -781,6 +797,68 @@ necesitaría tu sesión web de Steam, y nunca la pide.
     integrada). Para gastar menos batería: *Ajustes → Escenas → Dibujar las escenas con la gráfica dedicada* o
     `wlselector scene settings --gpu integrada` (`--gpu auto` vuelve a la dedicada); `WLSELECTOR_SCENE_GPU` (auto,
     integrada o un nodo como `/dev/dri/renderD129`) manda sobre lo guardado. Si no la puede abrir, usa la de Mesa.
+  - **Que no moleste a los juegos** (`internal/games`, `sceneGames` en `cmd/wlselector/escena.go`):
+    - **Prioridad baja en la gráfica**: el contexto de OpenGL se pide con `EGL_IMG_context_priority` baja si la
+      gráfica lo permite (Mesa en Intel y AMD; no hacen falta permisos para pedir menos). Los juegos y el escritorio
+      dibujan antes; la escena, con lo que sobre. El registro de la escena lo dice («prioridad baja»).
+    - **Modo juego** (*Ajustes → Escenas*, encendido de serie; `wlselector scene settings --game-pause on|off`): con
+      un juego o un emulador abierto, **esté o no a pantalla completa**, la escena se para del todo (no dibuja: 0 %
+      de gráfica, ~1 % de procesador; se queda el último fotograma y sus sonidos se callan) y vuelve sola al cerrarlo
+      (tras un vistazo más, por si solo se pasaba del lanzador al juego). Cada 2 s se miran los programas del usuario
+      en `/proc` (unos 5 ms; lo que casi no cambia, como el nombre y las bibliotecas, se vuelve a leer de vez en
+      cuando y repartido). Cuenta como juego:
+      - los de la lista del usuario (`--games "a, b"`) y una lista de emuladores y programas de juegos conocidos
+        (RetroArch, PCSX2, Dolphin, DuckStation, RPCS3, Ryujinx, Cemu, los derivados de Yuzu, Citra y Azahar, xemu,
+        Xenia, melonDS, mGBA, Vita3K, shadPS4, DOSBox, ScummVM, gamescope, Moonlight…), por su ejecutable (también
+        dentro de un AppImage o un Flatpak);
+      - los programas de Windows (Wine y Proton: su línea de órdenes acaba en `.exe`; no los que Wine arranca siempre,
+        como `services.exe`), los juegos de Steam (los lanza `reaper SteamLaunch`) y, mientras GameMode tenga algún
+        programa apuntado (su `ClientCount` por D-Bus), todo;
+      - los **poco conocidos**: los hechos con SDL 2 o 3 o que cargan núcleos de libretro (se ve en
+        `/proc/<pid>/maps`) mientras dibujan (un 5 % de la gráfica o más: así un reproductor con libmpv en pausa no
+        cuenta), y **cualquier programa que gaste mucha gráfica** (un 25 % o más en dos vistazos seguidos), se llame
+        como se llame: el núcleo cuenta lo que gasta cada uno en `/proc/<pid>/fdinfo` (`drm-engine-render` en
+        Intel, `-gfx` en AMD…; cada conexión con la gráfica una vez).
+      - Nunca cuentan el escritorio (compositores, paneles, `plasmashell`, pcmanfm-qt…), los reproductores de los
+        fondos y de vídeo (mpv, mpvpaper, Celluloid, Haruna, VLC…), WLSelector, el cliente de Steam, los
+        navegadores (también sus procesos de contenido, como «Isolated Web Co» de Firefox: un vídeo de YouTube gasta
+        gráfica), los programas de chat y llamadas (compartir pantalla en Discord) y los de grabar o emitir (OBS…), ni
+        los de la lista «no cuentan» del usuario (`--not-games`). Las listas del usuario mandan: quien juega en el
+        navegador puede añadirlo a la suya. El registro de la escena dice qué programa la paró.
+    - **Límite de gráfica** (*Ajustes → Escenas*; `wlselector scene settings --gpu-limit auto|off|N`): una escena
+      pesada en una gráfica integrada se lo comía todo («miku cybercore», unos 15 ms de gráfica por fotograma a 1080p
+      en una UHD 620). Cada 2 s la escena mira lo que gasta ella sola (`/proc/self/fdinfo`, ver `gpu.DRMTime`) y, si
+      pasa del límite, se dibuja a los fotogramas por segundo que caben (de golpe; nunca menos de 10) y vuelve a
+      subir de 5 en 5 si le sobra; mientras está limitada, el ratón tampoco la sube a 60. Lo dice su registro («la
+      escena va a N fotogramas por segundo para no gastar más del 35 %…»). «Automático»: un 35 % con la gráfica
+      integrada (con mpv, mostrarla gasta además un 4–12 %) y sin límite con la dedicada; también 25, 35 o 50 % o
+      sin límite. Con el controlador de NVIDIA no se puede medir (no lo cuenta), y no hay límite. Medido en una
+      UHD 620 a 1920×1080 en Wayfire: «miku cybercore» pasa a 22–23 fotogramas y a un 30 % de la gráfica; «Kuromi
+      Pixel» (un 16 % a 30 fotogramas) no cambia.
+    - **Ritmo**: «Automático» (de serie) son 60 fotogramas con una gráfica dedicada y 30 con la integrada (una AMD
+      sola cuenta como dedicada con 3 GiB de memoria propia o más: si no, es un APU). Se puede elegir 15, 30, 60, 120
+      o 144. Los 30 fps que guardaban siempre las versiones de antes pasan a «Automático» una vez. Mientras el ratón
+      se mueve sobre el escritorio, las escenas que lo siguen (paralaje, cámara, efectos o scripts que lo leen) se
+      dibujan a 60 durante un segundo aunque se haya elegido menos. En Wayfire el ratón se le pregunta aparte, 125
+      veces por segundo mientras se mueve (30 quieto y casi nunca con la escena en pausa), y en Cinnamon 60: la
+      escena no espera la respuesta en cada fotograma. `WLSELECTOR_SCENE_STATS=1` escribe en el registro los
+      fotogramas por segundo de verdad.
+    - **Lo que cuesta mostrarla** (escritorios con mpv): mpv muestra la escena sin sus filtros de calidad para
+      películas (escalado lanczos, tramado, corrección de la luz): la escena ya llega a su tamaño, y con ellos mpv
+      gastaba más gráfica que la propia escena (41 % contra 20 % en una UHD 620). La tubería es de 1 MiB (de serie,
+      64 KiB: unas noventa esperas por fotograma a 1600×2400). En Plasma, el fotograma se lee de la gráfica sin
+      esperar a que termine de dibujarlo, con dos búferes alternos (como ya se hacía para mpv; se entrega el
+      anterior, un fotograma de retraso): el controlador de NVIDIA esperaba dando vueltas, gastando procesador
+      (`WLSELECTOR_SCENE_SYNC_READ=1` lee como antes). Y las funciones de OpenGL de cada capa se llaman
+      directamente (`purego.SyscallN`, en `internal/scene/glrapido.go`): con `RegisterFunc` cada llamada preparaba
+      sus argumentos con reflexión. `WLSELECTOR_GL_REFLEXION=1` vuelve a las de antes, por si alguna gráfica se lleva
+      mal con las directas.
+    - Medido en la UHD 620, a 1600×2400 en Wayfire: «Pixels» de 17 a 27 fotogramas por segundo, «miku cybercore» de
+      13 a 17 (ahí el límite son sus efectos en la gráfica); a 1080p, sin mostrarla, «Pixels» de 46 a 30 ms por
+      fotograma y de 26 a 17 ms de procesador. En KDE Plasma con una GTX 1050 (i5-8300H, dos pantallas 1080p, una
+      escena en cada una, a 60 fotogramas): «miku cybercore» de 59–65 % a 42 % de procesador y «Pixel retro» de 31 %
+      a 27 %; sin mostrarla, 4,8 → 3,0 ms de procesador por fotograma. Lo que más cuesta ahí es subir cada
+      fotograma a la gráfica del escritorio (plasmashell: unos 4 ms de procesador por fotograma y pantalla).
   - **Partículas** (`internal/scene/particles.go`, propio, a partir de la documentación pública del editor de partículas
     y de los archivos de las escenas): emisores en esfera y en caja (ritmo, ráfaga, duración, retraso), inicializadores
     (vida, tamaño, color, opacidad, velocidad, giro, velocidad angular, velocidad turbulenta; con exponente), operadores
@@ -796,6 +874,34 @@ necesitaría tu sesión web de Steam, y nunca la pide.
     desplazada según su textura de normales; también hay partículas en fila entre dos puntos (rayos eléctricos), en
     estrella alrededor de un punto y con estela (estrellas fugaces). Probado con las 42 escenas
     con partículas de una biblioteca real y comparado con las vistas previas de sus autores.
+  - **Capas que usan otra capa** (el efecto **rayos X**, `xray`, y los que mezclan con una capa): en Wallpaper Engine
+    el autor elige otra capa como textura (`_rt_imageLayerComposite_<id>_a`), casi siempre una oculta (la versión que
+    se revela alrededor del ratón). Se dibuja esa capa con sus efectos en sus propios búferes, una vez por fotograma
+    (`composite.go`); antes se cambiaba por la escena de debajo y el efecto no hacía nada. Los efectos que siguen al
+    ratón reciben además la matriz de verdad de su capa en la pantalla (`g_EffectTextureProjectionMatrix` y su
+    inversa, antes la identidad): el círculo de los rayos X y la onda del ratón caen justo bajo el ratón aunque la
+    capa no ocupe toda la pantalla (una escena vertical en una pantalla apaisada). Comprobado con «Ruzhai Arknights
+    Ling 3 (X-ray)» y comparando fotogramas de 12 escenas antes y después (iguales, salvo su propio ruido).
+  - **Paneles hechos con scripts** («初音.午雨»: reloj, fecha, medidores, espectro, volumen de la lluvia que se arrastra
+    con el ratón, música): los scripts pueden crear sus propias mallas (`engine.registerAsset` da el material,
+    `thisScene.createModelData` los triángulos de un `Float32Array`, `createLayer({model})` la capa y `applyData` los
+    cambia; `scriptmodel.go`), buscar capas por su número (`getLayerByID`) y cambiar el ancho y las filas máximas de
+    un texto (`limitwidth`, `maxwidth`, `limitrows`, `maxrows`). Antes faltaba `registerAsset` y el script se paraba
+    entero: el reloj se quedaba en 00:00 y se dibujaban a la vez los 60 dígitos y las 78 marcas de los medidores. Los
+    scripts se corren con goja, más lento que el JavaScript de Wallpaper Engine: este panel gasta unos 5 ms de
+    procesador por fotograma en scripts (a 60). Al arrancar (su `init`) un script puede tardar hasta 3 s; en cada
+    fotograma, 250 ms.
+  - **Ajustes de WLSelector para escenas concretas** (`parches.go`): cuando el diseño de una escena no puede funcionar
+    en Wallpaper Engine y el autor lo apagó en su script, pero WLSelector sí puede darle lo que le falta. El ajuste
+    cambia trozos exactos del script (si el autor lo actualiza y alguno ya no está, no se aplica) y puede dar a los
+    scripts el uso del equipo (`hud_cpu`, `hud_gpu`, `hud_ram`, en %, cada 2 s: `internal/sysload`; la gráfica es la
+    que dibuja la escena: NVML con NVIDIA, `gpu_busy_percent` con AMD, el tiempo de dibujo de los programas con Intel)
+    y atajos que mandan anterior, siguiente o pausa al reproductor que suena (MPRIS, `media.Watcher.Control`; también
+    YouTube en el navegador), lo mismo que las teclas multimedia del teclado. Firefox con YouTube nunca deja pasar de
+    vídeo por MPRIS (`CanGoNext` falso, y `Next` contesta «not available now»): con la extensión «Plasma Integration»
+    del navegador (paquete `plasma-browser-integration`), YouTube sale además como otro reproductor que sí sabe, y
+    anterior y siguiente van al que esté sonando y pueda (`controlTarget`). El primero es el de «初音.午雨»: vuelven su uso de CPU, GPU y RAM, los botones de música,
+    los separadores y el icono del tiempo, en el sitio del diseño.
   - **En vivo** (si el escritorio sabe; si no, el bucle grabado): la escena se dibuja en cada momento con el ratón
     (paralaje, efectos y partículas que lo siguen, scripts) y el **sonido**. El **paralaje** (el efecto 3D: las capas
     se desplazan con el ratón según su profundidad) mueve cada capa, con el ratón en un borde de la pantalla,
@@ -803,7 +909,7 @@ necesitaría tu sesión web de Steam, y nunca la pide.
     recorren de arriba abajo, como en Wallpaper Engine. Las capas enganchadas a otra se mueven con ella (no tienen
     profundidad propia). En X11 y en KDE Plasma sigue al ratón también encima de las ventanas: en Plasma (Wayland
     no deja a ningún programa saber dónde está el ratón) KWin se lo cuenta al fondo con un pequeño script que se
-    carga mientras hay una escena puesta y se quita con ella, sin tocar la configuración de KWin (como mucho 30
+    carga mientras hay una escena puesta y se quita con ella, sin tocar la configuración de KWin (como mucho 60
     avisos por segundo, y solo cuando el ratón se mueve). En los demás compositores Wayland (sway, Wayfire,
     Hyprland, niri…), solo sobre el escritorio: encima de una ventana se queda donde estaba. Los clics y los
     eventos de las capas, en todos, solo sobre el escritorio. **La cámara sigue al ratón** (opción de WLSelector:
