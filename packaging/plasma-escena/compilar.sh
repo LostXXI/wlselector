@@ -18,6 +18,6 @@ trap 'rm -rf "$TMP"' EXIT
 rm -rf "$OUT"
 mkdir -p "$OUT"
 cp -r "$DIR/paquete/." "$OUT/"
-g++ -std=c++17 -O2 -fPIC -shared -I"$TMP" "$DIR/escena.cpp" -o "$OUT/contents/ui/escena/libwlselectorescena.so" \
+"${CXX:-g++}" -std=c++17 -O2 -fPIC -shared -I"$TMP" "$DIR/escena.cpp" -o "$OUT/contents/ui/escena/libwlselectorescena.so" \
     $(pkg-config --cflags --libs Qt6Quick Qt6Qml Qt6DBus)
 echo "$OUT"

@@ -249,6 +249,76 @@ GridLayout {
                         text: Tr.t("Desactivado al principio, como en Steam. Mientras esté desactivado, esos fondos no se descargan y su ")
                               + Tr.t("vista previa no se muestra. Solo afecta al Workshop de Steam: Wallhaven y yande.re siguen mostrando solo contenido apto para todos.")
                     }
+
+                    // Clave de la API de Steam de cada usuario (opcional): WLSelector no trae ninguna.
+                    Texto { text: Tr.t("Tu clave de la API de Steam (opcional)"); font.weight: Font.DemiBold; Layout.topMargin: 10 }
+                    Hint {
+                        text: Bridge.steam.apiKey
+                              ? Tr.t("Guardada (") + Bridge.steam.apiKey + Tr.t("): el Workshop se busca con la API oficial de Steam. Si algún día falla, se busca en la página pública y te avisa.")
+                              : Tr.t("Sin clave, WLSelector busca en la página pública del Workshop, como siempre. Con tu propia clave busca en la API ")
+                                + Tr.t("oficial de Steam, que no depende de cómo dibuje Valve su página. Es gratis y solo sirve para buscar: para descargar ")
+                                + Tr.t("sigue haciendo falta tu sesión de Steam.")
+                    }
+                    ColumnLayout {
+                        visible: !Bridge.steam.apiKey
+                        Layout.fillWidth: true
+                        spacing: 8
+                        Texto {
+                            textFormat: Text.StyledText
+                            onLinkActivated: link => Qt.openUrlExternally(link)
+                            text: Tr.t("<b>Cómo conseguirla</b> (un minuto):<br>")
+                                  + Tr.t("1. Abre <a href=\"https://steamcommunity.com/dev/apikey\">steamcommunity.com/dev/apikey</a> e inicia sesión con tu cuenta de Steam.<br>")
+                                  + Tr.t("2. En «Domain Name» escribe cualquier nombre (por ejemplo, wlselector), marca la casilla de las condiciones y pulsa «Register».")
+                        }
+                        Image {
+                            source: "imagenes/clave-steam-1.png"
+                            Layout.preferredWidth: Math.min(implicitWidth, parent.width)
+                            Layout.preferredHeight: implicitHeight * Layout.preferredWidth / Math.max(1, implicitWidth)
+                            fillMode: Image.PreserveAspectFit
+                            smooth: true
+                        }
+                        Texto {
+                            text: Tr.t("3. Copia la clave que aparece junto a «Key» (32 letras y números) y pégala abajo. No la compartas con nadie: ")
+                                  + Tr.t("va unida a tu cuenta. Si un día quieres anularla, «Revoke My Steam Web API Key» en esa misma página.")
+                        }
+                        Image {
+                            source: "imagenes/clave-steam-2.png"
+                            Layout.preferredWidth: Math.min(implicitWidth, parent.width)
+                            Layout.preferredHeight: implicitHeight * Layout.preferredWidth / Math.max(1, implicitWidth)
+                            fillMode: Image.PreserveAspectFit
+                            smooth: true
+                        }
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 8
+                            TextField {
+                                id: apiKeyField
+                                Layout.fillWidth: true
+                                placeholderText: Tr.t("Ingrese aquí su API key")
+                                echoMode: TextInput.Password
+                                inputMethodHints: Qt.ImhSensitiveData | Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase
+                                enabled: !Bridge.steamKeyBusy
+                                onAccepted: if (text.trim() !== "") Bridge.setSteamApiKey(text)
+                            }
+                            Button {
+                                text: Bridge.steamKeyBusy ? Tr.t("Probando…") : Tr.t("Probar y guardar")
+                                highlighted: true
+                                enabled: !Bridge.steamKeyBusy && apiKeyField.text.trim() !== ""
+                                onClicked: Bridge.setSteamApiKey(apiKeyField.text)
+                            }
+                        }
+                        Texto {
+                            visible: Bridge.steamKeyError !== ""
+                            color: "#e0575e"
+                            text: "⚠ " + Bridge.steamKeyError
+                        }
+                    }
+                    Button {
+                        visible: !!Bridge.steam.apiKey
+                        text: Tr.t("Quitar la clave")
+                        icon.name: "edit-delete"
+                        onClicked: { apiKeyField.text = ""; Bridge.removeSteamApiKey() }
+                    }
                 }
 
                 Seccion {
@@ -279,6 +349,12 @@ GridLayout {
                     Hint {
                         visible: Bridge.updateSupported
                         text: Tr.t("Hasta la 1.0, todas las versiones son de prueba: sin esta casilla no te llegaría ninguna.")
+                    }
+                    Button {
+                        text: Tr.t("Ver novedades")
+                        icon.name: "help-about"
+                        visible: Bridge.changelog.length > 0
+                        onClicked: win.showChangelog()
                     }
                     RowLayout {
                         visible: Bridge.updateSupported

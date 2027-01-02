@@ -461,6 +461,13 @@ lo opcional (no pone iconos en el escritorio ni desactiva otros programas), con 
 primera vez. Al final, **Reiniciar WLSelector** abre la versión nueva. Solo se descarga de `github.com`,
 `api.github.com` y `*.githubusercontent.com` (también tras las redirecciones), y no se envía nada del usuario.
 
+**Novedades.** La primera vez que se abre la ventana con una versión nueva (tras actualizar), sale una ventana con lo
+que trae, en el idioma elegido, y debajo lo de las versiones anteriores. Van dentro del programa
+(`cmd/wlselector-gui/novedades.json`, la más nueva primero, en español, inglés y japonés; una prueba exige que la
+versión de `VERSION` tenga las suyas), así que se ven sin conexión. La última vista se guarda en los ajustes
+(`changelog/seen`). Recién instalado no sale: no hay nada «nuevo». Se vuelven a ver en *Ajustes → Actualizaciones →
+Ver novedades*.
+
 ## Versión portable
 
 Si junto a `wlselector` y `wlselector-gui` hay un archivo llamado `portable` (vacío), WLSelector no escribe nada en tu carpeta
@@ -670,6 +677,17 @@ necesitaría tu sesión web de Steam, y nunca la pide.
 - **Sin clave de Steam:** la búsqueda lee la página pública del Workshop (la misma que ves en el navegador), que trae los
   resultados en un bloque de datos; los detalles de cada fondo salen de la API pública de Steam. Si Valve cambia esa
   página, WLSelector lo dice («hace falta actualizar WLSelector») en vez de enseñar resultados raros.
+- **Con tu clave de la API de Steam (opcional):** en *Ajustes → Steam y Wallpaper Engine*, con un pequeño tutorial y
+  capturas (`app/qml/imagenes`). La clave se crea gratis en [steamcommunity.com/dev/apikey](https://steamcommunity.com/dev/apikey).
+  Con ella la búsqueda usa la API oficial (`IPublishedFileService/QueryFiles`, `internal/steam/apikey.go`), que no
+  depende de cómo dibuje Valve su página; los mismos filtros, órdenes y reglas (solo Wallpaper Engine, sin ajustes ni
+  recursos, contenido para adultos solo si lo permites). Si la clave falla (anulada, demasiadas búsquedas, sin conexión
+  con la API), se busca en la página pública y la línea de estado del Workshop dice por qué. WLSelector no trae ninguna
+  clave (las condiciones de Steam no dejan compartirlas): la de cada uno se prueba con una búsqueda antes de guardarla y
+  se guarda en `~/.config/wlselector/steam-api-key`, que solo lee tu usuario; en la ventana se ve tapada («••••1A2B») y
+  nunca sale en mensajes ni registros (ni en los errores de red, que traen la dirección entera). Desde la terminal,
+  `wlselector steam key set` la lee de la entrada (no de la orden, que vería cualquiera en la lista de procesos) y
+  `wlselector steam key remove` la quita. Descargar sigue necesitando la sesión de Steam.
 - **Miniaturas fijas:** muchas vistas previas son GIF animados que empiezan en negro (un fundido). En la cuadrícula se
   enseña un fotograma del medio que no sea oscuro, guardado como JPG pequeña (5-35 KB) en `~/.cache/wlselector/steam-miniaturas`
   (lo que no se usa en 30 días se borra). Así no ocupan memoria: un GIF animado guarda todos sus fotogramas (~7 MB). El
@@ -726,6 +744,14 @@ necesitaría tu sesión web de Steam, y nunca la pide.
   su vista previa quieta: antes, mpv se quedaba esperando y el fondo en negro. Con mpv en pausa no cuenta: se mira
   que esté dibujado, no que mpv lo haya leído. Una textura que hace caer al descompresor es un error de esa textura,
   no del programa entero.
+- **Escenas más ligeras en gráficas integradas:** las simulaciones de los efectos (la onda que sigue al ratón, los
+  fluidos) se calculan al tamaño que pide su `effect.json` («fit»: 512 o 256 píxeles como mucho), como Wallpaper
+  Engine, y no al de la capa (diez veces más píxeles). Y en vivo con mpv, el fotograma se lee de la gráfica sin
+  esperar: se copia a uno de dos búferes mientras se dibuja el siguiente, y se entrega el anterior (33 ms de retraso a
+  30 fps). En una Intel UHD 620 a 1080p, las escenas de prueba pasaron de 11–25 a 4–18 ms por fotograma. WLSelector
+  usa OpenGL, no Vulkan; Wallpaper Engine dibuja directamente en la pantalla y WLSelector tiene que darle cada
+  fotograma a mpv (así va debajo de los iconos en Wayland y X11): eso cuesta algo más. Si aún va justa, *Ajustes →
+  Escenas* baja la calidad (se dibuja más pequeña y se amplía) o los fotogramas por segundo.
 - **Proyectos de Wallpaper Engine en una carpeta de la biblioteca:** cada uno es un solo fondo: su escena (también las
   del editor, en archivos sueltos con `scene.json`) o su vídeo. Su `preview.jpg`/`preview.gif`, sus texturas y lo demás
   no entran; los que no son escena ni vídeo (web, programas, presets) se saltan. Las vistas previas que añadió una
@@ -869,7 +895,19 @@ necesitaría tu sesión web de Steam, y nunca la pide.
     su sitio (Wallpaper Engine tampoco lo guarda). `applyUserProperties` se llama una vez al empezar, cuando ya
     arrancaron todos los scripts, con todas las opciones. Aún no hay cómo elegir otra imagen desde la ventana
     (sí con `wlselector scene set`); el GIF o el vídeo de una opción pierde la transparencia.
-  - **Lo que aún no dibuja:** las deformaciones por vértice de algunas marionetas («blend shapes»; la malla se ve
+  - **Presets que ya tienes en una carpeta** (los de `projects/myprojects`, o suscripciones del cliente de Steam):
+    entran en la biblioteca si su escena base está al lado (la carpeta con el número de su `"dependency"`) o en el
+    Workshop de WLSelector o de Steam; si no, cuentan como no soportados. Al ponerlos, WLSelector arma en
+    `~/.cache/wlselector/plantillas/` una carpeta con la base (con enlaces, sin copiarla), los archivos del preset
+    (copiados, sin seguir enlaces y 512 MB como mucho: el motor solo usa una imagen de dentro de la carpeta de la
+    escena) y su `project.json` con los valores. Se rehace sola si cambia el preset o su base; la carpeta del usuario
+    no se toca.
+  - **`Date.now()` en los scripts:** al dibujar un fotograma suelto o el bucle grabado, da la hora de la escena (la de
+    arrancar más el segundo que se dibuja), no la del reloj. Si no, un script que cambia algo cada segundo de reloj
+    (las palabras de «Pixels») se quedaba con el texto de relleno. En vivo, es la hora de siempre.
+  - **Lo que aún no dibuja:** las escenas 3D (con cámara en perspectiva, sin `orthogonalprojection`, como «PS2
+    Clock»): dibujadas planas no se parecían en nada, así que en vivo se pone su vista previa y el registro lo dice
+    (en Plasma, un aviso). También las deformaciones por vértice de algunas marionetas («blend shapes»; la malla se ve
     sin ellas) y algunos efectos de terceros con código que solo acepta HLSL. Se dibuja sin ello y se avisa:
     antes de descargar si la escena ya está en el equipo, y al terminar si no.
 - **Fondos web y programas:** no se pueden usar.
@@ -923,20 +961,31 @@ escenas…) conservan sus propias licencias.
 
 ## Paquete para Void / neko-void
 
-`packaging/void/wlselector/` es una plantilla de `xbps-src`. Con ella se instala WLSelector sin compilar nada en cada equipo.
+`packaging/void/wlselector/` es una plantilla de `xbps-src`. Con ella WLSelector se instala con `xbps-install`, con el
+Qt de Void, y se actualiza con el sistema (`xbps-install -Su`; la ventana no ofrece actualizar: eso es solo para el
+AppImage). Instala `wlselector` y `wlselector-gui` en `/usr/bin`, el menú, el icono, el atajo de KDE y el fondo de
+escenas en vivo de Plasma (`/usr/share/plasma/wallpapers/org.wlselector.escena`).
 
 Para publicar una versión:
 
-1. Crea y sube la etiqueta: `git tag v0.1.0 && git push origin v0.1.0`.
-2. Copia la carpeta `wlselector` en `srcpkgs/` de [void-packages](https://github.com/void-linux/void-packages), pon en `version` el
-   número de la etiqueta y calcula la suma del archivo: `xgensum -i wlselector` (del paquete `xtools`).
-3. Pruébala: `./xbps-src pkg wlselector` y `sudo xbps-install --repository=hostdir/binpkgs wlselector`.
-4. Para neko-void, mándala a [neko-pkgs](https://github.com/Neko-Void-Linux/neko-pkgs) con un *pull request* (lee antes su
+1. Crea y sube la etiqueta (`git tag -a v0.3.12 …`, `git push --follow-tags`).
+2. Copia la carpeta `wlselector` en `srcpkgs/` de [void-packages](https://github.com/void-linux/void-packages), pon en
+   `version` el número de la etiqueta y calcula la suma del archivo: `xgensum -i wlselector` (del paquete `xtools`), o
+   `sha256sum` del `.tar.gz` de la etiqueta.
+3. La licencia (PolyForm Noncommercial) no es libre: la plantilla lleva `restricted=yes`, así que hay que permitirlo
+   con `echo XBPS_ALLOW_RESTRICTED=yes >> etc/conf`. El repositorio oficial de Void no acepta paquetes así.
+4. Pruébala: `./xbps-src binary-bootstrap` (una vez), `./xbps-src pkg wlselector` y
+   `sudo xbps-install --repository=hostdir/binpkgs wlselector`.
+5. Para neko-void, mándala a [neko-pkgs](https://github.com/Neko-Void-Linux/neko-pkgs) con un *pull request* (lee antes su
    `CONTRIBUTING.md` y su política sobre IA: piden que la descripción la escribas tú y que los commits vayan firmados con `git commit -s`).
 
-El paquete no instala los programas de vídeo, porque dependen del escritorio: los indica al instalarse. Tampoco toca la
-configuración de cada usuario. Antes de quitarlo, cada uno puede devolver su escritorio a como estaba con `wlselector colors off`,
-`wlselector x11-shortcut --remove` y, si usa los iconos de WLSelector, desactivándolos en Ajustes.
+El paquete trae las bibliotecas que se abren al usarlas (EGL y OpenGL para las escenas, texto, vídeo y sonido) y no
+instala los programas de vídeo de cada escritorio: los indica al instalarse (`INSTALL.msg`). Tampoco toca la
+configuración de cada usuario: el atajo Meta+Alt+W se registra en la ventana. Las pruebas no se pasan al construirlo
+(necesitan una gráfica y una sesión). La 0.3.12 se probó en un contenedor de Void limpio: se instala con sus
+dependencias, no le falta ninguna biblioteca, importa y dibuja escenas y la ventana arranca. Antes de quitarlo, cada
+uno puede devolver su escritorio a como estaba con `wlselector colors off`, `wlselector x11-shortcut --remove` y, si usa
+los iconos de WLSelector, desactivándolos en Ajustes.
 
 ## Notas de desarrollo
 

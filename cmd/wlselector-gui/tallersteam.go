@@ -99,7 +99,11 @@ func (s *steamShop) received(gen, page int, r steam.Results, err error) {
 		}
 	}
 	s.rows.Append(rows)
-	s.o.Set(map[string]any{"loading": false, "error": "", "searched": true, "count": len(s.seen), "total": r.Total,
+	keyError := ""
+	if r.KeyError != "" {
+		keyError = tr(r.KeyError)
+	}
+	s.o.Set(map[string]any{"loading": false, "error": "", "keyError": keyError, "searched": true, "count": len(s.seen), "total": r.Total,
 		"more": s.page < s.pages})
 	s.markDownloaded()
 }

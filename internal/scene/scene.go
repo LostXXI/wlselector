@@ -13,6 +13,7 @@ package scene
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"os"
@@ -40,6 +41,7 @@ type Scene struct {
 	objects        []*object
 	byID           map[int]*object
 	Missing        []string // piezas que no se dibujarán, en español («partículas», «textos y relojes»…)
+	Perspective    bool     // es 3D: su cámara es en perspectiva, y plana no se parece a la del autor (ver Drawable)
 	assets         *assets
 	unsupportedSet map[string]bool
 	problems       []string   // errores detallados (shaders que no compilan…), para depurar
@@ -152,6 +154,7 @@ type effectDef struct {
 	FBOs   []struct {
 		Name  string  `json:"name"`
 		Scale float64 `json:"scale"`
+		Fit   float64 `json:"fit"` // el búfer cabe en un cuadrado de este lado (simulaciones: la onda del ratón, fluidos)
 	} `json:"fbos"`
 	materials []*material
 }
@@ -307,6 +310,7 @@ func (s *Scene) readCamera(g *sceneGeneral) {
 		s.Width, s.Height = o.Width, o.Height
 	} else {
 		s.missing("cámara en perspectiva (se dibuja plana)")
+		s.Perspective = true
 	}
 	s.zoom = 1
 	if z := floats(g.Zoom); len(z) > 0 && z[0] > 0.05 && z[0] < 20 {
@@ -410,6 +414,18 @@ func (s *Scene) keepUndrawn(o map[string]json.RawMessage, sound *soundLayer) {
 func has(o map[string]json.RawMessage, key string) bool {
 	v, ok := o[key]
 	return ok && string(v) != "null" && string(v) != `""` && string(v) != "false"
+}
+
+// ErrPerspective: la escena es 3D y aún no se dibuja en vivo; se pone su vista previa («PS2 Clock»: dibujada plana era
+// un fondo liso).
+var ErrPerspective = errors.New("la escena es 3D (cámara en perspectiva) y aún no se puede dibujar")
+
+// Drawable dice si la escena se puede poner en vivo (ErrPerspective si no).
+func (s *Scene) Drawable() error {
+	if s.Perspective {
+		return ErrPerspective
+	}
+	return nil
 }
 
 func (s *Scene) missing(what string) {

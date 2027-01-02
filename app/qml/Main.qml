@@ -408,6 +408,47 @@ ApplicationWindow {
         { text: Tr.t("Acerca de"), icon: "acerca", hint: "" }
     ]
     function iconUrl(name) { return Qt.resolvedUrl("iconos/" + name + ".svg") }
+    function showChangelog() { changelogDialog.open() }
+
+    // Novedades de la versión: se abren solas la primera vez tras actualizar, y desde Ajustes → Actualizaciones.
+    Dialogo {
+        id: changelogDialog
+        wanted: 560
+        title: Bridge.changelog.length ? Tr.t("Novedades de WLSelector ") + Bridge.changelog[0].version : ""
+        Repeater {
+            model: Bridge.changelog.slice(0, 5)
+            delegate: ColumnLayout {
+                required property var modelData
+                required property int index
+                Layout.fillWidth: true
+                spacing: 6
+                Texto {
+                    visible: index > 0
+                    Layout.topMargin: 8
+                    font.weight: Font.DemiBold
+                    text: Tr.t("Versión ") + modelData.version
+                }
+                Repeater {
+                    model: modelData[Tr.lang] || modelData.es
+                    delegate: Texto {
+                        required property string modelData
+                        Layout.fillWidth: true
+                        text: "•  " + modelData
+                    }
+                }
+            }
+        }
+        footer: DialogButtonBox {
+            Button { text: Tr.t("Entendido"); DialogButtonBox.buttonRole: DialogButtonBox.AcceptRole }
+        }
+        onClosed: Bridge.changelogSeen()
+    }
+    Timer {
+        // Cuando la ventana ya se ve (un diálogo abierto antes no se coloca bien).
+        interval: 600
+        running: Bridge.changelogAtStart
+        onTriggered: if (Bridge.changelogAtStart && !changelogDialog.visible) changelogDialog.open()
+    }
 
     GridLayout {
         anchors.fill: parent

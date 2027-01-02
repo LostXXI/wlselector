@@ -82,3 +82,25 @@ func TestSyncDropsProjectPreviews(t *testing.T) {
 		t.Fatalf("%v %+v", got, r)
 	}
 }
+
+// Una plantilla (preset) de myprojects entra como escena si su fondo base está al lado; sin él, no se puede poner.
+func TestLocalPresetProjects(t *testing.T) {
+	d := tmp(t)
+	writeProject(t, filepath.Join(d, "3122339805"), `{"type":"scene","file":"scene.json","workshopid":"3122339805"}`)
+	touch(t, d, "3122339805", "scene.json")
+	writeProject(t, filepath.Join(d, "3237277686"), `{"dependency":"3122339805","preset":{"color":"1 0 1"},"title":"Kuromi"}`)
+	touch(t, d, "3237277686", "files", "kuromi.gif")
+	touch(t, d, "3237277686", "preview.jpg")
+	writeProject(t, filepath.Join(d, "2849011459"), `{"dependency":"999000111","preset":{"a":1}}`) // su base no está
+	touch(t, d, "2849011459", "preview.jpg")
+
+	lib := memory(t)
+	r := must(lib.Import(d))
+	want := []string{filepath.Join(d, "3122339805", "project.json"), filepath.Join(d, "3237277686", "project.json")}
+	if got := paths(t, lib); !slices.Equal(got, want) {
+		t.Fatalf("biblioteca: %v\nquería: %v", got, want)
+	}
+	if r.Unsupported != 1 {
+		t.Fatalf("la plantilla sin base debería contar como no soportada: %+v", r)
+	}
+}

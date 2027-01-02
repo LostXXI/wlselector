@@ -979,12 +979,19 @@ func (r *renderer) applyEffect(e *effectUse, in, out *target, w, h int) (bool, e
 	return wrote, nil
 }
 
-// effectBuffers son los búferes propios del efecto (los «fbos» de su effect.json), a su escala del de la capa.
+// effectBuffers son los búferes propios del efecto (los «fbos» de su effect.json), a su escala del de la capa y, si
+// tienen «fit», dentro de un cuadrado de ese lado (con la misma forma), como en Wallpaper Engine: las simulaciones (la
+// onda del ratón, los fluidos) se calculan así de pequeñas. A tamaño de capa costaban diez veces más y se veían
+// distintas (la onda avanza por píxeles de su búfer).
 func (r *renderer) effectBuffers(e *effectUse, w, h int) (map[string]*target, error) {
 	fbos := map[string]*target{}
 	for _, f := range e.def.FBOs {
 		scale := math.Max(f.Scale, 1)
-		t, err := r.buffer(f.Name, max(1, int(float64(w)/scale)), max(1, int(float64(h)/scale)))
+		bw, bh := float64(w)/scale, float64(h)/scale
+		if m := math.Max(bw, bh); f.Fit > 0 && m > f.Fit {
+			bw, bh = bw*f.Fit/m, bh*f.Fit/m
+		}
+		t, err := r.buffer(f.Name, max(1, int(math.Round(bw))), max(1, int(math.Round(bh))))
 		if err != nil {
 			return nil, err
 		}

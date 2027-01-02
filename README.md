@@ -170,6 +170,9 @@ instalar Steam, ni abrir Wallpaper Engine.
 3. Para las **escenas**, pulsa **Instalar Wallpaper Engine**. Descarga unos 780 MB (verás la barra de progreso) y
    se queda solo con lo que necesitan las escenas: unos 90 MB. Los vídeos del Workshop no lo necesitan.
 4. Busca un fondo, elígelo y pulsa **Descargar y aplicar**.
+5. (Opcional) En *Ajustes → Steam y Wallpaper Engine* puedes poner **tu propia clave de la API de Steam** (gratis, en
+   [steamcommunity.com/dev/apikey](https://steamcommunity.com/dev/apikey); la ventana explica cómo). Con ella la
+   búsqueda usa la API oficial de Steam. Sin clave, busca en la página pública del Workshop, como siempre.
 
 > La primera vez se descarga SteamCMD, el descargador oficial de Valve (unos 200 MB). Es un programa de 32 bits: si
 > faltan sus librerías, WLSelector te dice qué instalar.
@@ -240,6 +243,9 @@ En *Ajustes → Actualizaciones* hay dos casillas, **«Buscar actualizaciones al
 versiones de prueba»**, y las dos vienen activadas. Hasta la 1.0 todas las versiones son de prueba: si desmarcas la segunda, no te llegará ninguna hasta
 entonces. WLSelector solo lee la lista pública de versiones de GitHub: no envía nada tuyo. Más detalles en
 [WLSelector en AppImage](docs/APPIMAGE.md#5-actualizar).
+
+Después de actualizar, la primera vez que abres WLSelector sale una ventana con **las novedades** de la versión, en tu
+idioma. Puedes volver a verlas en *Ajustes → Actualizaciones → Ver novedades*.
 
 ### Icono propio
 

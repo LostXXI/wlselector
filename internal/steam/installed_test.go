@@ -7,7 +7,9 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/LostXXI/wlselector/internal/sys"
 )
@@ -131,5 +133,89 @@ func TestEngineAroundScene(t *testing.T) {
 	}
 	if got := EngineAssetsFor(t.TempDir()); got != "" {
 		t.Fatalf("una carpeta cualquiera no tiene Wallpaper Engine: %q", got)
+	}
+}
+
+// Una plantilla local se dibuja desde una carpeta que junta su base (enlazada) y lo suyo (copiado, sin seguir enlaces:
+// uno que apunte fuera no entra). Solo se rehace si cambió la plantilla.
+func TestLocalPresetScene(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_DATA_HOME", filepath.Join(home, ".local", "share"))
+	t.Setenv("XDG_CACHE_HOME", filepath.Join(home, ".cache"))
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+	t.Setenv("WLSELECTOR_PORTABLE", "")
+	old := steamRoots
+	steamRoots = func() []string { return nil }
+	t.Cleanup(func() { steamRoots = old })
+
+	projects := filepath.Join(home, "myprojects")
+	base, preset := filepath.Join(projects, "3122339805"), filepath.Join(projects, "3237277686")
+	write := func(p, data string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(data), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(filepath.Join(base, "project.json"), `{"type":"scene","file":"scene.json","workshopid":"3122339805","title":"Pixels",
+		"general":{"properties":{"color":{"type":"color","value":"0 0 0"},"img":{"type":"scenetexture","value":""}}}}`)
+	write(filepath.Join(base, "scene.json"), `{"objects":[]}`)
+	write(filepath.Join(base, "files", "del-autor.png"), "png")
+	write(filepath.Join(preset, "project.json"), `{"dependency":"3122339805","title":"Kuromi","preview":"preview.jpg",
+		"preset":{"color":"1 0 1","img":"files/kuromi.gif"}}`)
+	write(filepath.Join(preset, "files", "kuromi.gif"), "gif")
+	write(filepath.Join(preset, "preview.jpg"), "jpg")
+	secret := filepath.Join(home, "secreto.txt")
+	write(secret, "no")
+	if err := os.Symlink(secret, filepath.Join(preset, "files", "trampa.gif")); err != nil {
+		t.Fatal(err)
+	}
+
+	if got := PresetBase(preset); got != base {
+		t.Fatalf("PresetBase = %q, quería %q", got, base)
+	}
+	if PresetBase(base) != "" {
+		t.Fatal("el fondo base no es una plantilla")
+	}
+	merged, ok, err := PresetScene(preset)
+	if !ok || err != nil {
+		t.Fatal(ok, err)
+	}
+	if target, err := os.Readlink(filepath.Join(merged, "scene.json")); err != nil || target != filepath.Join(base, "scene.json") {
+		t.Fatalf("scene.json debería enlazar al del fondo base: %q %v", target, err)
+	}
+	for _, f := range []string{"files/kuromi.gif", "preview.jpg"} {
+		st, err := os.Lstat(filepath.Join(merged, f))
+		if err != nil || !st.Mode().IsRegular() {
+			t.Fatalf("%s debería estar copiado dentro: %v %v", f, st, err)
+		}
+	}
+	if !sys.Exists(filepath.Join(merged, "files", "del-autor.png")) {
+		t.Fatal("falta el archivo del fondo base en files/")
+	}
+	if sys.Exists(filepath.Join(merged, "files", "trampa.gif")) {
+		t.Fatal("un enlace de la plantilla a un archivo de fuera no debe entrar")
+	}
+	p, err := ReadProject(merged)
+	if err != nil || p.Title != "Kuromi" {
+		t.Fatalf("project.json combinado: %+v %v", p, err)
+	}
+	data, _ := os.ReadFile(filepath.Join(merged, "project.json"))
+	if !strings.Contains(string(data), `"value": "1 0 1"`) || !strings.Contains(string(data), `"files/kuromi.gif"`) {
+		t.Fatalf("faltan los valores de la plantilla:\n%s", data)
+	}
+
+	mark := filepath.Join(merged, "files", "marca")
+	write(mark, "x")
+	if again, _, _ := PresetScene(preset); again != merged || !sys.Exists(mark) {
+		t.Fatal("sin cambios no debería rehacerse")
+	}
+	later := time.Now().Add(time.Minute)
+	os.Chtimes(filepath.Join(preset, "project.json"), later, later)
+	if _, _, err := PresetScene(preset); err != nil || sys.Exists(mark) {
+		t.Fatal("al cambiar la plantilla debería rehacerse:", err)
 	}
 }

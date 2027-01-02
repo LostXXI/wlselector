@@ -1,26 +1,42 @@
 # Template file for 'wlselector'
 pkgname=wlselector
-version=0.1.0
+version=0.3.13
 revision=1
 build_style=go
 go_import_path="github.com/LostXXI/wlselector"
 go_package="${go_import_path}/cmd/wlselector ${go_import_path}/cmd/wlselector-gui"
 hostmakedepends="pkg-config qt6-base"
 makedepends="qt6-base-devel qt6-declarative-devel"
-depends="ffmpeg6 glib layer-shell-qt qt6-multimedia qt6-svg qt6-wayland xdg-utils yt-dlp"
+# Las bibliotecas que se abren al usarlas (las escenas: EGL/OpenGL, texto, vídeo y sonido) no salen solas: van aquí.
+depends="qt6-declarative qt6-svg qt6-wayland qt6-multimedia qt6-imageformats layer-shell-qt ffmpeg6 glib xdg-utils
+ yt-dlp curl tar libglvnd freetype cairo libva mpv"
 replaces="nekowall>=0" # se llamaba NekoWall: este paquete sustituye al viejo
-short_desc="Wallpaper manager for images and videos"
+short_desc="Wallpaper manager for images, videos and Wallpaper Engine scenes"
 maintainer="Orphaned <orphan@voidlinux.org>"
 license="custom:PolyForm-Noncommercial-1.0.0"
 homepage="https://github.com/LostXXI/wlselector"
 distfiles="https://github.com/LostXXI/wlselector/archive/refs/tags/v${version}.tar.gz"
-checksum=0000000000000000000000000000000000000000000000000000000000000000
+checksum=beef275b85d645eabf5dcba4c3d466aa263cecfa33a905a00dc9c1431a0ab4d4
+# PolyForm Noncommercial no es software libre: el repositorio oficial de Void no lo acepta; neko-pkgs sí.
+restricted=yes
+# Las pruebas necesitan una gráfica y una sesión gráfica: no se pasan en el chroot.
+make_check=no
+# El fondo de escenas de Plasma es un módulo de Qt dentro de su paquete (así lo busca Plasma).
+ignore_elf_dirs="/usr/share/plasma/wallpapers"
+
+post_build() {
+	CXX="$CXX" ./packaging/plasma-escena/compilar.sh "$PWD/build/org.wlselector.escena"
+}
 
 post_install() {
-	vinstall packaging/wlselector.desktop 644 usr/share/applications
+	sed 's/^Icon=.*/Icon=wlselector/' packaging/wlselector.desktop > wlselector.desktop
+	vinstall wlselector.desktop 644 usr/share/applications
 	# Atajo Meta+Alt+W en KDE: algunas versiones de Plasma solo leen X-KDE-Shortcuts desde aquí.
 	vmkdir usr/share/kglobalaccel
 	ln -s ../applications/wlselector.desktop ${DESTDIR}/usr/share/kglobalaccel/wlselector.desktop
+	vinstall packaging/appimage/wlselector.svg 644 usr/share/icons/hicolor/scalable/apps
+	vmkdir usr/share/plasma/wallpapers
+	vcopy build/org.wlselector.escena usr/share/plasma/wallpapers
 	vdoc README.md
 	vdoc docs/DETALLES.md
 	vlicense LICENSE

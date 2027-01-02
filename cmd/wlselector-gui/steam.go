@@ -94,6 +94,34 @@ func (b *bridge) connectSteam() {
 			b.loadSteam()
 		}, "steam", "adult", on)
 	})
+	// La clave de la API de Steam: se prueba y se guarda aquí mismo (no pasa por una orden, donde se vería en la lista de
+	// procesos).
+	b.Do("setSteamApiKey", func(a qml.Args) {
+		key := a.Str(0)
+		b.Set(map[string]any{"steamKeyBusy": true, "steamKeyError": ""})
+		go func() {
+			err := steam.SetAPIKey(key)
+			qml.Post(func() {
+				msg := ""
+				if err != nil {
+					msg = tr(err.Error())
+				} else {
+					b.notice("Clave guardada: el Workshop se busca con la API oficial de Steam")
+				}
+				b.Set(map[string]any{"steamKeyBusy": false, "steamKeyError": msg})
+				b.loadSteam()
+			})
+		}()
+	})
+	b.Do("removeSteamApiKey", func(qml.Args) {
+		if err := steam.RemoveAPIKey(); err != nil {
+			b.problem("No se pudo quitar la clave: %v", err)
+		} else {
+			b.notice("Clave quitada: el Workshop se busca en su página pública, como antes")
+		}
+		b.Set(map[string]any{"steamKeyError": ""})
+		b.loadSteam()
+	})
 	b.loadSteam()
 }
 

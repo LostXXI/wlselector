@@ -67,6 +67,9 @@ const (
 	glElementArrayBuffer = 0x8893
 	glStaticDraw         = 0x88E4
 	glStreamDraw         = 0x88E0
+	glStreamRead         = 0x88E1
+	glPixelPackBuffer    = 0x88EB
+	glMapReadBit         = 0x0001
 	glUnsignedInt        = 0x1405
 	glDepthTest          = 0x0B71
 	glDepthBufferBit     = 0x0100
@@ -143,6 +146,12 @@ var gl struct {
 	BindRenderbuffer         func(target, id uint32)
 	RenderbufferStorage      func(target, format uint32, w, h int32)
 	FramebufferRenderbuffer  func(target, attach, rbTarget, rb uint32)
+
+	// MapBufferRange y UnmapBuffer (OpenGL 3.0) leen los fotogramas sin esperar a la gráfica (ver yuv.convert); nil si
+	// el controlador no los tiene: entonces se leen como siempre.
+	MapBufferRange func(target uint32, offset, length int, access uint32) unsafe.Pointer
+	UnmapBuffer    func(target uint32) uint8
+	ReadPixelsAt   func(x, y, w, h int32, format, typ uint32, offset uintptr) // glReadPixels a un búfer de píxeles
 }
 
 var egl struct {
@@ -231,6 +240,10 @@ var loadOnce = sync.OnceValue(func() error {
 		if err := reg(libGL, fn, name); err != nil {
 			return err
 		}
+	}
+	if reg(libGL, &gl.MapBufferRange, "glMapBufferRange") != nil || reg(libGL, &gl.UnmapBuffer, "glUnmapBuffer") != nil ||
+		reg(libGL, &gl.ReadPixelsAt, "glReadPixels") != nil {
+		gl.MapBufferRange, gl.UnmapBuffer, gl.ReadPixelsAt = nil, nil, nil
 	}
 	return nil
 })
