@@ -178,7 +178,18 @@ Item {
                     function onThumbReady(preview, source) { if (preview === tile.wp.thumb) tile.still = source }
                 }
 
+                SkeuoSurface {                   // Dark Aero: de plástico, como en la Biblioteca
+                    visible: wlAero
+                    anchors.fill: parent
+                    anchors.margins: 5
+                    radius: 6
+                    body: tileHover.hovered ? Qt.lighter(palette.alternateBase, 1.18) : palette.alternateBase
+                    glow: tileHover.hovered ? 0.42 : 0.2
+                    glowBlur: tileHover.hovered ? 16 : 12
+                    glowSpread: 0
+                }
                 Rectangle {                      // recta y con borde fino, como en la Biblioteca
+                    visible: !wlAero
                     anchors.fill: parent
                     anchors.margins: 5
                     radius: 2
@@ -308,10 +319,13 @@ Item {
         }
     }
 
-    component Badge: Rectangle {
+    component Badge: Rectangle {             // en Dark Aero, una placa de plástico del mismo color
+        id: badge
         property alias text: badgeText.text
         height: badgeText.implicitHeight + 6
         width: badgeText.implicitWidth + 12
+        radius: wlAero ? 4 : 0
+        SkeuoSurface { visible: wlAero; anchors.fill: parent; radius: 4; body: badge.color; glossy: true; glow: 0 }
         Texto { id: badgeText; anchors.centerIn: parent; color: "white"; size: 0.9; wrapMode: Text.NoWrap; font.weight: Font.DemiBold }
     }
 }

@@ -23,7 +23,19 @@ Item {
     readonly property string thumbUrl: modelData.thumb
         ? "file://" + modelData.thumb + "?v=" + Bridge.thumbVersion : ""
 
+    SkeuoSurface {                           // Dark Aero: la tarjeta de plástico, con un halo azul que crece con el ratón
+        visible: wlAero
+        anchors.fill: parent
+        anchors.margins: 5
+        radius: 6
+        body: hover.hovered || tile.selected ? Qt.lighter(palette.alternateBase, 1.18) : palette.alternateBase
+        focusColor: tile.selected || tile.picked ? palette.highlight : "transparent"
+        glow: hover.hovered || tile.selected ? 0.42 : 0.2
+        glowBlur: hover.hovered || tile.selected ? 16 : 12
+        glowSpread: 0
+    }
     Rectangle {                              // la tarjeta: recta y con borde fino; se ilumina al pasar el ratón y al elegirla
+        visible: !wlAero
         anchors.fill: parent
         anchors.margins: 5
         radius: 2
@@ -77,6 +89,13 @@ Item {
                 sourceSize.width: 480
                 opacity: tile.modelData.missing ? 0.4 : 1
             }
+            Rectangle {                      // Dark Aero: filo oscuro alrededor de la miniatura
+                visible: wlAero
+                anchors.fill: parent
+                color: "transparent"
+                border.width: 1
+                border.color: "#a6000000"
+            }
             Row {                            // etiquetas sobre la miniatura
                 anchors { left: parent.left; top: parent.top; margins: 8 }
                 spacing: 6
@@ -91,8 +110,9 @@ Item {
                 Rectangle {
                     visible: tile.isCurrentWallpaper
                     height: alabel.implicitHeight + 6; width: alabel.implicitWidth + 14
-                    color: palette.highlight
-                    Texto { id: alabel; anchors.centerIn: parent; text: Tr.t("◆ Actual"); color: palette.highlightedText; size: 0.9; font.weight: Font.DemiBold }
+                    color: wlAero ? "transparent" : palette.highlight
+                    SkeuoSurface { visible: wlAero; anchors.fill: parent; body: palette.highlight; glossy: true; glow: 0 }
+                    Texto { id: alabel; anchors.centerIn: parent; text: wlAero ? Tr.t("✓ Actual") : Tr.t("◆ Actual"); color: palette.highlightedText; size: 0.9; font.weight: Font.DemiBold }
                 }
             }
             Rectangle {                      // casilla del modo «Seleccionar»
@@ -110,7 +130,8 @@ Item {
             text: tile.modelData.name
             wrapMode: Text.NoWrap         // una sola línea: todas las tarjetas miden lo mismo
             elide: Text.ElideRight
-            size: 1.05
+            size: wlAero ? 1.04 : 1.05
+            font.weight: wlAero ? Font.DemiBold : Font.Normal
             ToolTip.visible: nameHover.hovered && truncated
             ToolTip.text: tile.modelData.name
             HoverHandler { id: nameHover }

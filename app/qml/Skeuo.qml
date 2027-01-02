@@ -3,23 +3,32 @@
 // Placa «esqueumórfica» (inspirada en el tema SkeuoCord de Marda33): pieza de plástico brillante
 // con degradado de dos tonos, bisel y sombra. Se usa para teclas, indicadores y etiquetas del HUD.
 //   lit: true  → encendida (color de acento, p. ej. carrusel activo o «Actual»)
+// En el diseño Dark Aero (wlAero) es una SkeuoSurface con brillo.
 import QtQuick
 
 Item {
     id: plate
 
     property bool lit: false
-    property color base: "#3a3a3a"          // cuerpo apagado (≈ toolbar oscuro de SkeuoCord: 88 → 29)
-    property color litColor: "#39C5BB"      // cuerpo encendido
-    property real radius: 6
+    property color base: wlAero ? "#272b30" : "#3a3a3a"  // cuerpo apagado (≈ toolbar oscuro de SkeuoCord: 88 → 29)
+    property color litColor: wlAero ? "#7ed8c1" : "#39C5BB"  // cuerpo encendido
+    property real radius: wlAero ? 5 : 6
     default property alias content: inner.data
 
     readonly property color body: lit ? litColor : base
     // Color de texto y sombra adecuados al cuerpo (texto claro sobre gris, oscuro sobre turquesa).
-    readonly property color textColor: lit ? "#04201d" : "#f2f4f6"
-    readonly property color textShadow: lit ? Qt.rgba(1, 1, 1, 0.45) : Qt.rgba(0, 0, 0, 0.7)
+    readonly property color textColor: wlAero ? (lit ? "#0b211d" : "#f0f2f4") : (lit ? "#04201d" : "#f2f4f6")
+    readonly property color textShadow: wlAero ? "transparent" : lit ? Qt.rgba(1, 1, 1, 0.45) : Qt.rgba(0, 0, 0, 0.7)
 
+    SkeuoSurface {
+        visible: wlAero
+        anchors.fill: parent
+        radius: plate.radius
+        body: plate.body
+        glossy: true
+    }
     Sombra {                                 // sombra exterior: la pieza «flota» 1 px
+        visible: !wlAero
         anchors.fill: shell
         radius: plate.radius
         offsetY: 1
@@ -28,6 +37,7 @@ Item {
     }
     Rectangle {
         id: shell
+        visible: !wlAero
         anchors.fill: parent
         radius: plate.radius
         border.width: 1
@@ -41,6 +51,7 @@ Item {
         Behavior on border.color { ColorAnimation { duration: 150 } }
     }
     Rectangle {                              // bisel interior (inset 1px negro al 60 %)
+        visible: !wlAero
         anchors.fill: shell
         anchors.margins: 1
         radius: Math.max(0, plate.radius - 1)
@@ -49,6 +60,7 @@ Item {
         border.color: Qt.rgba(0, 0, 0, 0.6)
     }
     Rectangle {                              // filo de luz en el borde superior
+        visible: !wlAero
         anchors { left: shell.left; right: shell.right; top: shell.top
                   leftMargin: Math.max(3, plate.radius * 0.6); rightMargin: Math.max(3, plate.radius * 0.6); topMargin: 2 }
         height: 1

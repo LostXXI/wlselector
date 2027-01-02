@@ -70,6 +70,9 @@ Conexion {
     function installUpdate() { call("installUpdate") }
     function dismissUpdate() { call("dismissUpdate") }
     function restartApp() { call("restartApp") }
+    // ── Diseño de las ventanas (Ajustes → UI) ──
+    property string theme: ""             // "" (el de siempre) o "aero" (Dark Aero)
+    function setTheme(t) { call("setTheme", t) }
     // ── Versión portable: modo prueba (los fondos son solo para esta sesión) ──
     property bool portable: false
     property bool trialMode: false        // los fondos que se pongan son de prueba

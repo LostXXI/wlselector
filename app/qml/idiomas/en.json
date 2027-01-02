@@ -976,5 +976,13 @@
  "Sin límite": "No limit",
  "Lo más que puede usar una escena de la gráfica: si gasta más, se dibuja a menos fotogramas por segundo ": "The most of the GPU a scene may use: if it needs more, it is drawn at fewer frames per second ",
  "(nunca menos de 10), para que el escritorio y tus programas vayan bien. «Automático» es un 35 % con la ": "(never below 10), so your desktop and programs keep running smoothly. “Automatic” is 35% with an ",
- "gráfica integrada y sin límite con la dedicada. Se nota al volver a poner la escena.": "integrated GPU and no limit with a dedicated one. It takes effect when you set the scene again."
+ "gráfica integrada y sin límite con la dedicada. Se nota al volver a poner la escena.": "integrated GPU and no limit with a dedicated one. It takes effect when you set the scene again.",
+ "Wallpapers": "Wallpapers",
+ " (abierto)": " (open)",
+ " (cerrado)": " (closed)",
+ "UI": "UI",
+ "El diseño de las ventanas de WLSelector y del selector rápido.": "The design of WLSelector's windows and the quick selector.",
+ "WLSelector (el de siempre): hexágonos y tu fondo de pantalla detrás de la ventana": "WLSelector (the usual one): hexagons and your wallpaper behind the window",
+ "Dark Aero: plástico oscuro con brillo y sombras azules": "Dark Aero: glossy dark plastic with blue shadows",
+ "Al cambiarlo, WLSelector se cierra y se vuelve a abrir con el diseño nuevo.": "When you change it, WLSelector closes and opens again with the new design."
 }

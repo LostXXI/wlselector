@@ -68,6 +68,7 @@ func startUI(widgets bool) bool {
 	apps.PreferredFileManager = preferredFileManager
 	qml.Context("wlSimple", old || os.Getenv("QT_QUICK_BACKEND") == "software")
 	qml.Context("wlVersion", wlselector.Version())
+	qml.Context("wlAero", aeroTheme()) // el diseño Dark Aero (tema.go)
 	dir, err := uiDir()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "error: no se pudieron preparar las ventanas:", err)
@@ -172,6 +173,7 @@ func openMain(b *bridge) bool {
 	b.connectScenes()
 	b.connectAppImage()
 	b.connectUpdates()
+	b.connectTheme()
 	b.connectChangelog()
 	b.Expose("Bridge")
 	qml.On("frame", timing)
@@ -214,7 +216,11 @@ func chooseStyle() (dark bool) {
 		// WLEstilo va con sus propios colores oscuros en todos los escritorios (también en KDE): la ventana deja ver el
 		// fondo de pantalla oscurecido detrás. Salvo que se pida claro.
 		qml.ImportPath(qml.Dir)
-		qml.Style("WLEstilo")
+		if aeroTheme() {
+			qml.Style("WLAero")
+		} else {
+			qml.Style("WLEstilo")
+		}
 		// Los cuadros de Qt para elegir archivos o carpetas (cuando el escritorio no da los suyos, como en Wayfire sin
 		// portal) tienen versiones para los estilos de Qt, pero no para WLEstilo: Qt 6.8 (el del AppImage) caía en la
 		// básica, con la barra de la ruta en blanco aunque los colores sean oscuros, y el texto no se leía. Con este
@@ -225,7 +231,11 @@ func chooseStyle() (dark bool) {
 		if i := qml.GetInfo(); os.Getenv("WLSELECTOR_LIGHT") != "" || i.LightAsked {
 			return false
 		}
-		qml.Palette(darkColors())
+		if aeroTheme() {
+			qml.Palette(aeroColors())
+		} else {
+			qml.Palette(darkColors())
+		}
 		return true
 	case kde && qml.HasModule("org/kde/desktop"):
 		qml.Style("org.kde.desktop")
@@ -240,44 +250,63 @@ func chooseStyle() (dark bool) {
 	return true
 }
 
+// Grupos y papeles de QPalette, para las paletas propias.
+const palAll, palDisabled = 5, 1 // QPalette::All y Disabled
+
+const (
+	palWindowText      = 0
+	palButton          = 1
+	palLight           = 2
+	palMidlight        = 3
+	palDarkRole        = 4
+	palMid             = 5
+	palText            = 6
+	palBrightText      = 7
+	palButtonText      = 8
+	palBase            = 9
+	palWindow          = 10
+	palShadow          = 11
+	palHighlight       = 12
+	palHighlightedText = 13
+	palLink            = 14
+	palAlternateBase   = 16
+	palToolTipBase     = 18
+	palToolTipText     = 19
+	palPlaceholderText = 20
+)
+
 // darkColors es la paleta oscura propia. Main.qml repite los mismos colores para los controles de Qt Quick, que toman la
 // paleta de la ventana y no la de la aplicación.
 func darkColors() []qml.Color {
-	const all, disabled = 5, 1 // QPalette::All y Disabled
-	// Papeles de QPalette.
-	const (
-		windowText      = 0
-		button          = 1
-		light           = 2
-		midlight        = 3
-		darkRole        = 4
-		mid             = 5
-		text            = 6
-		brightText      = 7
-		buttonText      = 8
-		base            = 9
-		window          = 10
-		shadow          = 11
-		highlight       = 12
-		highlightedText = 13
-		link            = 14
-		alternateBase   = 16
-		toolTipBase     = 18
-		toolTipText     = 19
-		placeholderText = 20
-	)
 	return []qml.Color{
-		{Group: all, Role: window, Value: "#17171a"}, {Group: all, Role: windowText, Value: "#ece8e3"},
-		{Group: all, Role: base, Value: "#111113"}, {Group: all, Role: alternateBase, Value: "#1c1c20"},
-		{Group: all, Role: toolTipBase, Value: "#26262b"}, {Group: all, Role: toolTipText, Value: "#ece8e3"},
-		{Group: all, Role: placeholderText, Value: "#8f8b86"}, {Group: all, Role: text, Value: "#ece8e3"},
-		{Group: all, Role: button, Value: "#26262b"}, {Group: all, Role: buttonText, Value: "#ece8e3"},
-		{Group: all, Role: brightText, Value: "#ff8a80"}, {Group: all, Role: link, Value: "#39c5bb"},
-		{Group: all, Role: highlight, Value: "#39c5bb"}, {Group: all, Role: highlightedText, Value: "#0b0f14"},
-		{Group: all, Role: light, Value: "#343a44"}, {Group: all, Role: midlight, Value: "#2c323b"},
-		{Group: all, Role: mid, Value: "#22272e"}, {Group: all, Role: darkRole, Value: "#101216"}, {Group: all, Role: shadow, Value: "#000000"},
-		{Group: disabled, Role: windowText, Value: "#6b727c"}, {Group: disabled, Role: text, Value: "#6b727c"},
-		{Group: disabled, Role: buttonText, Value: "#6b727c"}, {Group: disabled, Role: highlight, Value: "#3a4048"},
+		{Group: palAll, Role: palWindow, Value: "#17171a"}, {Group: palAll, Role: palWindowText, Value: "#ece8e3"},
+		{Group: palAll, Role: palBase, Value: "#111113"}, {Group: palAll, Role: palAlternateBase, Value: "#1c1c20"},
+		{Group: palAll, Role: palToolTipBase, Value: "#26262b"}, {Group: palAll, Role: palToolTipText, Value: "#ece8e3"},
+		{Group: palAll, Role: palPlaceholderText, Value: "#8f8b86"}, {Group: palAll, Role: palText, Value: "#ece8e3"},
+		{Group: palAll, Role: palButton, Value: "#26262b"}, {Group: palAll, Role: palButtonText, Value: "#ece8e3"},
+		{Group: palAll, Role: palBrightText, Value: "#ff8a80"}, {Group: palAll, Role: palLink, Value: "#39c5bb"},
+		{Group: palAll, Role: palHighlight, Value: "#39c5bb"}, {Group: palAll, Role: palHighlightedText, Value: "#0b0f14"},
+		{Group: palAll, Role: palLight, Value: "#343a44"}, {Group: palAll, Role: palMidlight, Value: "#2c323b"},
+		{Group: palAll, Role: palMid, Value: "#22272e"}, {Group: palAll, Role: palDarkRole, Value: "#101216"}, {Group: palAll, Role: palShadow, Value: "#000000"},
+		{Group: palDisabled, Role: palWindowText, Value: "#6b727c"}, {Group: palDisabled, Role: palText, Value: "#6b727c"},
+		{Group: palDisabled, Role: palButtonText, Value: "#6b727c"}, {Group: palDisabled, Role: palHighlight, Value: "#3a4048"},
+	}
+}
+
+// aeroColors es la paleta del diseño Dark Aero: grises más claros y acento verde agua (Main.qml repite los mismos).
+func aeroColors() []qml.Color {
+	return []qml.Color{
+		{Group: palAll, Role: palWindow, Value: "#1b1d21"}, {Group: palAll, Role: palWindowText, Value: "#f0f2f4"},
+		{Group: palAll, Role: palBase, Value: "#121316"}, {Group: palAll, Role: palAlternateBase, Value: "#26292f"},
+		{Group: palAll, Role: palToolTipBase, Value: "#3b4048"}, {Group: palAll, Role: palToolTipText, Value: "#f0f2f4"},
+		{Group: palAll, Role: palPlaceholderText, Value: "#a5adb6"}, {Group: palAll, Role: palText, Value: "#f0f2f4"},
+		{Group: palAll, Role: palButton, Value: "#3b4048"}, {Group: palAll, Role: palButtonText, Value: "#f0f2f4"},
+		{Group: palAll, Role: palBrightText, Value: "#ff8a80"}, {Group: palAll, Role: palLink, Value: "#7ed8c1"},
+		{Group: palAll, Role: palHighlight, Value: "#7ed8c1"}, {Group: palAll, Role: palHighlightedText, Value: "#0b211d"},
+		{Group: palAll, Role: palLight, Value: "#343a44"}, {Group: palAll, Role: palMidlight, Value: "#2c323b"},
+		{Group: palAll, Role: palMid, Value: "#22272e"}, {Group: palAll, Role: palDarkRole, Value: "#101216"}, {Group: palAll, Role: palShadow, Value: "#000000"},
+		{Group: palDisabled, Role: palWindowText, Value: "#89929c"}, {Group: palDisabled, Role: palText, Value: "#89929c"},
+		{Group: palDisabled, Role: palButtonText, Value: "#89929c"}, {Group: palDisabled, Role: palHighlight, Value: "#3a4048"},
 	}
 }
 

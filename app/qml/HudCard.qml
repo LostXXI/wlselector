@@ -16,7 +16,7 @@ Item {
     property real cardW: 380
     property real cardH: 340
     property real skew: 0.22          // inclinación horizontal (0 = rectángulo)
-    property color accent: "#3daee9"
+    property color accent: wlAero ? "#7ed8c1" : "#3daee9"
     property bool isCurrentWallpaper: false
     property bool carouselActive: true  // el carrusel al que pertenece es el que responde al teclado
 
@@ -50,7 +50,8 @@ Item {
                                  0, 0, 0, 1)
         }
 
-        Sombra {                         // halo de neón en la tarjeta activa
+        Sombra {                         // halo de neón en la tarjeta activa (Dark Aero va sin él)
+            visible: !wlAero
             anchors.fill: parent
             radius: 10
             blur: 38

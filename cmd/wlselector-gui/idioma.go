@@ -16,7 +16,7 @@ import (
 
 // El idioma de las ventanas: español (el de los textos del código), inglés o japonés. Las traducciones están en
 // app/qml/idiomas/<idioma>.json: cada texto en español con el suyo. Lo que no está traducido sale en español. Se elige en
-// Ajustes → Idioma y se guarda en los ajustes de la ventana, que leen también el selector rápido y los iconos del escritorio.
+// Ajustes → Biblioteca → Idioma y se guarda en los ajustes de la ventana, que leen también el selector rápido y los iconos del escritorio.
 
 const langKey = "ui/language"
 

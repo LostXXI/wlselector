@@ -210,8 +210,8 @@ prueba, expulsarlo y qué hacer si no abre).
 | --- | --- |
 | Meta+Alt+W no hace nada en KDE | Cierra sesión y vuelve a entrar una vez |
 | En KDE los vídeos no se aplican | Falta el plugin de vídeo: vuelve a ejecutar `./install.sh` y responde «s» (paso 4) |
-| En MATE no veo los iconos con un vídeo de fondo | El instalador te ofrece los iconos de WLSelector; si dijiste que no, activa *Ajustes → Iconos del escritorio → Usar los iconos del escritorio de WLSelector*: se ven encima del vídeo, igual que los de Caja (o pulsa **Meta+Alt+D** para verlos un momento) |
-| En XFCE o LXQt no veo los iconos con un vídeo de fondo | Activa *Ajustes → Iconos del escritorio → Usar los iconos del escritorio de WLSelector*, o pulsa **Meta+Alt+D**. En LXQt hace falta un compositor, por ejemplo `picom` |
+| En MATE no veo los iconos con un vídeo de fondo | El instalador te ofrece los iconos de WLSelector; si dijiste que no, activa *Ajustes → UI → Iconos del escritorio → Usar los iconos del escritorio de WLSelector*: se ven encima del vídeo, igual que los de Caja (o pulsa **Meta+Alt+D** para verlos un momento) |
+| En XFCE o LXQt no veo los iconos con un vídeo de fondo | Activa *Ajustes → UI → Iconos del escritorio → Usar los iconos del escritorio de WLSelector*, o pulsa **Meta+Alt+D**. En LXQt hace falta un compositor, por ejemplo `picom` |
 | En IceWM el fondo no vuelve al entrar | Elige la sesión **IceWM Session** en la pantalla de entrada: la otra no ejecuta los programas de inicio |
 | En bspwm no funciona Meta+Alt+W | Tiene que estar en marcha `sxhkd`, el programa que lleva los atajos |
 | Equipo antiguo: la imagen se congela o la gráfica se reinicia | WLSelector detecta las gráficas antiguas (OpenGL 2.1 o menos) y usa un modo seguro. Si no detecta la tuya, ejecuta `~/.local/bin/wlselector gpu old` y vuelve a poner el fondo. Para volver a lo normal: `wlselector gpu auto` |
@@ -321,14 +321,14 @@ fondos en dos carruseles: vídeos en horizontal e imágenes en vertical.
   SteamCMD y se queda solo con lo que usan (unos 90 MB), sin abrirlo nunca.
 - **Varias pantallas**: cada una puede tener su propio fondo (imagen o vídeo). El fondo se aplica en la
   pantalla donde está el ratón, o eliges otra (o todas) con el botón del selector o de la biblioteca.
-- **Colores según el fondo** (opcional, desactivado al principio): *Ajustes → Colores del sistema*. Al cambiar de fondo,
+- **Colores según el fondo** (opcional, desactivado al principio): *Ajustes → Biblioteca → Colores del sistema*. Al cambiar de fondo,
   los programas GTK y las carpetas toman los colores de la imagen; en KDE, el color de énfasis. Al desactivarlo vuelve
   tu tema.
 - **Se adapta a tu gráfica**: averigua qué gráficas tienes (integrada y dedicada) y qué formatos de vídeo decodifica
   cada una. Al importar o descargar un vídeo que tu gráfica no decodifica (p. ej. AV1), te ofrece convertirlo a uno que
-  sí, con el más conveniente marcado. Lo ves en *Ajustes → Tu equipo y los vídeos*.
+  sí, con el más conveniente marcado. Lo ves en *Ajustes → Wallpapers → Vídeo → Tu equipo y los vídeos*.
 - **Ahorra batería**: pausa el vídeo de fondo cuando una ventana lo tapa o la batería está baja.
-- **No molesta a tus juegos**: con el **modo juego** (*Ajustes → Escenas*, encendido), la escena se para del todo
+- **No molesta a tus juegos**: con el **modo juego** (*Ajustes → Wallpapers → Escenas*, encendido), la escena se para del todo
   mientras tengas un juego o un emulador abierto, aunque vaya en ventana, y vuelve sola al cerrarlo. Reconoce los
   emuladores conocidos, los poco conocidos (los hechos con SDL o libretro), los juegos de Steam, Wine y Proton, GameMode
   y cualquier programa que use mucho la gráfica; puedes añadir o quitar programas. Además, las escenas le piden a la

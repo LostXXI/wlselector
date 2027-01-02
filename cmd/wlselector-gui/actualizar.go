@@ -55,15 +55,20 @@ func (b *bridge) connectUpdates() {
 	})
 	b.Do("installUpdate", func(qml.Args) { b.installUpdate() })
 	b.Do("dismissUpdate", func(qml.Args) { b.Set(map[string]any{"updateDismissed": true}) })
-	b.Do("restartApp", func(qml.Args) {
-		// Un momento después de cerrarse esta, para que no se encuentren las dos abiertas.
-		gui := filepath.Join(os.Getenv("HOME"), ".local", "bin", "wlselector-gui")
-		if !sys.IsFile(gui) {
-			gui = integratedAppImage()
-		}
-		apps.Start(os.Getenv("HOME"), "sh", "-c", `sleep 1; exec "$0"`, gui)
-		qml.Post(func() { b.Emit("quitRequested") })
-	})
+	b.Do("restartApp", func(qml.Args) { b.restartApp() })
+}
+
+// restartApp abre la ventana otra vez y cierra esta: un momento después, para que no se encuentren las dos abiertas.
+func (b *bridge) restartApp() {
+	gui := filepath.Join(os.Getenv("HOME"), ".local", "bin", "wlselector-gui")
+	if !sys.IsFile(gui) {
+		gui = integratedAppImage()
+	}
+	if !sys.IsFile(gui) { // sin integrar (desde el código, una prueba): este mismo programa
+		gui, _ = os.Executable()
+	}
+	apps.Start(os.Getenv("HOME"), "sh", "-c", `sleep 1; exec "$0"`, gui)
+	qml.Post(func() { b.Emit("quitRequested") })
 }
 
 func (b *bridge) loadUpdateOptions() {

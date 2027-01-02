@@ -152,7 +152,7 @@ Programas del sistema que usa WLSelector para dibujar el fondo, con su licencia:
   paquetes y ofrece el complemento de vídeo de Plasma.
 - 2026-12-31 (pedido por Lost): las escenas se dibujan en la gráfica **dedicada** si el equipo tiene dos
   (`internal/gpu/dedicada.go`: NVIDIA y Arc siempre; AMD si hay una Intel integrada o, entre dos AMD, la de más memoria
-  propia; nouveau no). EGL la abre por su nodo con `EGL_EXT_platform_device`; si falla, la de Mesa. Ajustes → Escenas
+  propia; nouveau no). EGL la abre por su nodo con `EGL_EXT_platform_device`; si falla, la de Mesa. Ajustes → Wallpapers → Escenas
   dice con cuál se dibujan y, con dos, deja elegir la integrada (batería). Probado en este PC (una Intel: se abre por
   su nodo y dibuja); con dos gráficas y con el controlador de NVIDIA, solo con pruebas simuladas: falta un equipo real.
 - 2026-12-31 (pedido por Lost): el selector rápido se queda **preparado** (oculto) al cerrarse; la siguiente pulsación

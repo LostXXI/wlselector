@@ -120,7 +120,7 @@ func markDedicated(ds []Device) {
 	}
 }
 
-// Preferencias para las escenas (Ajustes → Escenas → Gráfica).
+// Preferencias para las escenas (Ajustes → Wallpapers → Escenas → Gráfica).
 const (
 	PreferAuto       = "auto"      // la dedicada si el equipo tiene dos
 	PreferIntegrated = "integrada" // la que elija Mesa (gasta menos batería)
