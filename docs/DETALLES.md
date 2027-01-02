@@ -726,6 +726,14 @@ necesitaría tu sesión web de Steam, y nunca la pide.
   su vista previa quieta: antes, mpv se quedaba esperando y el fondo en negro. Con mpv en pausa no cuenta: se mira
   que esté dibujado, no que mpv lo haya leído. Una textura que hace caer al descompresor es un error de esa textura,
   no del programa entero.
+- **Escenas más ligeras en gráficas integradas:** las simulaciones de los efectos (la onda que sigue al ratón, los
+  fluidos) se calculan al tamaño que pide su `effect.json` («fit»: 512 o 256 píxeles como mucho), como Wallpaper
+  Engine, y no al de la capa (diez veces más píxeles). Y en vivo con mpv, el fotograma se lee de la gráfica sin
+  esperar: se copia a uno de dos búferes mientras se dibuja el siguiente, y se entrega el anterior (33 ms de retraso a
+  30 fps). En una Intel UHD 620 a 1080p, las escenas de prueba pasaron de 11–25 a 4–18 ms por fotograma. WLSelector
+  usa OpenGL, no Vulkan; Wallpaper Engine dibuja directamente en la pantalla y WLSelector tiene que darle cada
+  fotograma a mpv (así va debajo de los iconos en Wayland y X11): eso cuesta algo más. Si aún va justa, *Ajustes →
+  Escenas* baja la calidad (se dibuja más pequeña y se amplía) o los fotogramas por segundo.
 - **Proyectos de Wallpaper Engine en una carpeta de la biblioteca:** cada uno es un solo fondo: su escena (también las
   del editor, en archivos sueltos con `scene.json`) o su vídeo. Su `preview.jpg`/`preview.gif`, sus texturas y lo demás
   no entran; los que no son escena ni vídeo (web, programas, presets) se saltan. Las vistas previas que añadió una

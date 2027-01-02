@@ -50,11 +50,17 @@ void main() {
 `
 
 // yuv convierte la escena a YUV 4:2:0.
+//
+// Leer el fotograma de la gráfica (glReadPixels) hacía esperar a que terminara de dibujarlo: unos 6 ms a 1080p en una
+// Intel UHD 620, un cuarto del fotograma, sin hacer nada. Con pbo, la gráfica lo copia a uno de dos búferes mientras
+// se prepara el siguiente, y se entrega el del fotograma anterior (un fotograma de retraso, 33 ms a 30 fps).
 type yuv struct {
 	prog   *program
 	planes [3]*target
 	k      [3]float32
 	w, h   int
+	pbo    [2]uint32 // 0: sin ellos (el controlador no tiene glMapBufferRange), se lee esperando
+	n      int       // fotogramas convertidos
 }
 
 func newYUV(w, h int) (*yuv, error) {
@@ -73,6 +79,14 @@ func newYUV(w, h int) (*yuv, error) {
 			return nil, err
 		}
 	}
+	if gl.MapBufferRange != nil && os.Getenv("WLSELECTOR_SCENE_SYNC_READ") == "" { // (la variable: para comparar)
+		gl.GenBuffers(2, &c.pbo[0])
+		for _, b := range c.pbo {
+			gl.BindBuffer(glPixelPackBuffer, b)
+			gl.BufferData(glPixelPackBuffer, FifoFrameSize(w, h), nil, glStreamRead)
+		}
+		gl.BindBuffer(glPixelPackBuffer, 0)
+	}
 	return c, nil
 }
 
@@ -84,18 +98,42 @@ func (c *yuv) convert(src *target, out []byte) {
 	gl.BindTexture(glTexture2D, src.tex.id)
 	gl.Uniform1i(c.prog.location("u_Tex"), 0)
 	gl.Uniform3f(c.prog.location("u_K"), c.k[0], c.k[1], c.k[2])
+	cur := c.pbo[c.n%2]
+	if cur != 0 {
+		gl.BindBuffer(glPixelPackBuffer, cur) // glReadPixels escribe en el búfer (en su posición off) y no espera
+	}
 	off := 0
 	for i, t := range c.planes {
 		t.bind()
 		gl.Uniform1i(c.prog.location("u_Plane"), int32(i))
 		gl.DrawArrays(glTriangles, 0, 3)
-		n := t.tex.width * t.tex.height
-		gl.ReadPixels(0, 0, int32(t.tex.width), int32(t.tex.height), glRed, glUnsignedByte, unsafe.Pointer(&out[off]))
-		off += n
+		if cur == 0 {
+			gl.ReadPixels(0, 0, int32(t.tex.width), int32(t.tex.height), glRed, glUnsignedByte, unsafe.Pointer(&out[off]))
+		} else {
+			gl.ReadPixelsAt(0, 0, int32(t.tex.width), int32(t.tex.height), glRed, glUnsignedByte, uintptr(off))
+		}
+		off += t.tex.width * t.tex.height
 	}
+	if cur == 0 {
+		return
+	}
+	ready := cur // el primero no tiene anterior: se espera a este
+	if c.n > 0 {
+		ready = c.pbo[(c.n-1)%2]
+	}
+	c.n++
+	gl.BindBuffer(glPixelPackBuffer, ready)
+	if p := gl.MapBufferRange(glPixelPackBuffer, 0, off, glMapReadBit); p != nil {
+		copy(out, unsafe.Slice((*byte)(p), off))
+		gl.UnmapBuffer(glPixelPackBuffer)
+	}
+	gl.BindBuffer(glPixelPackBuffer, 0)
 }
 
 func (c *yuv) free() {
+	if c.pbo[0] != 0 {
+		gl.DeleteBuffers(2, &c.pbo[0])
+	}
 	for _, t := range c.planes {
 		t.free()
 	}

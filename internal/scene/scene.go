@@ -152,6 +152,7 @@ type effectDef struct {
 	FBOs   []struct {
 		Name  string  `json:"name"`
 		Scale float64 `json:"scale"`
+		Fit   float64 `json:"fit"` // el búfer cabe en un cuadrado de este lado (simulaciones: la onda del ratón, fluidos)
 	} `json:"fbos"`
 	materials []*material
 }
