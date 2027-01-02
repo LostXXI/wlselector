@@ -76,6 +76,11 @@ type scripting struct {
 	storage    map[string]goja.Value
 	storeDirty bool
 	storedAt   time.Time
+
+	// Sin dibujar en vivo (un fotograma suelto, el bucle grabado), la escena no va al ritmo del reloj: Date.now() da
+	// la hora de la escena (la de arrancar los scripts, su segundo 0, más el segundo que se dibuja), no la real. Si
+	// no, lo que espera «un segundo de reloj» (las palabras de «Pixels») no llegaba nunca.
+	clockStart float64 // ms al arrancar los scripts (0: en vivo, Date.now() es el de siempre)
 }
 
 // audioBuffers son los Float32Array que dio engine.registerAudioBuffers: se escriben en su memoria en cada fotograma.
@@ -132,6 +137,9 @@ func newScripting(r *renderer) (*scripting, error) {
 		return nil, err
 	}
 	sc.globals()
+	if !r.live {
+		sc.sceneClock()
+	}
 
 	for _, d := range r.s.scripts {
 		run := &scriptRun{def: d}
@@ -144,6 +152,14 @@ func newScripting(r *renderer) (*scripting, error) {
 	sc.applyUserProperties()
 	sc.mediaEvents()
 	return sc, nil
+}
+
+// sceneClock hace que Date.now() dé la hora de la escena (ver clockStart).
+func (sc *scripting) sceneClock() {
+	sc.clockStart = float64(time.Now().UnixMilli())
+	if date, ok := sc.vm.Get("Date").(*goja.Object); ok {
+		date.Set("now", func() float64 { return sc.clockStart + sc.last*1000 })
+	}
 }
 
 // applyUserProperties avisa a cada script, cuando ya arrancaron todos, con todas las opciones de la escena (Wallpaper

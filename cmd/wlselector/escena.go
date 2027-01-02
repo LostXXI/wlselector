@@ -113,6 +113,27 @@ func (a *app) cmdScene(o options) error {
 // sceneDir encuentra la carpeta de la escena: una carpeta (o su project.json), un fondo de la biblioteca o un número
 // del Workshop que ya esté en el equipo.
 func (a *app) sceneDir(arg string) (string, error) {
+	dir, err := a.findSceneDir(arg)
+	if err != nil {
+		return "", err
+	}
+	return drawnFolder(dir)
+}
+
+// drawnFolder es la carpeta con la que se dibuja la escena de dir: la misma o, si es una plantilla con su fondo base
+// al lado, la que junta los dos (steam.PresetScene).
+func drawnFolder(dir string) (string, error) {
+	merged, ok, err := steam.PresetScene(dir)
+	switch {
+	case !ok:
+		return dir, nil
+	case err != nil:
+		return "", err
+	}
+	return merged, nil
+}
+
+func (a *app) findSceneDir(arg string) (string, error) {
 	if st, err := os.Stat(arg); err == nil {
 		dir := arg
 		if !st.IsDir() {
@@ -419,14 +440,17 @@ const (
 // las opciones elegidas, a la altura de la pantalla más alta. Se graba una vez por cada combinación de opciones; si ya
 // existe, se usa tal cual.
 func (a *app) sceneVideo(path string) (string, error) {
-	dir := filepath.Dir(path)
+	dir, err := drawnFolder(filepath.Dir(path))
+	if err != nil {
+		return "", err
+	}
 	we := steam.EngineAssetsFor(dir)
 	if we == "" {
 		return "", errNeedEngine
 	}
-	sc, err := scene.LoadWith(dir, we, loadSceneValues(sceneKey(dir)))
+	sc, err := loadLive(dir, we)
 	if err != nil {
-		return "", fmt.Errorf("no se pudo leer la escena: %w", err)
+		return "", err
 	}
 	defer sc.Close()
 	h := 0
@@ -498,6 +522,10 @@ func liveScene(o options) error {
 	if filepath.Base(path) == backend.SceneFile {
 		dir = filepath.Dir(path)
 	}
+	dir, err := drawnFolder(dir)
+	if err != nil {
+		return err
+	}
 	out, _ := o.value("--shm")
 	fifo, _ := o.value("--fifo")
 	if out == "" && fifo == "" {
@@ -537,9 +565,9 @@ func liveScene(o options) error {
 	if we == "" {
 		return fail(errNeedEngine)
 	}
-	sc, err := scene.LoadWith(dir, we, loadSceneValues(sceneKey(dir)))
+	sc, err := loadLive(dir, we)
 	if err != nil {
-		return fail(fmt.Errorf("no se pudo leer la escena: %w", err))
+		return fail(err)
 	}
 	defer sc.Close()
 	sc.Storage = sceneStorageFile(sceneKey(dir))
@@ -677,6 +705,20 @@ func stillScene(dir, fifo string, w, h int, why error) error {
 	return why
 }
 
+// loadLive abre la escena para ponerla en vivo, con las opciones del usuario. Una que aún no se puede dibujar (una 3D)
+// da error: quien la pone, pone entonces su vista previa.
+func loadLive(dir, we string) (*scene.Scene, error) {
+	sc, err := scene.LoadWith(dir, we, loadSceneValues(sceneKey(dir)))
+	if err != nil {
+		return nil, fmt.Errorf("no se pudo leer la escena: %w", err)
+	}
+	if err := sc.Drawable(); err != nil {
+		sc.Close()
+		return nil, err
+	}
+	return sc, nil
+}
+
 // logf escribe en el registro de la escena (su salida de errores: ver livefeed.Start), con la hora.
 func logf(format string, a ...any) {
 	fmt.Fprintf(os.Stderr, "%s wlselector: %s\n", time.Now().Format("15:04:05.000"), fmt.Sprintf(format, a...))
@@ -688,9 +730,9 @@ func fifoSceneLive(path, dir, fifo string, w, h, fps, screenW, screenH int, o op
 		return errNeedEngine
 	}
 	logf("Wallpaper Engine: %s", we)
-	sc, err := scene.LoadWith(dir, we, loadSceneValues(sceneKey(dir)))
+	sc, err := loadLive(dir, we)
 	if err != nil {
-		return fmt.Errorf("no se pudo leer la escena %s: %w", path, err)
+		return err
 	}
 	defer sc.Close()
 	if len(sc.Missing) > 0 {

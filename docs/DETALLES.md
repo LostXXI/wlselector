@@ -877,7 +877,19 @@ necesitaría tu sesión web de Steam, y nunca la pide.
     su sitio (Wallpaper Engine tampoco lo guarda). `applyUserProperties` se llama una vez al empezar, cuando ya
     arrancaron todos los scripts, con todas las opciones. Aún no hay cómo elegir otra imagen desde la ventana
     (sí con `wlselector scene set`); el GIF o el vídeo de una opción pierde la transparencia.
-  - **Lo que aún no dibuja:** las deformaciones por vértice de algunas marionetas («blend shapes»; la malla se ve
+  - **Presets que ya tienes en una carpeta** (los de `projects/myprojects`, o suscripciones del cliente de Steam):
+    entran en la biblioteca si su escena base está al lado (la carpeta con el número de su `"dependency"`) o en el
+    Workshop de WLSelector o de Steam; si no, cuentan como no soportados. Al ponerlos, WLSelector arma en
+    `~/.cache/wlselector/plantillas/` una carpeta con la base (con enlaces, sin copiarla), los archivos del preset
+    (copiados, sin seguir enlaces y 512 MB como mucho: el motor solo usa una imagen de dentro de la carpeta de la
+    escena) y su `project.json` con los valores. Se rehace sola si cambia el preset o su base; la carpeta del usuario
+    no se toca.
+  - **`Date.now()` en los scripts:** al dibujar un fotograma suelto o el bucle grabado, da la hora de la escena (la de
+    arrancar más el segundo que se dibuja), no la del reloj. Si no, un script que cambia algo cada segundo de reloj
+    (las palabras de «Pixels») se quedaba con el texto de relleno. En vivo, es la hora de siempre.
+  - **Lo que aún no dibuja:** las escenas 3D (con cámara en perspectiva, sin `orthogonalprojection`, como «PS2
+    Clock»): dibujadas planas no se parecían en nada, así que en vivo se pone su vista previa y el registro lo dice
+    (en Plasma, un aviso). También las deformaciones por vértice de algunas marionetas («blend shapes»; la malla se ve
     sin ellas) y algunos efectos de terceros con código que solo acepta HLSL. Se dibuja sin ello y se avisa:
     antes de descargar si la escena ya está en el equipo, y al terminar si no.
 - **Fondos web y programas:** no se pueden usar.

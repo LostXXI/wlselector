@@ -23,6 +23,7 @@ import (
 
 	"github.com/LostXXI/wlselector/internal/backend"
 	"github.com/LostXXI/wlselector/internal/guard"
+	"github.com/LostXXI/wlselector/internal/steam"
 	"github.com/LostXXI/wlselector/internal/sys"
 )
 
@@ -813,11 +814,15 @@ func readProject(dir string) (project, bool) {
 }
 
 // IsScene dice si la carpeta es una escena de Wallpaper Engine: un project.json de tipo «scene» con su scene.pkg, el
-// archivo que indica o su scene.json (los proyectos del editor van en archivos sueltos).
+// archivo que indica o su scene.json (los proyectos del editor van en archivos sueltos). También una plantilla cuyo
+// fondo base es una escena que está a mano (ver steam.PresetBase): se dibuja con él.
 func IsScene(dir string) bool {
 	p, ok := readProject(dir)
-	if !ok || !strings.EqualFold(p.Type, "scene") {
+	if !ok {
 		return false
+	}
+	if !strings.EqualFold(p.Type, "scene") {
+		return steam.PresetBase(dir) != ""
 	}
 	return sys.IsFile(filepath.Join(dir, "scene.pkg")) || sys.IsFile(filepath.Join(dir, "scene.json")) ||
 		p.File != "" && sys.IsFile(filepath.Join(dir, filepath.Base(p.File)))
